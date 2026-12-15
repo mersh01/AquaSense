@@ -75,7 +75,7 @@ public class TelemetryIngestionService {
                 .orElseThrow(() -> new UnknownDeviceException(externalDeviceId));
 
         try {
-            messageValidator.validate(readingValue, readingUnit, measuredAt);
+            messageValidator.validate(readingValue, readingUnit, measuredAt, sequenceNumber);
         } catch (InvalidTelemetryException ex) {
             failureRecorder.record(
                     deviceRef.id(),

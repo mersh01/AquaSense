@@ -5,6 +5,7 @@ import {
   type ConnectionStatusHistory,
 } from "@/lib/api/connections";
 import { listConnectionInstallations, type DeviceInstallation } from "@/lib/api/devices";
+import { getConsumptionTotals } from "@/lib/api/telemetry";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -17,6 +18,7 @@ export default function ConnectionDetailPage() {
   const [installations, setInstallations] = useState<DeviceInstallation[]>([]);
   const [history, setHistory] = useState<ConnectionStatusHistory[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [billableConsumption, setBillableConsumption] = useState<string | null>(null);
 
   useEffect(() => {
     const id = getDevTenantId();
@@ -28,9 +30,27 @@ export default function ConnectionDetailPage() {
       listConnectionInstallations(id, connectionId),
       fetchConnectionStatusHistory(id, connectionId),
     ])
-      .then(([inst, hist]) => {
+      .then(async ([inst, hist]) => {
         setInstallations(inst);
         setHistory(hist);
+        const hasActive = inst.some((row) => row.installationStatus === "ACTIVE");
+        if (hasActive) {
+          const to = new Date();
+          const from = new Date(to);
+          from.setUTCDate(from.getUTCDate() - 90);
+          try {
+            const totals = await getConsumptionTotals(
+              id,
+              { serviceConnectionId: connectionId },
+              from.toISOString(),
+              to.toISOString(),
+            );
+            const unit = totals.unit ?? "m3";
+            setBillableConsumption(`${totals.billableConsumption} ${unit}`);
+          } catch {
+            setBillableConsumption(null);
+          }
+        }
       })
       .catch((loadError) =>
         setError(loadError instanceof Error ? loadError.message : "Failed to load"),
@@ -46,6 +66,13 @@ export default function ConnectionDetailPage() {
       <p className="font-mono text-xs text-slate-500">{connectionId}</p>
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
       {!tenantId ? <p className="text-sm text-slate-600">Select a tenant in the header.</p> : null}
+
+      {billableConsumption ? (
+        <section className="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm">
+          <h2 className="text-lg font-medium text-slate-800">Billable consumption (90 days)</h2>
+          <p className="mt-1 font-medium text-slate-900">{billableConsumption}</p>
+        </section>
+      ) : null}
 
       <section>
         <h2 className="text-lg font-medium text-slate-800">Meter installation history</h2>

@@ -13,11 +13,12 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, consumption classification + totals) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, connection-scoped telemetry + sequence validation) |
 | Web | `npm run typecheck` | device detail readings | **PASS** (2026-12-15) |
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
+| Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (46 tests)
+### Backend test classes (48 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -42,7 +43,8 @@
 | `DeviceInstallationIntegrationTest` | Install, credential provision, removal and re-install |
 | `DeviceCredentialRevocationIntegrationTest` | Credential revoke without secret leakage in API |
 | `TelemetryIngestionIntegrationTest` | Reading ingest, dedupe (200 on duplicate), and last_seen update |
-| `TelemetryValidationIntegrationTest` | Rejects invalid readings (400) without persisting meter rows |
+| `TelemetryValidationIntegrationTest` | Rejects invalid readings (400) including negative sequence; no meter rows persisted |
+| `TelemetryConnectionScopeIntegrationTest` | Lists readings by `serviceConnectionId` via active installation |
 | `TelemetryProvenanceIntegrationTest` | Simulator channel/raw payload; out-of-order measuredAt |
 | `TelemetryTenantIsolationIntegrationTest` | Cross-tenant reading list and ingestion summary denied (404) |
 | `TelemetryIngestionSummaryIntegrationTest` | Ingestion summary lag/counts; measuredAt range; consumption intervals |

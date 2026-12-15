@@ -82,6 +82,29 @@ class TelemetryValidationIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void rejectsNegativeSequenceNumber() throws Exception {
+        String measuredAt = Instant.parse("2026-01-03T10:00:00Z").toString();
+        mockMvc.perform(post("/api/v1/telemetry/readings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "externalDeviceId": "%s",
+                                  "messageId": "msg-seq",
+                                  "readingValue": 1,
+                                  "readingUnit": "m3",
+                                  "measuredAt": "%s",
+                                  "sequenceNumber": -1
+                                }
+                                """
+                                        .formatted(externalDeviceId, measuredAt))
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void rejectsNegativeReadingWithoutPersistingMeterReading() throws Exception {
         String measuredAt = Instant.parse("2026-01-02T10:00:00Z").toString();
         mockMvc.perform(post("/api/v1/telemetry/readings")

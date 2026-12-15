@@ -62,20 +62,51 @@ async function tenantFetch(
 
 export async function listMeterReadings(
   tenantId: string,
-  deviceId: string,
+  scope: { deviceId: string } | { serviceConnectionId: string },
   page = 0,
   size = 10,
 ): Promise<PagedMeterReadings> {
   const params = new URLSearchParams({
-    deviceId,
     page: String(page),
     size: String(size),
   });
+  if ("deviceId" in scope) {
+    params.set("deviceId", scope.deviceId);
+  } else {
+    params.set("serviceConnectionId", scope.serviceConnectionId);
+  }
   const response = await tenantFetch(tenantId, `telemetry/readings?${params.toString()}`);
   if (!response.ok) {
     throw new Error(`Failed to load readings (${response.status})`);
   }
   return response.json() as Promise<PagedMeterReadings>;
+}
+
+export async function getConsumptionTotals(
+  tenantId: string,
+  scope: { deviceId: string } | { serviceConnectionId: string },
+  measuredFrom: string,
+  measuredTo: string,
+): Promise<{
+  billableConsumption: number;
+  unit: string | null;
+  anomalyIntervalCount: number;
+}> {
+  const params = new URLSearchParams({ measuredFrom, measuredTo });
+  if ("deviceId" in scope) {
+    params.set("deviceId", scope.deviceId);
+  } else {
+    params.set("serviceConnectionId", scope.serviceConnectionId);
+  }
+  const response = await tenantFetch(tenantId, `telemetry/consumption-totals?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load consumption totals (${response.status})`);
+  }
+  return response.json() as Promise<{
+    billableConsumption: number;
+    unit: string | null;
+    anomalyIntervalCount: number;
+  }>;
 }
 
 export async function getIngestionSummary(

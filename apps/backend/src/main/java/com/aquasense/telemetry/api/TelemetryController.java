@@ -7,6 +7,7 @@ import com.aquasense.telemetry.application.ConsumptionIntervalClassification;
 import com.aquasense.telemetry.application.TelemetryConsumptionIntervalService;
 import com.aquasense.telemetry.application.TelemetryConsumptionTotalService;
 import com.aquasense.telemetry.application.TelemetryIngestionSummaryService;
+import com.aquasense.telemetry.application.TelemetryDeviceScopeResolver;
 import com.aquasense.telemetry.application.TelemetryReadingQueryService;
 import com.aquasense.telemetry.infrastructure.MeterReadingEntity;
 import com.aquasense.telemetry.infrastructure.TelemetryIngestionFailureEntity;
@@ -46,6 +47,7 @@ public class TelemetryController {
     private final TelemetryIngestionSummaryService ingestionSummaryService;
     private final TelemetryConsumptionIntervalService consumptionIntervalService;
     private final TelemetryConsumptionTotalService consumptionTotalService;
+    private final TelemetryDeviceScopeResolver deviceScopeResolver;
 
     public TelemetryController(
             TelemetryIngestionService ingestionService,
@@ -53,13 +55,15 @@ public class TelemetryController {
             TelemetryIngestionFailureQueryService failureQueryService,
             TelemetryIngestionSummaryService ingestionSummaryService,
             TelemetryConsumptionIntervalService consumptionIntervalService,
-            TelemetryConsumptionTotalService consumptionTotalService) {
+            TelemetryConsumptionTotalService consumptionTotalService,
+            TelemetryDeviceScopeResolver deviceScopeResolver) {
         this.ingestionService = ingestionService;
         this.queryService = queryService;
         this.failureQueryService = failureQueryService;
         this.ingestionSummaryService = ingestionSummaryService;
         this.consumptionIntervalService = consumptionIntervalService;
         this.consumptionTotalService = consumptionTotalService;
+        this.deviceScopeResolver = deviceScopeResolver;
     }
 
     @PostMapping("/readings")
@@ -86,28 +90,38 @@ public class TelemetryController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
     PagedIngestionFailureResponse listIngestionFailures(
             @RequestParam(required = false) UUID deviceId,
+            @RequestParam(required = false) UUID serviceConnectionId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        UUID resolvedDeviceId = deviceId;
+        if (serviceConnectionId != null) {
+            resolvedDeviceId = deviceScopeResolver.resolveDeviceId(null, serviceConnectionId);
+        }
         Page<TelemetryIngestionFailureEntity> result = failureQueryService.list(
-                deviceId, PageRequest.of(page, safeSize, Sort.by("receivedAt").descending()));
+                resolvedDeviceId, PageRequest.of(page, safeSize, Sort.by("receivedAt").descending()));
         return PagedIngestionFailureResponse.from(result);
     }
 
     @GetMapping("/ingestion-summary")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
-    IngestionSummaryResponse ingestionSummary(@RequestParam UUID deviceId) {
-        var summary = ingestionSummaryService.summarizeForDevice(deviceId);
+    IngestionSummaryResponse ingestionSummary(
+            @RequestParam(required = false) UUID deviceId,
+            @RequestParam(required = false) UUID serviceConnectionId) {
+        UUID resolved = deviceScopeResolver.resolveDeviceId(deviceId, serviceConnectionId);
+        var summary = ingestionSummaryService.summarizeForDevice(resolved);
         return IngestionSummaryResponse.from(summary);
     }
 
     @GetMapping("/consumption-intervals")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
     java.util.List<ConsumptionIntervalResponse> consumptionIntervals(
-            @RequestParam UUID deviceId,
+            @RequestParam(required = false) UUID deviceId,
+            @RequestParam(required = false) UUID serviceConnectionId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredFrom,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredTo) {
-        return consumptionIntervalService.intervalsForDevice(deviceId, measuredFrom, measuredTo).stream()
+        UUID resolved = deviceScopeResolver.resolveDeviceId(deviceId, serviceConnectionId);
+        return consumptionIntervalService.intervalsForDevice(resolved, measuredFrom, measuredTo).stream()
                 .map(ConsumptionIntervalResponse::from)
                 .toList();
     }
@@ -115,24 +129,28 @@ public class TelemetryController {
     @GetMapping("/consumption-totals")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
     ConsumptionTotalResponse consumptionTotals(
-            @RequestParam UUID deviceId,
+            @RequestParam(required = false) UUID deviceId,
+            @RequestParam(required = false) UUID serviceConnectionId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredFrom,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredTo) {
+        UUID resolved = deviceScopeResolver.resolveDeviceId(deviceId, serviceConnectionId);
         return ConsumptionTotalResponse.from(
-                consumptionTotalService.totalsForDevice(deviceId, measuredFrom, measuredTo));
+                consumptionTotalService.totalsForDevice(resolved, measuredFrom, measuredTo));
     }
 
     @GetMapping("/readings")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
     PagedMeterReadingResponse list(
-            @RequestParam UUID deviceId,
+            @RequestParam(required = false) UUID deviceId,
+            @RequestParam(required = false) UUID serviceConnectionId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredTo,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        UUID resolved = deviceScopeResolver.resolveDeviceId(deviceId, serviceConnectionId);
         Page<MeterReadingEntity> result = queryService.listForDevice(
-                deviceId,
+                resolved,
                 measuredFrom,
                 measuredTo,
                 PageRequest.of(page, safeSize, Sort.by("measuredAt").descending()));

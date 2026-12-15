@@ -40,7 +40,7 @@ export default function DeviceDetailPage() {
     void Promise.all([
       listDeviceInstallations(id, deviceId),
       listDeviceCredentials(id, deviceId),
-      listMeterReadings(id, deviceId),
+      listMeterReadings(id, { deviceId }),
       listIngestionFailures(id, deviceId),
       getIngestionSummary(id, deviceId),
     ])

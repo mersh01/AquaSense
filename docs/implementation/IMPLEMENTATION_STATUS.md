@@ -31,16 +31,19 @@
 - **Web**: device detail “Ingestion health” panel.
 - **`GET /api/v1/telemetry/consumption-intervals`**: cumulative register deltas between readings (Phase 7 start).
 - **Consumption classification (FR-MET-003)**: `VALID` / `ZERO_CONSUMPTION` / `NEGATIVE_DELTA`; **`GET /api/v1/telemetry/consumption-totals`** sums billable volume only.
+- **Connection-scoped telemetry (FR-MET-004)**: optional `serviceConnectionId` on readings, ingestion summary, consumption intervals/totals, and ingestion failures; resolves active meter via `DeviceQueryApi.requireActiveDeviceForServiceConnection`.
+- **Sequence validation (FR-IOT-002)**: rejects negative `sequenceNumber` on ingest.
+- **Web**: connection detail shows 90-day billable consumption when an active installation exists.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (46 tests) |
-| Web `typecheck` + `build` | **Passed** |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (48 tests) |
+| Web `typecheck` | **Passed** |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
-2. Hardware-specific meter reset/rollover policies (OQ-01) and billing-period aggregation.
-3. Extended protocol validation (schema versioning, sequence rules).
+2. Hardware-specific meter reset/rollover policies (OQ-01) and **consumption by billing period** (Phase 7).
+3. Extended protocol validation (schema versioning, monotonic sequence / gap rules).
