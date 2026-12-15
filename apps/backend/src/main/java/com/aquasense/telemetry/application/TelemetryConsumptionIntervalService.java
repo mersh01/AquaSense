@@ -5,7 +5,6 @@ import com.aquasense.telemetry.infrastructure.MeterReadingEntity;
 import com.aquasense.telemetry.infrastructure.MeterReadingRepository;
 import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,10 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Cumulative register deltas between consecutive readings (same device, ordered by {@code measuredAt}).
- * Meter reset/rollover rules (FR-MET-003) are not applied here.
- */
+/** Cumulative register deltas between consecutive readings (same device, ordered by {@code measuredAt}). */
 @Service
 public class TelemetryConsumptionIntervalService {
 
@@ -59,6 +55,7 @@ public class TelemetryConsumptionIntervalService {
                 continue;
             }
             BigDecimal delta = current.getReadingValue().subtract(previous.getReadingValue());
+            ConsumptionIntervalClassification classification = ConsumptionIntervalClassification.classify(delta);
             intervals.add(new ConsumptionInterval(
                     previous.getMeasuredAt(),
                     current.getMeasuredAt(),
@@ -66,7 +63,8 @@ public class TelemetryConsumptionIntervalService {
                     current.getReadingValue(),
                     delta,
                     current.getReadingUnit(),
-                    delta.signum() < 0));
+                    classification,
+                    classification.billable()));
         }
         return intervals;
     }
@@ -78,5 +76,6 @@ public class TelemetryConsumptionIntervalService {
             BigDecimal endRegisterReading,
             BigDecimal consumption,
             String unit,
-            boolean negativeDelta) {}
+            ConsumptionIntervalClassification classification,
+            boolean billable) {}
 }

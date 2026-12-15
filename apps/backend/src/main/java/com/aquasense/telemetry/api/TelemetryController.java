@@ -3,7 +3,9 @@ package com.aquasense.telemetry.api;
 import com.aquasense.telemetry.application.TelemetryIngestionChannels;
 import com.aquasense.telemetry.application.TelemetryIngestionFailureQueryService;
 import com.aquasense.telemetry.application.TelemetryIngestionService;
+import com.aquasense.telemetry.application.ConsumptionIntervalClassification;
 import com.aquasense.telemetry.application.TelemetryConsumptionIntervalService;
+import com.aquasense.telemetry.application.TelemetryConsumptionTotalService;
 import com.aquasense.telemetry.application.TelemetryIngestionSummaryService;
 import com.aquasense.telemetry.application.TelemetryReadingQueryService;
 import com.aquasense.telemetry.infrastructure.MeterReadingEntity;
@@ -43,18 +45,21 @@ public class TelemetryController {
     private final TelemetryIngestionFailureQueryService failureQueryService;
     private final TelemetryIngestionSummaryService ingestionSummaryService;
     private final TelemetryConsumptionIntervalService consumptionIntervalService;
+    private final TelemetryConsumptionTotalService consumptionTotalService;
 
     public TelemetryController(
             TelemetryIngestionService ingestionService,
             TelemetryReadingQueryService queryService,
             TelemetryIngestionFailureQueryService failureQueryService,
             TelemetryIngestionSummaryService ingestionSummaryService,
-            TelemetryConsumptionIntervalService consumptionIntervalService) {
+            TelemetryConsumptionIntervalService consumptionIntervalService,
+            TelemetryConsumptionTotalService consumptionTotalService) {
         this.ingestionService = ingestionService;
         this.queryService = queryService;
         this.failureQueryService = failureQueryService;
         this.ingestionSummaryService = ingestionSummaryService;
         this.consumptionIntervalService = consumptionIntervalService;
+        this.consumptionTotalService = consumptionTotalService;
     }
 
     @PostMapping("/readings")
@@ -105,6 +110,16 @@ public class TelemetryController {
         return consumptionIntervalService.intervalsForDevice(deviceId, measuredFrom, measuredTo).stream()
                 .map(ConsumptionIntervalResponse::from)
                 .toList();
+    }
+
+    @GetMapping("/consumption-totals")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
+    ConsumptionTotalResponse consumptionTotals(
+            @RequestParam UUID deviceId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredFrom,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredTo) {
+        return ConsumptionTotalResponse.from(
+                consumptionTotalService.totalsForDevice(deviceId, measuredFrom, measuredTo));
     }
 
     @GetMapping("/readings")
@@ -173,7 +188,8 @@ public class TelemetryController {
             BigDecimal endRegisterReading,
             BigDecimal consumption,
             String unit,
-            boolean negativeDelta) {
+            ConsumptionIntervalClassification classification,
+            boolean billable) {
         static ConsumptionIntervalResponse from(TelemetryConsumptionIntervalService.ConsumptionInterval interval) {
             return new ConsumptionIntervalResponse(
                     interval.periodStart(),
@@ -182,7 +198,32 @@ public class TelemetryController {
                     interval.endRegisterReading(),
                     interval.consumption(),
                     interval.unit(),
-                    interval.negativeDelta());
+                    interval.classification(),
+                    interval.billable());
+        }
+    }
+
+    public record ConsumptionTotalResponse(
+            UUID deviceId,
+            Instant measuredFrom,
+            Instant measuredTo,
+            String unit,
+            BigDecimal billableConsumption,
+            BigDecimal excludedAnomalyVolume,
+            long billableIntervalCount,
+            long anomalyIntervalCount,
+            long totalIntervalCount) {
+        static ConsumptionTotalResponse from(TelemetryConsumptionTotalService.ConsumptionTotal total) {
+            return new ConsumptionTotalResponse(
+                    total.deviceId(),
+                    total.measuredFrom(),
+                    total.measuredTo(),
+                    total.unit(),
+                    total.billableConsumption(),
+                    total.excludedAnomalyVolume(),
+                    total.billableIntervalCount(),
+                    total.anomalyIntervalCount(),
+                    total.totalIntervalCount());
         }
     }
 

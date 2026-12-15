@@ -30,16 +30,17 @@
 - **Readings query**: optional `measuredFrom` / `measuredTo` filters (FR-MET-004 partial).
 - **Web**: device detail “Ingestion health” panel.
 - **`GET /api/v1/telemetry/consumption-intervals`**: cumulative register deltas between readings (Phase 7 start).
+- **Consumption classification (FR-MET-003)**: `VALID` / `ZERO_CONSUMPTION` / `NEGATIVE_DELTA`; **`GET /api/v1/telemetry/consumption-totals`** sums billable volume only.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (45 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (46 tests) |
 | Web `typecheck` + `build` | **Passed** |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
-2. Meter reset/rollover handling and billing-period aggregation (FR-MET-003+).
+2. Hardware-specific meter reset/rollover policies (OQ-01) and billing-period aggregation.
 3. Extended protocol validation (schema versioning, sequence rules).

@@ -175,7 +175,41 @@ class TelemetryIngestionSummaryIntegrationTest extends PostgresIntegrationTest {
         assertThat(list).hasSize(2);
         assertThat(list.get(0).get("consumption").decimalValue()).isEqualByComparingTo("15.5");
         assertThat(list.get(1).get("consumption").decimalValue()).isEqualByComparingTo("4.5");
-        assertThat(list.get(0).get("negativeDelta").asBoolean()).isFalse();
+        assertThat(list.get(0).get("classification").asText()).isEqualTo("VALID");
+        assertThat(list.get(0).get("billable").asBoolean()).isTrue();
+    }
+
+    @Test
+    void negativeDeltaIntervalsExcludedFromBillableTotals() throws Exception {
+        postReading("neg-a", "2026-09-01T00:00:00Z", "200");
+        postReading("neg-b", "2026-09-02T00:00:00Z", "190");
+
+        MvcResult intervals = mockMvc.perform(get("/api/v1/telemetry/consumption-intervals")
+                        .param("deviceId", deviceId.toString())
+                        .param("measuredFrom", "2026-09-01T00:00:00Z")
+                        .param("measuredTo", "2026-09-02T23:59:59Z")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper
+                        .readTree(intervals.getResponse().getContentAsString())
+                        .get(0)
+                        .get("classification")
+                        .asText())
+                .isEqualTo("NEGATIVE_DELTA");
+
+        MvcResult totals = mockMvc.perform(get("/api/v1/telemetry/consumption-totals")
+                        .param("deviceId", deviceId.toString())
+                        .param("measuredFrom", "2026-09-01T00:00:00Z")
+                        .param("measuredTo", "2026-09-02T23:59:59Z")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        var totalBody = objectMapper.readTree(totals.getResponse().getContentAsString());
+        assertThat(totalBody.get("billableConsumption").decimalValue()).isEqualByComparingTo("0");
+        assertThat(totalBody.get("anomalyIntervalCount").asInt()).isEqualTo(1);
     }
 
     private void postReading(String messageId, String measuredAt, String value) throws Exception {
