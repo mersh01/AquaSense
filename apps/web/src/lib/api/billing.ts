@@ -190,6 +190,53 @@ export async function issueInvoice(
   return response.json() as Promise<InvoiceDetail>;
 }
 
+export type BulkIssueConnectionResult = {
+  serviceConnectionId: string;
+  status: string;
+  reason: string | null;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+};
+
+export type BulkIssueReport = {
+  billingPeriodId: string;
+  billingPeriodName: string;
+  tariffPlanId: string;
+  page: number;
+  size: number;
+  totalConnections: number;
+  totalPages: number;
+  issuedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  results: BulkIssueConnectionResult[];
+};
+
+export type BulkIssueInput = {
+  tariffPlanId: string;
+  billingPeriodId: string;
+  issueDate?: string;
+  dueDate?: string;
+  page?: number;
+  size?: number;
+};
+
+export async function bulkIssueInvoices(
+  tenantId: string,
+  input: BulkIssueInput,
+): Promise<BulkIssueReport> {
+  const response = await tenantFetch(tenantId, "billing/invoices/bulk-issue", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Bulk issue failed (${response.status})`);
+  }
+  return response.json() as Promise<BulkIssueReport>;
+}
+
 export async function fetchIssuanceExceptions(
   tenantId: string,
   billingPeriodId: string,

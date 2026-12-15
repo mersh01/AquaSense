@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  bulkIssueInvoices,
   fetchIssuanceExceptions,
   issueInvoice,
   listBillingPeriods,
@@ -30,6 +31,7 @@ export default function BillingAdminPage() {
   const [loading, setLoading] = useState(false);
   const [issueConnectionId, setIssueConnectionId] = useState("");
   const [issueTariffId, setIssueTariffId] = useState("");
+  const [bulkSummary, setBulkSummary] = useState<string | null>(null);
 
   const load = useCallback(async (activeTenantId: string, periodId: string) => {
     setLoading(true);
@@ -50,6 +52,9 @@ export default function BillingAdminPage() {
       ]);
       setPeriods(periodPage.content);
       setTariffs(tariffPage.content);
+      if (tariffPage.content.length > 0) {
+        setIssueTariffId((current) => current || tariffPage.content[0]?.id || "");
+      }
 
       let effectivePeriodId = periodId;
       if (!effectivePeriodId) {
@@ -173,6 +178,43 @@ export default function BillingAdminPage() {
         </section>
       ) : tenantId && selectedPeriodId ? (
         <p className="text-sm text-slate-500">No issuance exceptions on the current connection page.</p>
+      ) : null}
+
+      {tenantId && canIssue && selectedPeriodId && issueTariffId ? (
+        <section className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-4">
+          <h2 className="text-lg font-medium text-slate-800">Bulk issue (page of connections)</h2>
+          <p className="text-sm text-slate-600">
+            Issues invoices for active connections on the current page that have a meter and no invoice yet.
+          </p>
+          <button
+            type="button"
+            className="rounded bg-amber-700 px-3 py-1.5 text-sm text-white hover:bg-amber-800"
+            onClick={() => {
+              if (!tenantId) {
+                return;
+              }
+              void (async () => {
+                try {
+                  const report = await bulkIssueInvoices(tenantId, {
+                    tariffPlanId: issueTariffId,
+                    billingPeriodId: selectedPeriodId,
+                    page: 0,
+                    size: 50,
+                  });
+                  setBulkSummary(
+                    `Issued ${report.issuedCount}, skipped ${report.skippedCount}, failed ${report.failedCount}.`,
+                  );
+                  await load(tenantId, selectedPeriodId);
+                } catch (bulkError) {
+                  setError(bulkError instanceof Error ? bulkError.message : "Bulk issue failed");
+                }
+              })();
+            }}
+          >
+            Run bulk issue
+          </button>
+          {bulkSummary ? <p className="text-sm text-slate-700">{bulkSummary}</p> : null}
+        </section>
       ) : null}
 
       {tenantId && canIssue && selectedPeriodId ? (

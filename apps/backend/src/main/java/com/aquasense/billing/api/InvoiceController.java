@@ -1,5 +1,6 @@
 package com.aquasense.billing.api;
 
+import com.aquasense.billing.application.BillingBulkInvoiceIssueService;
 import com.aquasense.billing.application.BillingInvoiceIssueService;
 import com.aquasense.billing.application.BillingInvoiceQueryService;
 import com.aquasense.billing.infrastructure.InvoiceEntity;
@@ -33,10 +34,15 @@ public class InvoiceController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final BillingInvoiceIssueService issueService;
+    private final BillingBulkInvoiceIssueService bulkIssueService;
     private final BillingInvoiceQueryService queryService;
 
-    public InvoiceController(BillingInvoiceIssueService issueService, BillingInvoiceQueryService queryService) {
+    public InvoiceController(
+            BillingInvoiceIssueService issueService,
+            BillingBulkInvoiceIssueService bulkIssueService,
+            BillingInvoiceQueryService queryService) {
         this.issueService = issueService;
+        this.bulkIssueService = bulkIssueService;
         this.queryService = queryService;
     }
 
@@ -51,6 +57,22 @@ public class InvoiceController {
                 request.issueDate(),
                 request.dueDate());
         return InvoiceDetailResponse.from(issued.invoice(), issued.items());
+    }
+
+    @PostMapping("/bulk-issue")
+    @ResponseStatus(HttpStatus.OK)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.issue')")
+    BulkIssueReportResponse bulkIssue(@Valid @RequestBody BulkIssueInvoiceRequest request) {
+        int page = request.page() != null ? Math.max(request.page(), 0) : 0;
+        int rawSize = request.size() != null ? request.size() : 50;
+        int safeSize = Math.min(Math.max(rawSize, 1), MAX_PAGE_SIZE);
+        var report = bulkIssueService.bulkIssue(
+                request.tariffPlanId(),
+                request.billingPeriodId(),
+                request.issueDate(),
+                request.dueDate(),
+                PageRequest.of(page, safeSize));
+        return BulkIssueReportResponse.from(report);
     }
 
     @GetMapping
@@ -200,6 +222,60 @@ public class InvoiceController {
                     entity.getUnitPrice(),
                     entity.getAmount(),
                     entity.getItemType());
+        }
+    }
+
+    public record BulkIssueInvoiceRequest(
+            @NotNull UUID tariffPlanId,
+            @NotNull UUID billingPeriodId,
+            LocalDate issueDate,
+            LocalDate dueDate,
+            Integer page,
+            Integer size) {}
+
+    public record BulkIssueReportResponse(
+            UUID billingPeriodId,
+            String billingPeriodName,
+            UUID tariffPlanId,
+            int page,
+            int size,
+            long totalConnections,
+            int totalPages,
+            int issuedCount,
+            int skippedCount,
+            int failedCount,
+            List<BulkIssueConnectionResultResponse> results) {
+
+        static BulkIssueReportResponse from(BillingBulkInvoiceIssueService.BulkIssueReport report) {
+            return new BulkIssueReportResponse(
+                    report.billingPeriodId(),
+                    report.billingPeriodName(),
+                    report.tariffPlanId(),
+                    report.page(),
+                    report.size(),
+                    report.totalConnections(),
+                    report.totalPages(),
+                    report.issuedCount(),
+                    report.skippedCount(),
+                    report.failedCount(),
+                    report.results().stream().map(BulkIssueConnectionResultResponse::from).toList());
+        }
+    }
+
+    public record BulkIssueConnectionResultResponse(
+            UUID serviceConnectionId,
+            String status,
+            String reason,
+            UUID invoiceId,
+            String invoiceNumber) {
+
+        static BulkIssueConnectionResultResponse from(BillingBulkInvoiceIssueService.BulkIssueConnectionResult row) {
+            return new BulkIssueConnectionResultResponse(
+                    row.serviceConnectionId(),
+                    row.status(),
+                    row.reason(),
+                    row.invoiceId(),
+                    row.invoiceNumber());
         }
     }
 }
