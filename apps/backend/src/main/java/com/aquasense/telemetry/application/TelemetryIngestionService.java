@@ -22,18 +22,21 @@ public class TelemetryIngestionService {
     private final MeterReadingRepository meterReadingRepository;
     private final TelemetryMessageValidator messageValidator;
     private final TelemetryIngestionFailureRecorder failureRecorder;
+    private final TelemetryRawPayloadSupport rawPayloadSupport;
 
     public TelemetryIngestionService(
             DeviceQueryApi deviceQueryApi,
             DeviceTelemetryApi deviceTelemetryApi,
             MeterReadingRepository meterReadingRepository,
             TelemetryMessageValidator messageValidator,
-            TelemetryIngestionFailureRecorder failureRecorder) {
+            TelemetryIngestionFailureRecorder failureRecorder,
+            TelemetryRawPayloadSupport rawPayloadSupport) {
         this.deviceQueryApi = deviceQueryApi;
         this.deviceTelemetryApi = deviceTelemetryApi;
         this.meterReadingRepository = meterReadingRepository;
         this.messageValidator = messageValidator;
         this.failureRecorder = failureRecorder;
+        this.rawPayloadSupport = rawPayloadSupport;
     }
 
     @Transactional
@@ -44,6 +47,27 @@ public class TelemetryIngestionService {
             String readingUnit,
             Instant measuredAt,
             Long sequenceNumber) {
+        return ingest(
+                externalDeviceId,
+                messageId,
+                readingValue,
+                readingUnit,
+                measuredAt,
+                sequenceNumber,
+                TelemetryIngestionChannels.HTTP_API,
+                null);
+    }
+
+    @Transactional
+    public IngestReadingResult ingest(
+            String externalDeviceId,
+            String messageId,
+            BigDecimal readingValue,
+            String readingUnit,
+            Instant measuredAt,
+            Long sequenceNumber,
+            String ingestionChannel,
+            String rawPayloadJson) {
         UUID tenantId = TenantContext.requireTenantId();
 
         var deviceRef = deviceQueryApi
@@ -68,6 +92,8 @@ public class TelemetryIngestionService {
             return new IngestReadingResult(existing.get(), true);
         }
 
+        var payloadCapture = rawPayloadSupport.captureFromJsonString(rawPayloadJson);
+
         UUID installationId =
                 deviceTelemetryApi.findActiveInstallationId(tenantId, deviceRef.id()).orElse(null);
 
@@ -81,6 +107,9 @@ public class TelemetryIngestionService {
         reading.setReadingUnit(readingUnit);
         reading.setMeasuredAt(measuredAt);
         reading.setValidationStatus(STATUS_ACCEPTED);
+        reading.setIngestionChannel(ingestionChannel);
+        reading.setRawPayload(payloadCapture.json());
+        reading.setPayloadSha256(payloadCapture.sha256());
         MeterReadingEntity saved = meterReadingRepository.save(reading);
 
         deviceTelemetryApi.recordSuccessfulCommunication(tenantId, deviceRef.id(), Instant.now());

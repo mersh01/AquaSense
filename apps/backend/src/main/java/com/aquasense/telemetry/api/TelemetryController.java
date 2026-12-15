@@ -1,10 +1,12 @@
 package com.aquasense.telemetry.api;
 
+import com.aquasense.telemetry.application.TelemetryIngestionChannels;
 import com.aquasense.telemetry.application.TelemetryIngestionFailureQueryService;
 import com.aquasense.telemetry.application.TelemetryIngestionService;
 import com.aquasense.telemetry.application.TelemetryReadingQueryService;
 import com.aquasense.telemetry.infrastructure.MeterReadingEntity;
 import com.aquasense.telemetry.infrastructure.TelemetryIngestionFailureEntity;
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -50,13 +52,16 @@ public class TelemetryController {
     @PostMapping("/readings")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.ingest')")
     ResponseEntity<MeterReadingResponse> ingest(@Valid @RequestBody IngestReadingRequest request) {
+        String rawPayloadJson = request.rawPayload() != null ? request.rawPayload().toString() : null;
         var result = ingestionService.ingest(
                 request.externalDeviceId(),
                 request.messageId(),
                 request.readingValue(),
                 request.readingUnit(),
                 request.measuredAt(),
-                request.sequenceNumber());
+                request.sequenceNumber(),
+                TelemetryIngestionChannels.HTTP_API,
+                rawPayloadJson);
         MeterReadingResponse body = MeterReadingResponse.from(result.reading());
         if (result.duplicate()) {
             return ResponseEntity.ok(body);
@@ -94,7 +99,8 @@ public class TelemetryController {
             @NotNull BigDecimal readingValue,
             @NotBlank @Size(max = 20) String readingUnit,
             @NotNull @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredAt,
-            Long sequenceNumber) {
+            Long sequenceNumber,
+            JsonNode rawPayload) {
     }
 
     public record MeterReadingResponse(
@@ -105,8 +111,11 @@ public class TelemetryController {
             String readingUnit,
             Instant measuredAt,
             Instant receivedAt,
-            String validationStatus) {
-        static MeterReadingResponse from(MeterReadingEntity entity) {
+            String validationStatus,
+            String ingestionChannel,
+            String payloadSha256,
+            JsonNode rawPayload) {
+        static MeterReadingResponse from(MeterReadingEntity entity, JsonNode rawPayload) {
             return new MeterReadingResponse(
                     entity.getId(),
                     entity.getDeviceId(),
@@ -115,7 +124,14 @@ public class TelemetryController {
                     entity.getReadingUnit(),
                     entity.getMeasuredAt(),
                     entity.getReceivedAt(),
-                    entity.getValidationStatus());
+                    entity.getValidationStatus(),
+                    entity.getIngestionChannel(),
+                    entity.getPayloadSha256(),
+                    rawPayload);
+        }
+
+        static MeterReadingResponse from(MeterReadingEntity entity) {
+            return from(entity, null);
         }
     }
 

@@ -23,16 +23,19 @@
 - **`GET /api/v1/telemetry/ingestion-failures`** (tenant-scoped, optional `deviceId` filter).
 - **Tests**: `TelemetryIngestionIntegrationTest`, `TelemetryValidationIntegrationTest`.
 - **`GlobalExceptionHandler`**: maps `@ResponseStatus` domain exceptions to Problem Details (fixes 500 on validation errors).
+- **`V017`**: `ingestion_channel`, `raw_payload`, `payload_sha256` on `meter_readings` (FR-IOT-003).
+- **HTTP simulator**: `POST /api/v1/telemetry/simulator/readings` (documented in `docs/integration/IOT_PROTOCOL.md`).
+- **Tests**: `TelemetryProvenanceIntegrationTest`, `TelemetryTenantIsolationIntegrationTest`.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (40 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (43 tests) |
 | Web `typecheck` + `build` | **Passed** |
 
 ## Next tasks
 
-1. MQTT/EMQX bridge to `telemetry.ingest` (hardware protocol).
+1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Ingestion lag metrics / observability (FR-IOT-006 remainder).
 3. Extended protocol validation (schema versioning, sequence rules).
