@@ -2,6 +2,7 @@
 
 import {
   bulkIssueInvoices,
+  createBulkIssuanceJob,
   fetchIssuanceExceptions,
   issueInvoice,
   listBillingPeriods,
@@ -186,6 +187,33 @@ export default function BillingAdminPage() {
           <p className="text-sm text-slate-600">
             Issues invoices for active connections on the current page that have a meter and no invoice yet.
           </p>
+          <button
+            type="button"
+            className="mr-2 rounded border border-amber-800 px-3 py-1.5 text-sm text-amber-900 hover:bg-amber-100"
+            onClick={() => {
+              if (!tenantId) {
+                return;
+              }
+              void (async () => {
+                try {
+                  const job = await createBulkIssuanceJob(tenantId, {
+                    tariffPlanId: issueTariffId,
+                    billingPeriodId: selectedPeriodId,
+                    pageSize: 50,
+                    maxConnections: 500,
+                  });
+                  setBulkSummary(
+                    `Job ${job.id} ${job.status}: issued ${job.issuedCount}, skipped ${job.skippedCount}, failed ${job.failedCount}.`,
+                  );
+                  await load(tenantId, selectedPeriodId);
+                } catch (jobError) {
+                  setError(jobError instanceof Error ? jobError.message : "Bulk job failed");
+                }
+              })();
+            }}
+          >
+            Run full bulk job
+          </button>
           <button
             type="button"
             className="rounded bg-amber-700 px-3 py-1.5 text-sm text-white hover:bg-amber-800"

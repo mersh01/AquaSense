@@ -10,6 +10,7 @@ import com.aquasense.billing.application.InvalidTariffException;
 import com.aquasense.billing.application.RebillReferenceAlreadyUsedException;
 import com.aquasense.billing.application.TariffNotEffectiveException;
 import com.aquasense.billing.application.UnknownBillingDeviceException;
+import com.aquasense.billing.application.UnknownBulkIssuanceJobException;
 import com.aquasense.billing.application.UnknownInvoiceException;
 import com.aquasense.device.api.NoActiveMeterOnConnectionException;
 import com.aquasense.device.api.UnknownServiceConnectionException;
@@ -29,6 +30,7 @@ import java.net.URI;
             TariffPlanController.class,
             BillingChargePreviewController.class,
             BillingIssuanceExceptionController.class,
+            BillingBulkIssuanceJobController.class,
             InvoiceController.class
         })
 public class BillingApiExceptionHandler {
@@ -46,6 +48,7 @@ public class BillingApiExceptionHandler {
         UnknownBillingPeriodException.class,
         UnknownTariffPlanException.class,
         UnknownInvoiceException.class,
+        UnknownBulkIssuanceJobException.class,
         UnknownBillingDeviceException.class,
         UnknownServiceConnectionException.class,
         NoActiveMeterOnConnectionException.class

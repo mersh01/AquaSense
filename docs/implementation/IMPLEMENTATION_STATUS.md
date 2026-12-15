@@ -48,17 +48,18 @@
 - **Bulk issuance (FR-BIL-008 partial)**: `POST /api/v1/billing/invoices/bulk-issue` processes a page of `ACTIVE` connections with per-connection transactions; skips `ALREADY_INVOICED` / `NO_ACTIVE_METER`; returns issued/skipped/failed counts; web “Run bulk issue” action.
 - **Invoice cancellation (FR-BIL-007 partial)**: `V022` partial unique index (one `ISSUED` per period+connection); `POST /api/v1/billing/invoices/{id}/cancel` with reason; blocks when `paid_amount` &gt; 0; enables re-issue; `billing.invoice.cancel`; web cancel form on invoice detail.
 - **Rebill linkage (FR-BIL-007 partial)**: `V023` `replaces_invoice_id` on issue; optional `replacesInvoiceId` on `POST` issue; validates cancelled invoice + period/connection match; unique active rebill per cancelled invoice; web shows link to replaced invoice.
+- **Bulk issuance jobs (FR-BIL-008 partial)**: `V024` durable `billing_bulk_issuance_jobs` + per-connection results; `POST/GET /api/v1/billing/bulk-issuance-jobs` runs all connection pages synchronously with progress counters; `GET .../results`; web **Run full bulk job**.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (67 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (69 tests) |
 | Web `typecheck` | **Passed** (billing admin pages) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
-3. Credits/debits and linked rebill records (FR-BIL-007 remainder); async bulk jobs (FR-BIL-008 remainder); tax/subsidy policy (FR-BIL-009 / OQ-04).
+3. Credits/debits (FR-BIL-007 remainder); background worker for long-running bulk jobs (FR-BIL-008 remainder); tax/subsidy policy (FR-BIL-009 / OQ-04).
 4. Extended protocol validation (schema versioning, sequence gap / rollover rules); tiered tariff rules and tariff versioning workflows.

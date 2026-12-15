@@ -242,6 +242,45 @@ export type BulkIssueInput = {
   size?: number;
 };
 
+export type BulkIssuanceJob = {
+  id: string;
+  billingPeriodId: string;
+  tariffPlanId: string;
+  status: string;
+  pageSize: number;
+  maxConnections: number;
+  connectionsProcessed: number;
+  issuedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  totalConnectionPages: number | null;
+  lastError: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+};
+
+export async function createBulkIssuanceJob(
+  tenantId: string,
+  input: {
+    tariffPlanId: string;
+    billingPeriodId: string;
+    pageSize?: number;
+    maxConnections?: number;
+  },
+): Promise<BulkIssuanceJob> {
+  const response = await tenantFetch(tenantId, "billing/bulk-issuance-jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Bulk job failed (${response.status})`);
+  }
+  return response.json() as Promise<BulkIssuanceJob>;
+}
+
 export async function bulkIssueInvoices(
   tenantId: string,
   input: BulkIssueInput,
