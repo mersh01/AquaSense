@@ -1,0 +1,115 @@
+package com.aquasense.telemetry.api;
+
+import com.aquasense.telemetry.application.TelemetryIngestionService;
+import com.aquasense.telemetry.application.TelemetryReadingQueryService;
+import com.aquasense.telemetry.infrastructure.MeterReadingEntity;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/telemetry")
+public class TelemetryController {
+
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final TelemetryIngestionService ingestionService;
+    private final TelemetryReadingQueryService queryService;
+
+    public TelemetryController(
+            TelemetryIngestionService ingestionService, TelemetryReadingQueryService queryService) {
+        this.ingestionService = ingestionService;
+        this.queryService = queryService;
+    }
+
+    @PostMapping("/readings")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.ingest')")
+    MeterReadingResponse ingest(@Valid @RequestBody IngestReadingRequest request) {
+        MeterReadingEntity saved = ingestionService.ingest(
+                request.externalDeviceId(),
+                request.messageId(),
+                request.readingValue(),
+                request.readingUnit(),
+                request.measuredAt(),
+                request.sequenceNumber());
+        return MeterReadingResponse.from(saved);
+    }
+
+    @GetMapping("/readings")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
+    PagedMeterReadingResponse list(
+            @RequestParam UUID deviceId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        Page<MeterReadingEntity> result = queryService.listForDevice(
+                deviceId, PageRequest.of(page, safeSize, Sort.by("measuredAt").descending()));
+        return PagedMeterReadingResponse.from(result);
+    }
+
+    public record IngestReadingRequest(
+            @NotBlank @Size(max = 150) String externalDeviceId,
+            @NotBlank @Size(max = 150) String messageId,
+            @NotNull BigDecimal readingValue,
+            @NotBlank @Size(max = 20) String readingUnit,
+            @NotNull @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredAt,
+            Long sequenceNumber) {
+    }
+
+    public record MeterReadingResponse(
+            UUID id,
+            UUID deviceId,
+            String messageId,
+            BigDecimal readingValue,
+            String readingUnit,
+            Instant measuredAt,
+            Instant receivedAt,
+            String validationStatus) {
+        static MeterReadingResponse from(MeterReadingEntity entity) {
+            return new MeterReadingResponse(
+                    entity.getId(),
+                    entity.getDeviceId(),
+                    entity.getMessageId(),
+                    entity.getReadingValue(),
+                    entity.getReadingUnit(),
+                    entity.getMeasuredAt(),
+                    entity.getReceivedAt(),
+                    entity.getValidationStatus());
+        }
+    }
+
+    public record PagedMeterReadingResponse(
+            java.util.List<MeterReadingResponse> content,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages) {
+        static PagedMeterReadingResponse from(Page<MeterReadingEntity> page) {
+            return new PagedMeterReadingResponse(
+                    page.getContent().stream().map(MeterReadingResponse::from).toList(),
+                    page.getNumber(),
+                    page.getSize(),
+                    page.getTotalElements(),
+                    page.getTotalPages());
+        }
+    }
+}

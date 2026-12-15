@@ -114,4 +114,8 @@ public class DeviceEntity {
     public Instant getLastSeenAt() {
         return lastSeenAt;
     }
+
+    public void setLastSeenAt(Instant lastSeenAt) {
+        this.lastSeenAt = lastSeenAt;
+    }
 }

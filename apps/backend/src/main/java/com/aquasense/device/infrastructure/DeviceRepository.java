@@ -16,4 +16,6 @@ public interface DeviceRepository extends JpaRepository<DeviceEntity, UUID> {
     boolean existsByTenantIdAndSerialNumber(UUID tenantId, String serialNumber);
 
     boolean existsByTenantIdAndExternalDeviceId(UUID tenantId, String externalDeviceId);
+
+    java.util.Optional<DeviceEntity> findByTenantIdAndExternalDeviceId(UUID tenantId, String externalDeviceId);
 }

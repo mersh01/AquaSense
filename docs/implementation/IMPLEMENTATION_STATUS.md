@@ -2,32 +2,32 @@
 
 **Last updated:** 2026-12-15  
 **Repository branch:** `main` (ahead of `origin/main`)  
-**Phase:** 5 in progress (devices)
+**Phase:** 5–6 in progress
 
 ## Summary
 
 | Phase | Status |
 |---|---|
-| 4 — Customers & connections | **Complete** (deferred items documented) |
-| 5 — Devices | **In progress** — registry, install, credentials |
+| 5 — Devices | **In progress** (core registry, install, credentials) |
+| 6 — Telemetry | **Started** — HTTP ingestion path (MQTT bridge deferred) |
 
 ## Completed (this iteration)
 
-- **`V014`**: `device.credential.revoke` permission.
-- **Credential lifecycle**: list credentials, revoke API (`DeviceSecretStore` port + logging stub), no secrets in API responses.
-- **Installation history**: list by `deviceId` or `serviceConnectionId`.
-- **Web**: `/admin/devices/[deviceId]` — installation history + credential revoke.
-- **Device API**: `lastSeenAt` exposed on device responses (telemetry update deferred).
+- **Connection detail** (`/admin/connections/[id]`): installation + status history.
+- **`V015`**: `meter_readings` + `telemetry.read` / `telemetry.ingest`.
+- **Telemetry module**: ingest by registry `externalDeviceId`, dedupe by `message_id`, updates `last_seen_at`.
+- **`DeviceQueryApi` / `DeviceTelemetryApi`** for modulith-safe cross-module calls.
+- **Tests**: `TelemetryIngestionIntegrationTest`.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (38 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (39 tests) |
 | Web `typecheck` + `build` | **Passed** |
 
 ## Next tasks
 
-1. Vault/MinIO-backed `DeviceSecretStore` (see KI-08).
-2. Connection detail page with installation history by `serviceConnectionId`.
-3. Phase 6 telemetry ingestion for `last_seen_at` (FR-DEV-005).
+1. MQTT/EMQX bridge to `telemetry.ingest` (hardware protocol).
+2. Ingestion failure/quarantine tables (FR-IOT-002/006).
+3. Device detail: recent readings list in web UI.

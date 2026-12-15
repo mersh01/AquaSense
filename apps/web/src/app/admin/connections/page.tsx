@@ -13,6 +13,7 @@ import { listOrganizationUnits } from "@/lib/api/organization";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 export default function ConnectionsAdminPage() {
@@ -180,7 +181,14 @@ export default function ConnectionsAdminPage() {
           <tbody>
             {connections.map((row) => (
               <tr key={row.id} className="border-b border-slate-100">
-                <td className="py-2">{row.connectionNumber}</td>
+                <td className="py-2">
+                  <Link
+                    href={`/admin/connections/${row.id}`}
+                    className="text-sky-800 hover:underline"
+                  >
+                    {row.connectionNumber}
+                  </Link>
+                </td>
                 <td className="py-2">{row.status}</td>
                 <td className="py-2 space-x-2">
                   <button

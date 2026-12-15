@@ -146,6 +146,20 @@ export async function listDeviceInstallations(
   return response.json() as Promise<DeviceInstallation[]>;
 }
 
+export async function listConnectionInstallations(
+  tenantId: string,
+  serviceConnectionId: string,
+): Promise<DeviceInstallation[]> {
+  const response = await tenantFetch(
+    tenantId,
+    `device-installations?serviceConnectionId=${encodeURIComponent(serviceConnectionId)}`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load installations (${response.status})`);
+  }
+  return response.json() as Promise<DeviceInstallation[]>;
+}
+
 export async function registerDevice(
   tenantId: string,
   input: RegisterDeviceInput,
