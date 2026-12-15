@@ -67,6 +67,8 @@ export type InvoiceItem = {
 };
 
 export type InvoiceDetail = InvoiceSummary & {
+  cancelledAt: string | null;
+  cancellationReason: string | null;
   customerId: string;
   customerAccountId: string;
   deviceId: string;
@@ -164,6 +166,23 @@ export async function listInvoices(
     throw new Error(`Failed to load invoices (${response.status})`);
   }
   return response.json() as Promise<PagedInvoices>;
+}
+
+export async function cancelInvoice(
+  tenantId: string,
+  invoiceId: string,
+  reason: string,
+): Promise<InvoiceDetail> {
+  const response = await tenantFetch(tenantId, `billing/invoices/${invoiceId}/cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason }),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Cancel invoice failed (${response.status})`);
+  }
+  return response.json() as Promise<InvoiceDetail>;
 }
 
 export async function getInvoice(tenantId: string, invoiceId: string): Promise<InvoiceDetail> {

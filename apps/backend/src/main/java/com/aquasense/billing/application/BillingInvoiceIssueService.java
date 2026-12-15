@@ -60,8 +60,8 @@ public class BillingInvoiceIssueService {
         if (!BillingPeriodManagementService.STATUS_OPEN.equals(period.getStatus())) {
             throw new BillingPeriodNotOpenForInvoiceException(billingPeriodId);
         }
-        if (invoiceRepository.existsByTenantIdAndBillingPeriodIdAndServiceConnectionId(
-                tenantId, billingPeriodId, serviceConnectionId)) {
+        if (invoiceRepository.existsByTenantIdAndBillingPeriodIdAndServiceConnectionIdAndStatus(
+                tenantId, billingPeriodId, serviceConnectionId, STATUS_ISSUED)) {
             throw new DuplicateInvoiceForPeriodException(billingPeriodId, serviceConnectionId);
         }
         var connection = serviceConnectionQueryApi

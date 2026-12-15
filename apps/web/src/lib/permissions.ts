@@ -21,6 +21,7 @@ export const Permission = {
   billingPreviewRead: "billing.preview.read",
   billingInvoiceRead: "billing.invoice.read",
   billingInvoiceIssue: "billing.invoice.issue",
+  billingInvoiceCancel: "billing.invoice.cancel",
   tariffRead: "tariff.read",
 } as const;
 

@@ -14,8 +14,8 @@ public interface InvoiceRepository extends JpaRepository<InvoiceEntity, UUID> {
 
     Optional<InvoiceEntity> findByTenantIdAndId(UUID tenantId, UUID invoiceId);
 
-    boolean existsByTenantIdAndBillingPeriodIdAndServiceConnectionId(
-            UUID tenantId, UUID billingPeriodId, UUID serviceConnectionId);
+    boolean existsByTenantIdAndBillingPeriodIdAndServiceConnectionIdAndStatus(
+            UUID tenantId, UUID billingPeriodId, UUID serviceConnectionId, String status);
 
     Page<InvoiceEntity> findByTenantIdOrderByCreatedAtDesc(UUID tenantId, Pageable pageable);
 
@@ -25,7 +25,9 @@ public interface InvoiceRepository extends JpaRepository<InvoiceEntity, UUID> {
     @Query(
             """
             SELECT i.serviceConnectionId FROM InvoiceEntity i
-            WHERE i.tenantId = :tenantId AND i.billingPeriodId = :billingPeriodId
+            WHERE i.tenantId = :tenantId
+              AND i.billingPeriodId = :billingPeriodId
+              AND i.status = 'ISSUED'
             """)
     Set<UUID> findServiceConnectionIdsByTenantIdAndBillingPeriodId(
             @Param("tenantId") UUID tenantId, @Param("billingPeriodId") UUID billingPeriodId);

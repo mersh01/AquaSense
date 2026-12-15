@@ -3,6 +3,8 @@ package com.aquasense.billing.api;
 import com.aquasense.billing.application.BillingPeriodAlreadyClosedException;
 import com.aquasense.billing.application.BillingPeriodNotOpenForInvoiceException;
 import com.aquasense.billing.application.DuplicateInvoiceForPeriodException;
+import com.aquasense.billing.application.InvoiceAlreadyCancelledException;
+import com.aquasense.billing.application.InvoiceHasPaymentsException;
 import com.aquasense.billing.application.InvalidTariffException;
 import com.aquasense.billing.application.TariffNotEffectiveException;
 import com.aquasense.billing.application.UnknownBillingDeviceException;
@@ -56,7 +58,9 @@ public class BillingApiExceptionHandler {
 
     @ExceptionHandler({
         DuplicateInvoiceForPeriodException.class,
-        BillingPeriodAlreadyClosedException.class
+        BillingPeriodAlreadyClosedException.class,
+        InvoiceAlreadyCancelledException.class,
+        InvoiceHasPaymentsException.class
     })
     ResponseEntity<ProblemDetail> handleConflict(RuntimeException ex, HttpServletRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

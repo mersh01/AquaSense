@@ -1,12 +1,15 @@
 package com.aquasense.billing.api;
 
 import com.aquasense.billing.application.BillingBulkInvoiceIssueService;
+import com.aquasense.billing.application.BillingInvoiceCancellationService;
 import com.aquasense.billing.application.BillingInvoiceIssueService;
 import com.aquasense.billing.application.BillingInvoiceQueryService;
 import com.aquasense.billing.infrastructure.InvoiceEntity;
 import com.aquasense.billing.infrastructure.InvoiceItemEntity;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -35,14 +38,17 @@ public class InvoiceController {
 
     private final BillingInvoiceIssueService issueService;
     private final BillingBulkInvoiceIssueService bulkIssueService;
+    private final BillingInvoiceCancellationService cancellationService;
     private final BillingInvoiceQueryService queryService;
 
     public InvoiceController(
             BillingInvoiceIssueService issueService,
             BillingBulkInvoiceIssueService bulkIssueService,
+            BillingInvoiceCancellationService cancellationService,
             BillingInvoiceQueryService queryService) {
         this.issueService = issueService;
         this.bulkIssueService = bulkIssueService;
+        this.cancellationService = cancellationService;
         this.queryService = queryService;
     }
 
@@ -94,12 +100,23 @@ public class InvoiceController {
         return InvoiceDetailResponse.from(detail.invoice(), detail.items());
     }
 
+    @PostMapping("/{invoiceId}/cancel")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.cancel')")
+    InvoiceDetailResponse cancel(
+            @PathVariable UUID invoiceId, @Valid @RequestBody CancelInvoiceRequest request) {
+        cancellationService.cancel(invoiceId, request.reason());
+        var detail = queryService.get(invoiceId);
+        return InvoiceDetailResponse.from(detail.invoice(), detail.items());
+    }
+
     public record IssueInvoiceRequest(
             @NotNull UUID tariffPlanId,
             @NotNull UUID billingPeriodId,
             @NotNull UUID serviceConnectionId,
             LocalDate issueDate,
             LocalDate dueDate) {}
+
+    public record CancelInvoiceRequest(@NotBlank @Size(max = 500) String reason) {}
 
     public record PagedInvoiceResponse(
             List<InvoiceSummaryResponse> content,
@@ -171,6 +188,8 @@ public class InvoiceController {
             Instant measuredFrom,
             Instant measuredTo,
             Instant createdAt,
+            Instant cancelledAt,
+            String cancellationReason,
             List<InvoiceItemResponse> items) {
 
         static InvoiceDetailResponse from(InvoiceEntity invoice, List<InvoiceItemEntity> items) {
@@ -200,6 +219,8 @@ public class InvoiceController {
                     invoice.getMeasuredFrom(),
                     invoice.getMeasuredTo(),
                     invoice.getCreatedAt(),
+                    invoice.getCancelledAt(),
+                    invoice.getCancellationReason(),
                     items.stream().map(InvoiceItemResponse::from).toList());
         }
     }

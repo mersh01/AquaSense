@@ -69,7 +69,8 @@ public class AuthorizationService implements AuthorizationApi {
             "tariff.manage",
             "billing.preview.read",
             "billing.invoice.read",
-            "billing.invoice.issue");
+            "billing.invoice.issue",
+            "billing.invoice.cancel");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;
