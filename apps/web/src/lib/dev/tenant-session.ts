@@ -10,4 +10,5 @@ export function getDevTenantId(): string | null {
 
 export function setDevTenantId(tenantId: string): void {
   window.sessionStorage.setItem(STORAGE_KEY, tenantId.trim());
+  window.dispatchEvent(new Event("aquasense-tenant-changed"));
 }

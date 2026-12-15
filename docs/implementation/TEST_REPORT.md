@@ -13,9 +13,9 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, org scope) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, me/tenants + V008) |
 
-### Backend test classes (29 tests)
+### Backend test classes (30 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -33,6 +33,7 @@
 | `RoleDelegationIntegrationTest` | Delegation limits, tenant settings manage gate |
 | `OidcUserProvisioningIntegrationTest` | JWT bearer auth + user profile provisioning (`test` + `oidc` profiles) |
 | `OrganizationScopeIntegrationTest` | Subtree role scope denies sibling organization unit access |
+| `CurrentUserTenantsIntegrationTest` | Lists active tenant memberships for authenticated user |
 
 ## CI
 

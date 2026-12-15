@@ -117,6 +117,7 @@ public class OrganizationUnitAccessEvaluatorImpl implements OrganizationUnitAcce
             case RoleAccessScope.SUBTREE -> assignment.getOrganizationUnitId() != null
                     && organizationHierarchyApi.isSameOrDescendant(
                             tenantId, assignment.getOrganizationUnitId(), organizationUnitId);
+            case RoleAccessScope.SELF, RoleAccessScope.ASSIGNED_RESOURCE -> false;
             default -> false;
         };
     }

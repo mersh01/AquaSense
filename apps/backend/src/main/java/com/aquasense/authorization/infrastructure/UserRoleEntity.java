@@ -43,6 +43,12 @@ public class UserRoleEntity {
     @Column(name = "valid_until")
     private Instant validUntil;
 
+    @Column(name = "resource_type", length = 100)
+    private String resourceType;
+
+    @Column(name = "resource_id")
+    private UUID resourceId;
+
     @PrePersist
     void onCreate() {
         if (id == null) {
@@ -124,5 +130,21 @@ public class UserRoleEntity {
 
     public void setValidUntil(Instant validUntil) {
         this.validUntil = validUntil;
+    }
+
+    public String getResourceType() {
+        return resourceType;
+    }
+
+    public void setResourceType(String resourceType) {
+        this.resourceType = resourceType;
+    }
+
+    public UUID getResourceId() {
+        return resourceId;
+    }
+
+    public void setResourceId(UUID resourceId) {
+        this.resourceId = resourceId;
     }
 }

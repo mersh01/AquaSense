@@ -202,8 +202,10 @@ public class AuthorizationService implements AuthorizationApi {
             UUID organizationUnitId,
             Instant validFrom,
             Instant validUntil,
+            String resourceType,
+            UUID resourceId,
             UUID assignedBy) {
-        validateAccessScope(tenantId, accessScope, organizationUnitId);
+        validateAccessScope(tenantId, accessScope, organizationUnitId, resourceType, resourceId);
         RoleEntity role = getTenantRole(tenantId, roleId);
         if (userRoleRepository.existsByTenantIdAndUserIdAndRoleIdAndOrganizationUnitId(
                 tenantId, userId, role.getId(), organizationUnitId)) {
@@ -218,19 +220,38 @@ public class AuthorizationService implements AuthorizationApi {
         entity.setOrganizationUnitId(organizationUnitId);
         entity.setValidFrom(validFrom != null ? validFrom : Instant.now());
         entity.setValidUntil(validUntil);
+        entity.setResourceType(resourceType);
+        entity.setResourceId(resourceId);
         entity.setAssignedBy(assignedBy);
         return userRoleRepository.save(entity);
     }
 
-    private void validateAccessScope(UUID tenantId, String accessScope, UUID organizationUnitId) {
-        if (RoleAccessScope.TENANT.equals(accessScope)) {
+    private void validateAccessScope(
+            UUID tenantId,
+            String accessScope,
+            UUID organizationUnitId,
+            String resourceType,
+            UUID resourceId) {
+        if (RoleAccessScope.TENANT.equals(accessScope) || RoleAccessScope.SELF.equals(accessScope)) {
+            if (organizationUnitId != null || resourceId != null || resourceType != null) {
+                throw new InvalidRoleAccessScopeException("Tenant/self assignments cannot specify org unit or resource");
+            }
+            return;
+        }
+        if (RoleAccessScope.ASSIGNED_RESOURCE.equals(accessScope)) {
             if (organizationUnitId != null) {
-                throw new InvalidRoleAccessScopeException("Tenant-wide assignments cannot specify an organization unit");
+                throw new InvalidRoleAccessScopeException("Assigned-resource scope cannot specify an organization unit");
+            }
+            if (resourceType == null || resourceType.isBlank() || resourceId == null) {
+                throw new InvalidRoleAccessScopeException("Assigned-resource scope requires resourceType and resourceId");
             }
             return;
         }
         if (organizationUnitId == null) {
-            throw new InvalidRoleAccessScopeException("Organization unit is required for scoped assignments");
+            throw new InvalidRoleAccessScopeException("Organization unit is required for unit-scoped assignments");
+        }
+        if (resourceId != null || resourceType != null) {
+            throw new InvalidRoleAccessScopeException("Organization unit scope cannot specify assigned resources");
         }
         if (!organizationHierarchyApi.unitExistsInTenant(tenantId, organizationUnitId)) {
             throw new InvalidRoleAccessScopeException("Organization unit not found in tenant");

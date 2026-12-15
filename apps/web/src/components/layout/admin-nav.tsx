@@ -15,20 +15,25 @@ export function AdminNav() {
   const [organizationVisible, setOrganizationVisible] = useState(true);
 
   useEffect(() => {
-    const tenantId = getDevTenantId();
-    if (!tenantId) {
-      setOrganizationVisible(true);
-      return;
-    }
-    void fetchCurrentUserPermissions(tenantId)
-      .then((result) => {
-        setOrganizationVisible(
-          hasPermission(result.permissionCodes, Permission.organizationRead),
-        );
-      })
-      .catch(() => {
+    function refresh() {
+      const tenantId = getDevTenantId();
+      if (!tenantId) {
         setOrganizationVisible(true);
-      });
+        return;
+      }
+      void fetchCurrentUserPermissions(tenantId)
+        .then((result) => {
+          setOrganizationVisible(
+            hasPermission(result.permissionCodes, Permission.organizationRead),
+          );
+        })
+        .catch(() => {
+          setOrganizationVisible(true);
+        });
+    }
+    refresh();
+    window.addEventListener("aquasense-tenant-changed", refresh);
+    return () => window.removeEventListener("aquasense-tenant-changed", refresh);
   }, []);
 
   if (!organizationVisible) {

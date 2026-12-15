@@ -7,6 +7,10 @@ import com.aquasense.platform.infrastructure.TenantRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.aquasense.platform.api.TenantSummary;
+
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -27,5 +31,16 @@ public class TenantQueryService implements TenantQueryApi {
 
     public boolean exists(UUID tenantId) {
         return tenantRepository.existsById(tenantId);
+    }
+
+    @Override
+    public List<TenantSummary> findSummariesByIds(Collection<UUID> tenantIds) {
+        if (tenantIds == null || tenantIds.isEmpty()) {
+            return List.of();
+        }
+        return tenantRepository.findAllById(tenantIds).stream()
+                .map(entity -> new TenantSummary(
+                        entity.getId(), entity.getName(), entity.getCode(), entity.getStatus()))
+                .toList();
     }
 }

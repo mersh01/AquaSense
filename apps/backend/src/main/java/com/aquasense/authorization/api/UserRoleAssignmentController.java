@@ -46,6 +46,8 @@ public class UserRoleAssignmentController {
                 request.organizationUnitId(),
                 request.validFrom(),
                 request.validUntil(),
+                request.resourceType(),
+                request.resourceId(),
                 assignedBy);
         return new UserRoleAssignmentResponse(saved.getId(), saved.getUserId(), saved.getRoleId());
     }
@@ -63,7 +65,9 @@ public class UserRoleAssignmentController {
             String accessScope,
             UUID organizationUnitId,
             Instant validFrom,
-            Instant validUntil) {
+            Instant validUntil,
+            String resourceType,
+            UUID resourceId) {
     }
 
     public record UserRoleAssignmentResponse(UUID id, UUID userId, UUID roleId) {
