@@ -233,6 +233,10 @@ public class InvoiceEntity {
         return paidAmount;
     }
 
+    public void setPaidAmount(BigDecimal paidAmount) {
+        this.paidAmount = paidAmount;
+    }
+
     public String getCurrencyCode() {
         return currencyCode;
     }

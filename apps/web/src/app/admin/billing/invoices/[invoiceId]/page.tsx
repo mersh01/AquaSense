@@ -6,6 +6,7 @@ import {
   getInvoice,
   type InvoiceDetail,
 } from "@/lib/api/billing";
+import { recordManualPayment } from "@/lib/api/payments";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
@@ -21,6 +22,9 @@ export default function InvoiceDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [canCancel, setCanCancel] = useState(false);
   const [canAdjust, setCanAdjust] = useState(false);
+  const [canRecordPayment, setCanRecordPayment] = useState(false);
+  const [payReference, setPayReference] = useState("");
+  const [payAmount, setPayAmount] = useState("");
   const [cancelReason, setCancelReason] = useState("");
   const [adjustType, setAdjustType] = useState<"CREDIT" | "DEBIT">("CREDIT");
   const [adjustAmount, setAdjustAmount] = useState("");
@@ -44,6 +48,9 @@ export default function InvoiceDetailPage() {
         );
         setCanAdjust(
           permissions === null || hasPermission(codes, Permission.billingInvoiceAdjust),
+        );
+        setCanRecordPayment(
+          permissions === null || hasPermission(codes, Permission.paymentRecord),
         );
       })
       .catch((loadError) =>
@@ -151,6 +158,62 @@ export default function InvoiceDetailPage() {
                   className="rounded bg-red-700 px-3 py-1.5 text-white hover:bg-red-800"
                 >
                   Cancel invoice
+                </button>
+              </form>
+            </section>
+          ) : null}
+          {canRecordPayment && invoice.status === "ISSUED" && tenantId && balanceDuePositive(invoice) ? (
+            <section className="rounded-md border border-emerald-200 bg-emerald-50 p-4">
+              <h2 className="text-lg font-medium text-slate-800">Record manual payment</h2>
+              <form
+                className="mt-2 flex flex-wrap items-end gap-2 text-sm"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void recordManualPayment(tenantId, {
+                    customerId: invoice.customerId,
+                    amount: payAmount,
+                    providerReference: payReference,
+                    allocations: [
+                      {
+                        invoiceId,
+                        allocatedAmount: payAmount,
+                      },
+                    ],
+                  })
+                    .then(() => getInvoice(tenantId, invoiceId))
+                    .then(setInvoice)
+                    .catch((payError) =>
+                      setError(payError instanceof Error ? payError.message : "Payment failed"),
+                    );
+                }}
+              >
+                <label className="flex flex-col gap-1">
+                  Reference
+                  <input
+                    className="rounded border border-slate-300 px-2 py-1"
+                    value={payReference}
+                    onChange={(event) => setPayReference(event.target.value)}
+                    required
+                    maxLength={200}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  Amount
+                  <input
+                    className="rounded border border-slate-300 px-2 py-1"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={payAmount}
+                    onChange={(event) => setPayAmount(event.target.value)}
+                    required
+                  />
+                </label>
+                <button
+                  type="submit"
+                  className="rounded bg-emerald-800 px-3 py-1.5 text-white hover:bg-emerald-900"
+                >
+                  Record payment
                 </button>
               </form>
             </section>
@@ -275,4 +338,9 @@ export default function InvoiceDetailPage() {
 function paidIsZero(invoice: InvoiceDetail): boolean {
   const paid = Number.parseFloat(invoice.paidAmount);
   return Number.isFinite(paid) && paid <= 0;
+}
+
+function balanceDuePositive(invoice: InvoiceDetail): boolean {
+  const balance = Number.parseFloat(invoice.balanceDue);
+  return Number.isFinite(balance) && balance > 0;
 }

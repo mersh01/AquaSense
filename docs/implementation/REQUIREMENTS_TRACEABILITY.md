@@ -76,9 +76,9 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-BIL-007 | The system shall support approved credits, debits, cancellation and rebilling with linked records. | F | BIL | 8 | IN_PROGRESS | Cancel + rebill (`V022`–`V023`); immutable CREDIT/DEBIT adjustments + `balanceDue` (`V025`); maker-checker / approval deferred |
 | FR-BIL-008 | The system shall support asynchronous bulk billing with progress and per-account results. | F | BIL | 8 | IN_PROGRESS | `V024` jobs + results; `asyncJob` background execution + poll; paginated `bulk-issue` retained; dedicated worker/deferred scheduling deferred |
 | FR-BIL-009 | The system shall apply taxes, subsidies, penalties and estimated billing only under approved policy. | C | BIL | 8 | IN_PROGRESS | Tenant `billingVatRatePercent` + invoice VAT snapshot (`V026`); subsidies/penalties/estimated billing deferred (OQ-04) |
-| FR-PAY-001 | The system shall record payment initiation and verified provider or authorized manual payment references. | F | PAY | 9 | NOT_STARTED | — |
+| FR-PAY-001 | The system shall record payment initiation and verified provider or authorized manual payment references. | F | PAY | 9 | IN_PROGRESS | `V027`; `POST /api/v1/payments/manual` (MANUAL/VERIFIED); provider integration deferred (OQ-07) |
 | FR-PAY-002 | The system shall authenticate callbacks and deduplicate provider transaction references. | F | PAY | 9 | NOT_STARTED | — |
-| FR-PAY-003 | The system shall allocate verified payments to eligible invoices and maintain unapplied balances. | F | PAY | 9 | NOT_STARTED | — |
+| FR-PAY-003 | The system shall allocate verified payments to eligible invoices and maintain unapplied balances. | F | PAY | 9 | IN_PROGRESS | Invoice allocations + `unappliedAmount` on payment response; multi-invoice partial pay supported |
 | FR-PAY-004 | The system shall reconcile provider statements against internal transactions and record discrepancies. | F | PAY | 9 | NOT_STARTED | — |
 | FR-PAY-005 | The system shall process approved refunds and reversals through linked immutable records. | F | PAY | 9 | NOT_STARTED | — |
 | FR-PAY-006 | The system shall maintain auditable receivables and collection ledger with transaction references. | F | PAY | 9 | NOT_STARTED | — |

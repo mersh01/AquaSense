@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-15  
 **Repository branch:** `main` (ahead of `origin/main`)  
-**Phase:** 5–6 in progress
+**Phase:** 8–9 in progress
 
 ## Summary
 
@@ -51,17 +51,18 @@
 - **Bulk issuance jobs (FR-BIL-008 partial)**: `V024` durable `billing_bulk_issuance_jobs` + per-connection results; `POST/GET /api/v1/billing/bulk-issuance-jobs` (sync default, `asyncJob: true` runs in background via `@EnableAsync`); `GET .../results`; web polls until job completes.
 - **Invoice adjustments (FR-BIL-007 partial)**: `V025` immutable `invoice_adjustments`; `POST/GET /api/v1/billing/invoices/{id}/adjustments` (CREDIT/DEBIT on `ISSUED` only); `balanceDue` on invoice detail; `billing.invoice.adjust`; web adjustment form + history on invoice detail.
 - **Tenant VAT policy (FR-BIL-009 partial)**: `general.billingVatRatePercent` in tenant settings (0–100, default 0); `V026` snapshots `vat_rate_percent` on invoices; charge preview + issuance apply VAT on subtotal (`HALF_UP`); optional `TAX` line item; web shows VAT on invoice detail when non-zero.
+- **Manual payments (FR-PAY-001 / FR-PAY-003 partial)**: `payment` module; `V027` `payment_transactions` + `payment_allocations`; `POST /api/v1/payments/manual` with reference + idempotency; allocates to invoices via `BillingInvoicePaymentApi`; updates `paid_amount`; `payment.read` / `payment.record`; web record form on invoice detail.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (76 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (78 tests) |
 | Web `typecheck` | **Passed** (billing admin pages + invoice adjustments) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
-3. Adjustment approval workflow (FR-BIL-007 remainder); subsidies/penalties / pilot-specific tax rules (FR-BIL-009 remainder, OQ-04); dedicated job worker / scheduling hardening for bulk issuance.
+3. Payment provider callbacks (FR-PAY-002, OQ-07); multi-invoice unapplied balances UI; adjustment approval workflow (FR-BIL-007 remainder); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
 4. Extended protocol validation (schema versioning, sequence gap / rollover rules); tiered tariff rules and tariff versioning workflows.

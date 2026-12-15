@@ -1,5 +1,6 @@
 package com.aquasense.billing.application;
 
+import com.aquasense.billing.api.UnknownInvoiceException;
 import com.aquasense.billing.infrastructure.InvoiceEntity;
 import com.aquasense.billing.infrastructure.InvoiceRepository;
 import com.aquasense.shared.tenant.TenantContext;

@@ -13,14 +13,14 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, tenant VAT policy) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, manual payments) |
 | Web | `npm run typecheck` | `apps/web` (billing admin) | **PASS** (2026-12-15) |
 | Web | `npm run typecheck` | `apps/web` (invoice adjustments UI) | **PASS** (2026-12-15) |
 | Web | `npm run typecheck` | device detail readings | **PASS** (2026-12-15) |
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (76 tests)
+### Backend test classes (78 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -71,6 +71,8 @@
 | `BillingInvoiceAdjustmentIntegrationTest` | Credit/debit adjustments update `balanceDue`; blocked on cancelled invoice |
 | `BillingInvoiceAdjustmentTenantIsolationIntegrationTest` | Cross-tenant adjustment access denied |
 | `BillingVatPolicyIntegrationTest` | Tenant VAT applied on charge preview and issued invoice |
+| `ManualPaymentIntegrationTest` | Manual payment allocates to invoice; idempotency; cancel blocked after pay |
+| `ManualPaymentTenantIsolationIntegrationTest` | Cross-tenant payment access denied |
 | `TelemetryBillingPeriodConsumptionIntegrationTest` | Consumption totals scoped by `billingPeriodId` |
 
 ## CI

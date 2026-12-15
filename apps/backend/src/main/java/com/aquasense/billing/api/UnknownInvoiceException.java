@@ -1,4 +1,4 @@
-package com.aquasense.billing.application;
+package com.aquasense.billing.api;
 
 import java.util.UUID;
 

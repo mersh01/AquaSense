@@ -23,6 +23,8 @@ export const Permission = {
   billingInvoiceIssue: "billing.invoice.issue",
   billingInvoiceCancel: "billing.invoice.cancel",
   billingInvoiceAdjust: "billing.invoice.adjust",
+  paymentRead: "payment.read",
+  paymentRecord: "payment.record",
   tariffRead: "tariff.read",
 } as const;
 
