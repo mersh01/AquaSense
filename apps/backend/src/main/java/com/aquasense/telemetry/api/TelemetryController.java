@@ -12,6 +12,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,17 +42,20 @@ public class TelemetryController {
     }
 
     @PostMapping("/readings")
-    @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.ingest')")
-    MeterReadingResponse ingest(@Valid @RequestBody IngestReadingRequest request) {
-        MeterReadingEntity saved = ingestionService.ingest(
+    ResponseEntity<MeterReadingResponse> ingest(@Valid @RequestBody IngestReadingRequest request) {
+        var result = ingestionService.ingest(
                 request.externalDeviceId(),
                 request.messageId(),
                 request.readingValue(),
                 request.readingUnit(),
                 request.measuredAt(),
                 request.sequenceNumber());
-        return MeterReadingResponse.from(saved);
+        MeterReadingResponse body = MeterReadingResponse.from(result.reading());
+        if (result.duplicate()) {
+            return ResponseEntity.ok(body);
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(body);
     }
 
     @GetMapping("/readings")

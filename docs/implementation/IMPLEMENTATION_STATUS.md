@@ -15,19 +15,23 @@
 
 - **Connection detail** (`/admin/connections/[id]`): installation + status history.
 - **`V015`**: `meter_readings` + `telemetry.read` / `telemetry.ingest`.
-- **Telemetry module**: ingest by registry `externalDeviceId`, dedupe by `message_id`, updates `last_seen_at`.
+- **`V016`**: `telemetry_ingestion_failures` with RLS (rejected ingest audit).
+- **Telemetry module**: ingest by registry `externalDeviceId`, dedupe by `message_id` (201 new / 200 duplicate), updates `last_seen_at` only on accept.
+- **Validation (FR-IOT-002)**: units `m3|L|gal`, non-negative readings, `measuredAt` not >15m future; failures recorded in separate transaction.
+- **Web**: device detail shows recent meter readings (`telemetry.read`).
 - **`DeviceQueryApi` / `DeviceTelemetryApi`** for modulith-safe cross-module calls.
-- **Tests**: `TelemetryIngestionIntegrationTest`.
+- **Tests**: `TelemetryIngestionIntegrationTest`, `TelemetryValidationIntegrationTest`.
+- **`GlobalExceptionHandler`**: maps `@ResponseStatus` domain exceptions to Problem Details (fixes 500 on validation errors).
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (39 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (40 tests) |
 | Web `typecheck` + `build` | **Passed** |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge to `telemetry.ingest` (hardware protocol).
-2. Ingestion failure/quarantine tables (FR-IOT-002/006).
-3. Device detail: recent readings list in web UI.
+2. Ops API for ingestion failures list/filter (FR-IOT-006).
+3. Extended protocol validation (schema versioning, sequence rules).

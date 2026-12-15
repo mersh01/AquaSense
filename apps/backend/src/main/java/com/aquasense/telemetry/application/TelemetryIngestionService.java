@@ -20,18 +20,24 @@ public class TelemetryIngestionService {
     private final DeviceQueryApi deviceQueryApi;
     private final DeviceTelemetryApi deviceTelemetryApi;
     private final MeterReadingRepository meterReadingRepository;
+    private final TelemetryMessageValidator messageValidator;
+    private final TelemetryIngestionFailureRecorder failureRecorder;
 
     public TelemetryIngestionService(
             DeviceQueryApi deviceQueryApi,
             DeviceTelemetryApi deviceTelemetryApi,
-            MeterReadingRepository meterReadingRepository) {
+            MeterReadingRepository meterReadingRepository,
+            TelemetryMessageValidator messageValidator,
+            TelemetryIngestionFailureRecorder failureRecorder) {
         this.deviceQueryApi = deviceQueryApi;
         this.deviceTelemetryApi = deviceTelemetryApi;
         this.meterReadingRepository = meterReadingRepository;
+        this.messageValidator = messageValidator;
+        this.failureRecorder = failureRecorder;
     }
 
     @Transactional
-    public MeterReadingEntity ingest(
+    public IngestReadingResult ingest(
             String externalDeviceId,
             String messageId,
             BigDecimal readingValue,
@@ -44,10 +50,22 @@ public class TelemetryIngestionService {
                 .findByExternalDeviceId(tenantId, externalDeviceId)
                 .orElseThrow(() -> new UnknownDeviceException(externalDeviceId));
 
+        try {
+            messageValidator.validate(readingValue, readingUnit, measuredAt);
+        } catch (InvalidTelemetryException ex) {
+            failureRecorder.record(
+                    deviceRef.id(),
+                    externalDeviceId,
+                    messageId,
+                    ex.failureCode(),
+                    ex.failureDetail());
+            throw ex;
+        }
+
         var existing = meterReadingRepository.findByTenantIdAndDeviceIdAndMessageId(
                 tenantId, deviceRef.id(), messageId);
         if (existing.isPresent()) {
-            return existing.get();
+            return new IngestReadingResult(existing.get(), true);
         }
 
         UUID installationId =
@@ -66,6 +84,6 @@ public class TelemetryIngestionService {
         MeterReadingEntity saved = meterReadingRepository.save(reading);
 
         deviceTelemetryApi.recordSuccessfulCommunication(tenantId, deviceRef.id(), Instant.now());
-        return saved;
+        return new IngestReadingResult(saved, false);
     }
 }

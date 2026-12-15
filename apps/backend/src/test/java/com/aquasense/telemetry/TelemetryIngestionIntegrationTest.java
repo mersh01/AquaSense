@@ -111,7 +111,7 @@ class TelemetryIngestionIntegrationTest extends PostgresIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body)
                         .with(csrf()))
-                .andExpect(status().isCreated());
+                .andExpect(status().isOk());
 
         MvcResult list = mockMvc.perform(get("/api/v1/telemetry/readings")
                         .param("deviceId", deviceId.toString())
