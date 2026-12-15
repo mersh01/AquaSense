@@ -13,13 +13,13 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, invoice cancellation) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, invoice rebill linkage) |
 | Web | `npm run typecheck` | `apps/web` (billing admin) | **PASS** (2026-12-15) |
 | Web | `npm run typecheck` | device detail readings | **PASS** (2026-12-15) |
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (65 tests)
+### Backend test classes (67 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -63,6 +63,8 @@
 | `BillingBulkInvoiceTenantIsolationIntegrationTest` | Cross-tenant billing period denied on bulk issue |
 | `BillingInvoiceCancellationIntegrationTest` | Cancel then re-issue; duplicate cancel 409 |
 | `BillingInvoiceCancellationTenantIsolationIntegrationTest` | Cross-tenant cancel denied |
+| `BillingInvoiceRebillReferenceIntegrationTest` | Issue with invalid period/tenant context denied |
+| `BillingInvoiceRebillReferenceTenantIsolationIntegrationTest` | Cross-tenant rebill reference denied |
 | `TelemetryBillingPeriodConsumptionIntegrationTest` | Consumption totals scoped by `billingPeriodId` |
 
 ## CI

@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.time.Instant;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -255,7 +256,7 @@ class BillingInvoiceCancellationIntegrationTest extends PostgresIntegrationTest 
                         .with(csrf()))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/v1/billing/invoices")
+        MvcResult reissued = mockMvc.perform(post("/api/v1/billing/invoices")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -264,12 +265,19 @@ class BillingInvoiceCancellationIntegrationTest extends PostgresIntegrationTest 
                                 {
                                   "tariffPlanId": "%s",
                                   "billingPeriodId": "%s",
-                                  "serviceConnectionId": "%s"
+                                  "serviceConnectionId": "%s",
+                                  "replacesInvoiceId": "%s"
                                 }
                                 """,
-                                tariffPlanId, billingPeriodId, connectionId))
+                                tariffPlanId, billingPeriodId, connectionId, invoiceId))
                         .with(csrf()))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        assertThat(objectMapper
+                        .readTree(reissued.getResponse().getContentAsString())
+                        .get("replacesInvoiceId")
+                        .asText())
+                .isEqualTo(invoiceId.toString());
 
         mockMvc.perform(post("/api/v1/billing/invoices/{id}/cancel", invoiceId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))

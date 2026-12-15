@@ -67,6 +67,7 @@ export type InvoiceItem = {
 };
 
 export type InvoiceDetail = InvoiceSummary & {
+  replacesInvoiceId: string | null;
   cancelledAt: string | null;
   cancellationReason: string | null;
   customerId: string;
@@ -112,6 +113,7 @@ export type IssueInvoiceInput = {
   serviceConnectionId: string;
   issueDate?: string;
   dueDate?: string;
+  replacesInvoiceId?: string;
 };
 
 async function tenantFetch(

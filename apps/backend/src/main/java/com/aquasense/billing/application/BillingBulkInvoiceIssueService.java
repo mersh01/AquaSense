@@ -87,7 +87,7 @@ public class BillingBulkInvoiceIssueService {
             try {
                 BillingInvoiceIssueService.IssuedInvoice issued = transactionTemplate.execute(
                         status -> invoiceIssueService.issue(
-                                tariffPlanId, billingPeriodId, connectionId, issueDate, dueDate));
+                                tariffPlanId, billingPeriodId, connectionId, issueDate, dueDate, null));
                 if (issued == null) {
                     failedCount++;
                     results.add(new BulkIssueConnectionResult(

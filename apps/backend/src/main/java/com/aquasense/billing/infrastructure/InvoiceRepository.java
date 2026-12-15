@@ -17,6 +17,8 @@ public interface InvoiceRepository extends JpaRepository<InvoiceEntity, UUID> {
     boolean existsByTenantIdAndBillingPeriodIdAndServiceConnectionIdAndStatus(
             UUID tenantId, UUID billingPeriodId, UUID serviceConnectionId, String status);
 
+    boolean existsByTenantIdAndReplacesInvoiceIdAndStatus(UUID tenantId, UUID replacesInvoiceId, String status);
+
     Page<InvoiceEntity> findByTenantIdOrderByCreatedAtDesc(UUID tenantId, Pageable pageable);
 
     Page<InvoiceEntity> findByTenantIdAndBillingPeriodIdOrderByCreatedAtDesc(

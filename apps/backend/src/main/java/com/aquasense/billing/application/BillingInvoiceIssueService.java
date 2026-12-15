@@ -54,7 +54,8 @@ public class BillingInvoiceIssueService {
             UUID billingPeriodId,
             UUID serviceConnectionId,
             LocalDate issueDate,
-            LocalDate dueDate) {
+            LocalDate dueDate,
+            UUID replacesInvoiceId) {
         UUID tenantId = TenantContext.requireTenantId();
         BillingPeriodEntity period = billingPeriodManagementService.get(billingPeriodId);
         if (!BillingPeriodManagementService.STATUS_OPEN.equals(period.getStatus())) {
@@ -74,6 +75,10 @@ public class BillingInvoiceIssueService {
         if (resolvedDueDate.isBefore(resolvedIssueDate)) {
             throw new IllegalArgumentException("dueDate must not be before issueDate");
         }
+        if (replacesInvoiceId != null) {
+            validateRebillReference(
+                    tenantId, replacesInvoiceId, billingPeriodId, serviceConnectionId);
+        }
 
         BillingChargeCalculationService.ChargePreview charge =
                 chargeCalculationService.calculate(tariffPlanId, billingPeriodId, null, serviceConnectionId);
@@ -88,6 +93,7 @@ public class BillingInvoiceIssueService {
         invoice.setBillingPeriodId(billingPeriodId);
         invoice.setDeviceId(charge.deviceId());
         invoice.setTariffPlanId(tariffPlanId);
+        invoice.setReplacesInvoiceId(replacesInvoiceId);
         invoice.setInvoiceNumber(invoiceNumber);
         invoice.setIssueDate(resolvedIssueDate);
         invoice.setDueDate(resolvedDueDate);
@@ -130,6 +136,29 @@ public class BillingInvoiceIssueService {
         invoiceItemRepository.saveAll(List.of(fixedLine, consumptionLine));
 
         return new IssuedInvoice(invoice, List.of(fixedLine, consumptionLine));
+    }
+
+    private void validateRebillReference(
+            UUID tenantId,
+            UUID replacesInvoiceId,
+            UUID billingPeriodId,
+            UUID serviceConnectionId) {
+        if (invoiceRepository.existsByTenantIdAndReplacesInvoiceIdAndStatus(
+                tenantId, replacesInvoiceId, STATUS_ISSUED)) {
+            throw new RebillReferenceAlreadyUsedException(replacesInvoiceId);
+        }
+        InvoiceEntity replaced = invoiceRepository
+                .findByTenantIdAndId(tenantId, replacesInvoiceId)
+                .orElseThrow(() -> new InvalidRebillReferenceException(replacesInvoiceId, "invoice not found"));
+        if (!BillingInvoiceCancellationService.STATUS_CANCELLED.equals(replaced.getStatus())) {
+            throw new InvalidRebillReferenceException(replacesInvoiceId, "invoice is not cancelled");
+        }
+        if (!billingPeriodId.equals(replaced.getBillingPeriodId())) {
+            throw new InvalidRebillReferenceException(replacesInvoiceId, "billing period mismatch");
+        }
+        if (!serviceConnectionId.equals(replaced.getServiceConnectionId())) {
+            throw new InvalidRebillReferenceException(replacesInvoiceId, "service connection mismatch");
+        }
     }
 
     private static InvoiceItemEntity lineItem(

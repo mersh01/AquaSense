@@ -47,12 +47,13 @@
 - **Web billing (Phase 8 UI partial)**: `/admin/billing` period selector, issuance exceptions, invoice list, issue form; `/admin/billing/invoices/[id]` detail; nav gated by billing permissions.
 - **Bulk issuance (FR-BIL-008 partial)**: `POST /api/v1/billing/invoices/bulk-issue` processes a page of `ACTIVE` connections with per-connection transactions; skips `ALREADY_INVOICED` / `NO_ACTIVE_METER`; returns issued/skipped/failed counts; web “Run bulk issue” action.
 - **Invoice cancellation (FR-BIL-007 partial)**: `V022` partial unique index (one `ISSUED` per period+connection); `POST /api/v1/billing/invoices/{id}/cancel` with reason; blocks when `paid_amount` &gt; 0; enables re-issue; `billing.invoice.cancel`; web cancel form on invoice detail.
+- **Rebill linkage (FR-BIL-007 partial)**: `V023` `replaces_invoice_id` on issue; optional `replacesInvoiceId` on `POST` issue; validates cancelled invoice + period/connection match; unique active rebill per cancelled invoice; web shows link to replaced invoice.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (65 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (67 tests) |
 | Web `typecheck` | **Passed** (billing admin pages) |
 
 ## Next tasks

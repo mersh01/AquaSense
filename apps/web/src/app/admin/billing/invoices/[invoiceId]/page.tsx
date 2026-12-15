@@ -79,6 +79,17 @@ export default function InvoiceDetailPage() {
               <span className="font-medium">Measurement window:</span> {invoice.measuredFrom} →{" "}
               {invoice.measuredTo}
             </p>
+            {invoice.replacesInvoiceId ? (
+              <p>
+                <span className="font-medium">Replaces invoice:</span>{" "}
+                <Link
+                  href={`/admin/billing/invoices/${invoice.replacesInvoiceId}`}
+                  className="font-mono text-xs text-sky-800 hover:underline"
+                >
+                  {invoice.replacesInvoiceId}
+                </Link>
+              </p>
+            ) : null}
             {invoice.cancellationReason ? (
               <p className="mt-2">
                 <span className="font-medium">Cancellation:</span> {invoice.cancellationReason}

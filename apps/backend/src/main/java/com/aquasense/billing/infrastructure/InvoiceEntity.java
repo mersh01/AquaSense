@@ -39,6 +39,9 @@ public class InvoiceEntity {
     @Column(name = "tariff_plan_id", nullable = false)
     private UUID tariffPlanId;
 
+    @Column(name = "replaces_invoice_id")
+    private UUID replacesInvoiceId;
+
     @Column(name = "invoice_number", nullable = false, length = 100)
     private String invoiceNumber;
 
@@ -157,6 +160,14 @@ public class InvoiceEntity {
 
     public void setTariffPlanId(UUID tariffPlanId) {
         this.tariffPlanId = tariffPlanId;
+    }
+
+    public UUID getReplacesInvoiceId() {
+        return replacesInvoiceId;
+    }
+
+    public void setReplacesInvoiceId(UUID replacesInvoiceId) {
+        this.replacesInvoiceId = replacesInvoiceId;
     }
 
     public String getInvoiceNumber() {

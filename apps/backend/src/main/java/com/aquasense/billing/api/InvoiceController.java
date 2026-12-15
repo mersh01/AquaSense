@@ -61,7 +61,8 @@ public class InvoiceController {
                 request.billingPeriodId(),
                 request.serviceConnectionId(),
                 request.issueDate(),
-                request.dueDate());
+                request.dueDate(),
+                request.replacesInvoiceId());
         return InvoiceDetailResponse.from(issued.invoice(), issued.items());
     }
 
@@ -114,7 +115,8 @@ public class InvoiceController {
             @NotNull UUID billingPeriodId,
             @NotNull UUID serviceConnectionId,
             LocalDate issueDate,
-            LocalDate dueDate) {}
+            LocalDate dueDate,
+            UUID replacesInvoiceId) {}
 
     public record CancelInvoiceRequest(@NotBlank @Size(max = 500) String reason) {}
 
@@ -171,6 +173,7 @@ public class InvoiceController {
             UUID billingPeriodId,
             UUID deviceId,
             UUID tariffPlanId,
+            UUID replacesInvoiceId,
             LocalDate issueDate,
             LocalDate dueDate,
             BigDecimal subtotal,
@@ -202,6 +205,7 @@ public class InvoiceController {
                     invoice.getBillingPeriodId(),
                     invoice.getDeviceId(),
                     invoice.getTariffPlanId(),
+                    invoice.getReplacesInvoiceId(),
                     invoice.getIssueDate(),
                     invoice.getDueDate(),
                     invoice.getSubtotal(),

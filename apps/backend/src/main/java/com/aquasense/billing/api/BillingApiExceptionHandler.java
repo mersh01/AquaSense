@@ -5,7 +5,9 @@ import com.aquasense.billing.application.BillingPeriodNotOpenForInvoiceException
 import com.aquasense.billing.application.DuplicateInvoiceForPeriodException;
 import com.aquasense.billing.application.InvoiceAlreadyCancelledException;
 import com.aquasense.billing.application.InvoiceHasPaymentsException;
+import com.aquasense.billing.application.InvalidRebillReferenceException;
 import com.aquasense.billing.application.InvalidTariffException;
+import com.aquasense.billing.application.RebillReferenceAlreadyUsedException;
 import com.aquasense.billing.application.TariffNotEffectiveException;
 import com.aquasense.billing.application.UnknownBillingDeviceException;
 import com.aquasense.billing.application.UnknownInvoiceException;
@@ -60,7 +62,8 @@ public class BillingApiExceptionHandler {
         DuplicateInvoiceForPeriodException.class,
         BillingPeriodAlreadyClosedException.class,
         InvoiceAlreadyCancelledException.class,
-        InvoiceHasPaymentsException.class
+        InvoiceHasPaymentsException.class,
+        RebillReferenceAlreadyUsedException.class
     })
     ResponseEntity<ProblemDetail> handleConflict(RuntimeException ex, HttpServletRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
@@ -80,7 +83,11 @@ public class BillingApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
     }
 
-    @ExceptionHandler({InvalidTariffException.class, TariffNotEffectiveException.class})
+    @ExceptionHandler({
+        InvalidTariffException.class,
+        TariffNotEffectiveException.class,
+        InvalidRebillReferenceException.class
+    })
     ResponseEntity<ProblemDetail> handleTariff(RuntimeException ex, HttpServletRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
         problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
