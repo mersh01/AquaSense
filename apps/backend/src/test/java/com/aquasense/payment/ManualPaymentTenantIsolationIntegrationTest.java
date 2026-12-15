@@ -59,6 +59,26 @@ class ManualPaymentTenantIsolationIntegrationTest extends PostgresIntegrationTes
                         .with(TenantTestAuthentication.withTenantHeader(tenantA)))
                 .andExpect(status().isNotFound());
 
+        mockMvc.perform(get("/api/v1/payments")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantA))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantB)))
+                .andExpect(status().is4xxClientError());
+
+        mockMvc.perform(post("/api/v1/payments/{paymentId}/allocations", foreignPaymentId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantA))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(
+                                """
+                                {
+                                  "invoiceId": "%s",
+                                  "allocatedAmount": 1.00
+                                }
+                                """,
+                                foreignInvoiceId))
+                        .with(csrf()))
+                .andExpect(status().isNotFound());
+
         mockMvc.perform(post("/api/v1/payments/manual")
                         .with(TenantTestAuthentication.memberOfTenant(tenantA))
                         .with(TenantTestAuthentication.withTenantHeader(tenantB))
