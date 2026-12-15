@@ -40,6 +40,10 @@ export type TelemetryIngestionSummary = {
   lastMeasuredAt: string | null;
   latestIngestLagSeconds: number | null;
   lastFailureAt: string | null;
+  lastSeenAt?: string | null;
+  secondsSinceLastCommunication?: number | null;
+  offlineThresholdHours?: number;
+  communicationStatus?: "ONLINE" | "OFFLINE" | "NEVER_SEEN";
 };
 
 export type PagedMeterReadings = {

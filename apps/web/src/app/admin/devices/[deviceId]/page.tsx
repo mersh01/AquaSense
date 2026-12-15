@@ -110,6 +110,15 @@ export default function DeviceDetailPage() {
                   : "—"}
               </dd>
             </div>
+            <div>
+              <dt className="text-slate-500">Communication</dt>
+              <dd className="font-medium">
+                {ingestionSummary.communicationStatus ?? "—"}
+                {ingestionSummary.offlineThresholdHours != null
+                  ? ` (threshold ${ingestionSummary.offlineThresholdHours}h)`
+                  : null}
+              </dd>
+            </div>
           </dl>
         </section>
       ) : null}
