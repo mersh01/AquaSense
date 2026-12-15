@@ -48,13 +48,13 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-IOT-003 | The system shall preserve measurement and reception timestamps and raw-message provenance. | M | IOT | 6 | IN_PROGRESS | `measured_at` / `received_at`; `V017` channel + optional `raw_payload` + SHA-256; simulator stores canonical JSON |
 | FR-IOT-004 | The system shall deduplicate messages using protocol-appropriate identity across retries and partitions. | M | IOT | 6 | IN_PROGRESS | Unique `(tenant_id, device_id, message_id)`; duplicate ingest returns HTTP 200 in `TelemetryIngestionIntegrationTest` |
 | FR-IOT-005 | The system shall handle delayed, out-of-order and offline uploads without corrupting consumption. | M | IOT | 6 | IN_PROGRESS | Out-of-order `measuredAt` accepted (distinct `message_id`); consumption phase deferred |
-| FR-IOT-006 | The system shall persist accepted messages durably and expose ingestion failures and lag. | M | IOT | 6 | IN_PROGRESS | `meter_readings` + ingest/list APIs; `GET /api/v1/telemetry/ingestion-failures`; lag/metrics deferred |
+| FR-IOT-006 | The system shall persist accepted messages durably and expose ingestion failures and lag. | M | IOT | 6 | IN_PROGRESS | Failures list + `GET /api/v1/telemetry/ingestion-summary` (lag, counts); platform metrics/TBD |
 | FR-IOT-007 | The system shall support controlled replay of quarantined or failed messages after correction. | F | IOT | 6 | NOT_STARTED | — |
 | FR-IOT-008 | The system shall detect missing communication using configurable device-specific thresholds. | F | IOT | 6 | NOT_STARTED | — |
 | FR-MET-001 | The system shall distinguish raw, pending, validated, rejected and corrected readings. | M | MET | 7 | NOT_STARTED | — |
 | FR-MET-002 | The system shall normalize supported units and calculate usage using approved cumulative or interval rules. | M | MET | 7 | NOT_STARTED | — |
 | FR-MET-003 | The system shall handle meter resets, rollover, replacement and negative deltas through explicit rules or exceptions. | M | MET | 7 | NOT_STARTED | — |
-| FR-MET-004 | The system shall provide scoped reading history and consumption summaries by time range. | M | MET | 7 | NOT_STARTED | — |
+| FR-MET-004 | The system shall provide scoped reading history and consumption summaries by time range. | M | MET | 7 | IN_PROGRESS | `GET /api/v1/telemetry/readings` filters `measuredFrom`/`measuredTo`; consumption summaries deferred |
 | FR-MET-005 | The system shall record correction reason, actor, original value and calculation version. | M | MET | 7 | NOT_STARTED | — |
 | FR-MET-006 | The system shall support manual readings with evidence, validation and approval where required. | F | MET | 7 | NOT_STARTED | — |
 | FR-MET-007 | The system shall detect potential leaks and unusual usage using approved configurable thresholds. | F | MET | 7 | NOT_STARTED | — |

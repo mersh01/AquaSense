@@ -8,10 +8,12 @@ import {
   type DeviceInstallation,
 } from "@/lib/api/devices";
 import {
+  getIngestionSummary,
   listIngestionFailures,
   listMeterReadings,
   type IngestionFailure,
   type MeterReading,
+  type TelemetryIngestionSummary,
 } from "@/lib/api/telemetry";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import Link from "next/link";
@@ -26,6 +28,7 @@ export default function DeviceDetailPage() {
   const [credentials, setCredentials] = useState<DeviceCredential[]>([]);
   const [readings, setReadings] = useState<MeterReading[]>([]);
   const [ingestionFailures, setIngestionFailures] = useState<IngestionFailure[]>([]);
+  const [ingestionSummary, setIngestionSummary] = useState<TelemetryIngestionSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -39,12 +42,14 @@ export default function DeviceDetailPage() {
       listDeviceCredentials(id, deviceId),
       listMeterReadings(id, deviceId),
       listIngestionFailures(id, deviceId),
+      getIngestionSummary(id, deviceId),
     ])
-      .then(([inst, creds, readingPage, failurePage]) => {
+      .then(([inst, creds, readingPage, failurePage, summary]) => {
         setInstallations(inst);
         setCredentials(creds);
         setReadings(readingPage.content);
         setIngestionFailures(failurePage.content);
+        setIngestionSummary(summary);
       })
       .catch((loadError) =>
         setError(loadError instanceof Error ? loadError.message : "Failed to load"),
@@ -76,6 +81,38 @@ export default function DeviceDetailPage() {
           <p className="mt-2 text-sm text-slate-500">No installations recorded.</p>
         ) : null}
       </section>
+
+      {ingestionSummary ? (
+        <section className="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+          <h2 className="text-lg font-medium text-slate-800">Ingestion health</h2>
+          <dl className="mt-2 grid gap-1 sm:grid-cols-2">
+            <div>
+              <dt className="text-slate-500">Accepted readings</dt>
+              <dd className="font-medium">{ingestionSummary.acceptedReadingCount}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Failures (24h)</dt>
+              <dd className="font-medium">{ingestionSummary.failureCountLast24Hours}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Latest ingest lag</dt>
+              <dd className="font-medium">
+                {ingestionSummary.latestIngestLagSeconds != null
+                  ? `${ingestionSummary.latestIngestLagSeconds}s`
+                  : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Last received</dt>
+              <dd className="font-medium">
+                {ingestionSummary.lastReadingReceivedAt
+                  ? new Date(ingestionSummary.lastReadingReceivedAt).toLocaleString()
+                  : "—"}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      ) : null}
 
       <section>
         <h2 className="text-lg font-medium text-slate-800">Recent readings</h2>

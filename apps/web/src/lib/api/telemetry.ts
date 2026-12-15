@@ -31,6 +31,17 @@ export type PagedIngestionFailures = {
   totalPages: number;
 };
 
+export type TelemetryIngestionSummary = {
+  deviceId: string;
+  acceptedReadingCount: number;
+  failureCountLast24Hours: number;
+  totalFailureCount: number;
+  lastReadingReceivedAt: string | null;
+  lastMeasuredAt: string | null;
+  latestIngestLagSeconds: number | null;
+  lastFailureAt: string | null;
+};
+
 export type PagedMeterReadings = {
   content: MeterReading[];
   page: number;
@@ -65,6 +76,18 @@ export async function listMeterReadings(
     throw new Error(`Failed to load readings (${response.status})`);
   }
   return response.json() as Promise<PagedMeterReadings>;
+}
+
+export async function getIngestionSummary(
+  tenantId: string,
+  deviceId: string,
+): Promise<TelemetryIngestionSummary> {
+  const params = new URLSearchParams({ deviceId });
+  const response = await tenantFetch(tenantId, `telemetry/ingestion-summary?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load ingestion summary (${response.status})`);
+  }
+  return response.json() as Promise<TelemetryIngestionSummary>;
 }
 
 export async function listIngestionFailures(

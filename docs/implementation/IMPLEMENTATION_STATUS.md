@@ -26,16 +26,19 @@
 - **`V017`**: `ingestion_channel`, `raw_payload`, `payload_sha256` on `meter_readings` (FR-IOT-003).
 - **HTTP simulator**: `POST /api/v1/telemetry/simulator/readings` (documented in `docs/integration/IOT_PROTOCOL.md`).
 - **Tests**: `TelemetryProvenanceIntegrationTest`, `TelemetryTenantIsolationIntegrationTest`.
+- **`GET /api/v1/telemetry/ingestion-summary`**: per-device counts, 24h failures, latest ingest lag (FR-IOT-006).
+- **Readings query**: optional `measuredFrom` / `measuredTo` filters (FR-MET-004 partial).
+- **Web**: device detail “Ingestion health” panel.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (43 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (45 tests) |
 | Web `typecheck` + `build` | **Passed** |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
-2. Ingestion lag metrics / observability (FR-IOT-006 remainder).
+2. Phase 7 consumption calculation service (FR-MET-002+).
 3. Extended protocol validation (schema versioning, sequence rules).

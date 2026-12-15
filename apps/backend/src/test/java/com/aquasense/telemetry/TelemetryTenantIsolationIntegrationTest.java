@@ -104,5 +104,11 @@ class TelemetryTenantIsolationIntegrationTest extends PostgresIntegrationTest {
                         .with(TenantTestAuthentication.memberOfTenant(tenantB))
                         .with(TenantTestAuthentication.withTenantHeader(tenantB)))
                 .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/v1/telemetry/ingestion-summary")
+                        .param("deviceId", deviceIdA.toString())
+                        .with(TenantTestAuthentication.memberOfTenant(tenantB))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantB)))
+                .andExpect(status().isNotFound());
     }
 }

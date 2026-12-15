@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Service
@@ -24,11 +25,28 @@ public class TelemetryReadingQueryService {
     }
 
     @Transactional(readOnly = true)
-    public Page<MeterReadingEntity> listForDevice(UUID deviceId, Pageable pageable) {
+    public Page<MeterReadingEntity> listForDevice(
+            UUID deviceId, Instant measuredFrom, Instant measuredTo, Pageable pageable) {
+        if (measuredFrom != null && measuredTo != null && measuredFrom.isAfter(measuredTo)) {
+            throw new IllegalArgumentException("measuredFrom must not be after measuredTo");
+        }
         UUID tenantId = TenantContext.requireTenantId();
         deviceQueryApi
                 .findById(tenantId, deviceId)
                 .orElseThrow(() -> new UnknownDeviceException(deviceId.toString()));
-        return meterReadingRepository.findByTenantIdAndDeviceIdOrderByMeasuredAtDesc(tenantId, deviceId, pageable);
+        if (measuredFrom == null && measuredTo == null) {
+            return meterReadingRepository.findByTenantIdAndDeviceIdOrderByMeasuredAtDesc(
+                    tenantId, deviceId, pageable);
+        }
+        if (measuredFrom != null && measuredTo != null) {
+            return meterReadingRepository.findByTenantIdAndDeviceIdAndMeasuredAtBetweenOrderByMeasuredAtDesc(
+                    tenantId, deviceId, measuredFrom, measuredTo, pageable);
+        }
+        if (measuredFrom != null) {
+            return meterReadingRepository.findByTenantIdAndDeviceIdAndMeasuredAtGreaterThanEqualOrderByMeasuredAtDesc(
+                    tenantId, deviceId, measuredFrom, pageable);
+        }
+        return meterReadingRepository.findByTenantIdAndDeviceIdAndMeasuredAtLessThanEqualOrderByMeasuredAtDesc(
+                tenantId, deviceId, measuredTo, pageable);
     }
 }

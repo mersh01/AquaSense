@@ -13,11 +13,11 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, V017 provenance + simulator) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, ingestion summary + reading range) |
 | Web | `npm run typecheck` | device detail readings | **PASS** (2026-12-15) |
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 
-### Backend test classes (43 tests)
+### Backend test classes (45 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -44,7 +44,8 @@
 | `TelemetryIngestionIntegrationTest` | Reading ingest, dedupe (200 on duplicate), and last_seen update |
 | `TelemetryValidationIntegrationTest` | Rejects invalid readings (400) without persisting meter rows |
 | `TelemetryProvenanceIntegrationTest` | Simulator channel/raw payload; out-of-order measuredAt |
-| `TelemetryTenantIsolationIntegrationTest` | Cross-tenant device reading list denied (404) |
+| `TelemetryTenantIsolationIntegrationTest` | Cross-tenant reading list and ingestion summary denied (404) |
+| `TelemetryIngestionSummaryIntegrationTest` | Ingestion summary lag/counts; measuredAt range filter |
 
 ## CI
 

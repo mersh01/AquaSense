@@ -3,6 +3,7 @@ package com.aquasense.telemetry.api;
 import com.aquasense.telemetry.application.TelemetryIngestionChannels;
 import com.aquasense.telemetry.application.TelemetryIngestionFailureQueryService;
 import com.aquasense.telemetry.application.TelemetryIngestionService;
+import com.aquasense.telemetry.application.TelemetryIngestionSummaryService;
 import com.aquasense.telemetry.application.TelemetryReadingQueryService;
 import com.aquasense.telemetry.infrastructure.MeterReadingEntity;
 import com.aquasense.telemetry.infrastructure.TelemetryIngestionFailureEntity;
@@ -39,14 +40,17 @@ public class TelemetryController {
     private final TelemetryIngestionService ingestionService;
     private final TelemetryReadingQueryService queryService;
     private final TelemetryIngestionFailureQueryService failureQueryService;
+    private final TelemetryIngestionSummaryService ingestionSummaryService;
 
     public TelemetryController(
             TelemetryIngestionService ingestionService,
             TelemetryReadingQueryService queryService,
-            TelemetryIngestionFailureQueryService failureQueryService) {
+            TelemetryIngestionFailureQueryService failureQueryService,
+            TelemetryIngestionSummaryService ingestionSummaryService) {
         this.ingestionService = ingestionService;
         this.queryService = queryService;
         this.failureQueryService = failureQueryService;
+        this.ingestionSummaryService = ingestionSummaryService;
     }
 
     @PostMapping("/readings")
@@ -81,15 +85,27 @@ public class TelemetryController {
         return PagedIngestionFailureResponse.from(result);
     }
 
+    @GetMapping("/ingestion-summary")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
+    IngestionSummaryResponse ingestionSummary(@RequestParam UUID deviceId) {
+        var summary = ingestionSummaryService.summarizeForDevice(deviceId);
+        return IngestionSummaryResponse.from(summary);
+    }
+
     @GetMapping("/readings")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
     PagedMeterReadingResponse list(
             @RequestParam UUID deviceId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredTo,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<MeterReadingEntity> result = queryService.listForDevice(
-                deviceId, PageRequest.of(page, safeSize, Sort.by("measuredAt").descending()));
+                deviceId,
+                measuredFrom,
+                measuredTo,
+                PageRequest.of(page, safeSize, Sort.by("measuredAt").descending()));
         return PagedMeterReadingResponse.from(result);
     }
 
@@ -132,6 +148,28 @@ public class TelemetryController {
 
         static MeterReadingResponse from(MeterReadingEntity entity) {
             return from(entity, null);
+        }
+    }
+
+    public record IngestionSummaryResponse(
+            UUID deviceId,
+            long acceptedReadingCount,
+            long failureCountLast24Hours,
+            long totalFailureCount,
+            Instant lastReadingReceivedAt,
+            Instant lastMeasuredAt,
+            Long latestIngestLagSeconds,
+            Instant lastFailureAt) {
+        static IngestionSummaryResponse from(TelemetryIngestionSummaryService.TelemetryIngestionSummary summary) {
+            return new IngestionSummaryResponse(
+                    summary.deviceId(),
+                    summary.acceptedReadingCount(),
+                    summary.failureCountLast24Hours(),
+                    summary.totalFailureCount(),
+                    summary.lastReadingReceivedAt(),
+                    summary.lastMeasuredAt(),
+                    summary.latestIngestLagSeconds(),
+                    summary.lastFailureAt());
         }
     }
 
