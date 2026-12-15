@@ -66,10 +66,21 @@ export type InvoiceItem = {
   itemType: string;
 };
 
+export type InvoiceAdjustment = {
+  id: string;
+  adjustmentType: "CREDIT" | "DEBIT";
+  amount: string;
+  reason: string;
+  createdByUserId: string;
+  createdAt: string;
+};
+
 export type InvoiceDetail = InvoiceSummary & {
   replacesInvoiceId: string | null;
   cancelledAt: string | null;
   cancellationReason: string | null;
+  balanceDue: string;
+  adjustments: InvoiceAdjustment[];
   customerId: string;
   customerAccountId: string;
   deviceId: string;
@@ -185,6 +196,23 @@ export async function cancelInvoice(
     throw new Error(text || `Cancel invoice failed (${response.status})`);
   }
   return response.json() as Promise<InvoiceDetail>;
+}
+
+export async function createInvoiceAdjustment(
+  tenantId: string,
+  invoiceId: string,
+  input: { adjustmentType: "CREDIT" | "DEBIT"; amount: string; reason: string },
+): Promise<InvoiceAdjustment> {
+  const response = await tenantFetch(tenantId, `billing/invoices/${invoiceId}/adjustments`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Adjustment failed (${response.status})`);
+  }
+  return response.json() as Promise<InvoiceAdjustment>;
 }
 
 export async function getInvoice(tenantId: string, invoiceId: string): Promise<InvoiceDetail> {

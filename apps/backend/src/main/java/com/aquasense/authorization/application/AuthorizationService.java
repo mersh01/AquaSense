@@ -70,7 +70,8 @@ public class AuthorizationService implements AuthorizationApi {
             "billing.preview.read",
             "billing.invoice.read",
             "billing.invoice.issue",
-            "billing.invoice.cancel");
+            "billing.invoice.cancel",
+            "billing.invoice.adjust");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;

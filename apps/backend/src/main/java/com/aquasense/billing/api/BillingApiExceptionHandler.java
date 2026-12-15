@@ -5,6 +5,7 @@ import com.aquasense.billing.application.BillingPeriodNotOpenForInvoiceException
 import com.aquasense.billing.application.DuplicateInvoiceForPeriodException;
 import com.aquasense.billing.application.InvoiceAlreadyCancelledException;
 import com.aquasense.billing.application.InvoiceHasPaymentsException;
+import com.aquasense.billing.application.InvoiceNotAdjustableException;
 import com.aquasense.billing.application.InvalidRebillReferenceException;
 import com.aquasense.billing.application.InvalidTariffException;
 import com.aquasense.billing.application.RebillReferenceAlreadyUsedException;
@@ -74,6 +75,16 @@ public class BillingApiExceptionHandler {
         problem.setType(URI.create("https://api.aquasense.local/problems/billing.conflict"));
         problem.setInstance(URI.create(request.getRequestURI()));
         return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+    }
+
+    @ExceptionHandler(InvoiceNotAdjustableException.class)
+    ResponseEntity<ProblemDetail> handleInvoiceNotAdjustable(
+            InvoiceNotAdjustableException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/billing.invoice_not_adjustable"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
     }
 
     @ExceptionHandler(BillingPeriodNotOpenForInvoiceException.class)

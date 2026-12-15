@@ -1,5 +1,7 @@
 package com.aquasense.billing.application;
 
+import com.aquasense.billing.infrastructure.InvoiceAdjustmentEntity;
+import com.aquasense.billing.infrastructure.InvoiceAdjustmentRepository;
 import com.aquasense.billing.infrastructure.InvoiceEntity;
 import com.aquasense.billing.infrastructure.InvoiceItemEntity;
 import com.aquasense.billing.infrastructure.InvoiceItemRepository;
@@ -18,14 +20,17 @@ public class BillingInvoiceQueryService {
 
     private final InvoiceRepository invoiceRepository;
     private final InvoiceItemRepository invoiceItemRepository;
+    private final InvoiceAdjustmentRepository adjustmentRepository;
     private final BillingPeriodManagementService billingPeriodManagementService;
 
     public BillingInvoiceQueryService(
             InvoiceRepository invoiceRepository,
             InvoiceItemRepository invoiceItemRepository,
+            InvoiceAdjustmentRepository adjustmentRepository,
             BillingPeriodManagementService billingPeriodManagementService) {
         this.invoiceRepository = invoiceRepository;
         this.invoiceItemRepository = invoiceItemRepository;
+        this.adjustmentRepository = adjustmentRepository;
         this.billingPeriodManagementService = billingPeriodManagementService;
     }
 
@@ -48,8 +53,11 @@ public class BillingInvoiceQueryService {
                 .orElseThrow(() -> new UnknownInvoiceException(invoiceId));
         List<InvoiceItemEntity> items =
                 invoiceItemRepository.findByTenantIdAndInvoiceIdOrderByLineNumberAsc(tenantId, invoiceId);
-        return new InvoiceWithItems(invoice, items);
+        List<InvoiceAdjustmentEntity> adjustments =
+                adjustmentRepository.findByTenantIdAndInvoiceIdOrderByCreatedAtAsc(tenantId, invoiceId);
+        return new InvoiceWithItems(invoice, items, adjustments);
     }
 
-    public record InvoiceWithItems(InvoiceEntity invoice, List<InvoiceItemEntity> items) {}
+    public record InvoiceWithItems(
+            InvoiceEntity invoice, List<InvoiceItemEntity> items, List<InvoiceAdjustmentEntity> adjustments) {}
 }

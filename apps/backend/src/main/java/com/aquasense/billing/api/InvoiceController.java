@@ -1,9 +1,11 @@
 package com.aquasense.billing.api;
 
 import com.aquasense.billing.application.BillingBulkInvoiceIssueService;
+import com.aquasense.billing.application.BillingInvoiceAdjustmentService;
 import com.aquasense.billing.application.BillingInvoiceCancellationService;
 import com.aquasense.billing.application.BillingInvoiceIssueService;
 import com.aquasense.billing.application.BillingInvoiceQueryService;
+import com.aquasense.billing.infrastructure.InvoiceAdjustmentEntity;
 import com.aquasense.billing.infrastructure.InvoiceEntity;
 import com.aquasense.billing.infrastructure.InvoiceItemEntity;
 import jakarta.validation.Valid;
@@ -39,16 +41,19 @@ public class InvoiceController {
     private final BillingInvoiceIssueService issueService;
     private final BillingBulkInvoiceIssueService bulkIssueService;
     private final BillingInvoiceCancellationService cancellationService;
+    private final BillingInvoiceAdjustmentService adjustmentService;
     private final BillingInvoiceQueryService queryService;
 
     public InvoiceController(
             BillingInvoiceIssueService issueService,
             BillingBulkInvoiceIssueService bulkIssueService,
             BillingInvoiceCancellationService cancellationService,
+            BillingInvoiceAdjustmentService adjustmentService,
             BillingInvoiceQueryService queryService) {
         this.issueService = issueService;
         this.bulkIssueService = bulkIssueService;
         this.cancellationService = cancellationService;
+        this.adjustmentService = adjustmentService;
         this.queryService = queryService;
     }
 
@@ -63,7 +68,7 @@ public class InvoiceController {
                 request.issueDate(),
                 request.dueDate(),
                 request.replacesInvoiceId());
-        return InvoiceDetailResponse.from(issued.invoice(), issued.items());
+        return InvoiceDetailResponse.from(issued.invoice(), issued.items(), List.of());
     }
 
     @PostMapping("/bulk-issue")
@@ -98,7 +103,24 @@ public class InvoiceController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.read')")
     InvoiceDetailResponse get(@PathVariable UUID invoiceId) {
         var detail = queryService.get(invoiceId);
-        return InvoiceDetailResponse.from(detail.invoice(), detail.items());
+        return InvoiceDetailResponse.from(detail.invoice(), detail.items(), detail.adjustments());
+    }
+
+    @GetMapping("/{invoiceId}/adjustments")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.read')")
+    List<InvoiceAdjustmentResponse> listAdjustments(@PathVariable UUID invoiceId) {
+        return adjustmentService.listForInvoice(invoiceId).stream()
+                .map(InvoiceAdjustmentResponse::from)
+                .toList();
+    }
+
+    @PostMapping("/{invoiceId}/adjustments")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.adjust')")
+    InvoiceAdjustmentResponse createAdjustment(
+            @PathVariable UUID invoiceId, @Valid @RequestBody CreateInvoiceAdjustmentRequest request) {
+        return InvoiceAdjustmentResponse.from(adjustmentService.apply(
+                invoiceId, request.adjustmentType(), request.amount(), request.reason()));
     }
 
     @PostMapping("/{invoiceId}/cancel")
@@ -107,8 +129,11 @@ public class InvoiceController {
             @PathVariable UUID invoiceId, @Valid @RequestBody CancelInvoiceRequest request) {
         cancellationService.cancel(invoiceId, request.reason());
         var detail = queryService.get(invoiceId);
-        return InvoiceDetailResponse.from(detail.invoice(), detail.items());
+        return InvoiceDetailResponse.from(detail.invoice(), detail.items(), detail.adjustments());
     }
+
+    public record CreateInvoiceAdjustmentRequest(
+            @NotBlank String adjustmentType, @NotNull BigDecimal amount, @NotBlank @Size(max = 500) String reason) {}
 
     public record IssueInvoiceRequest(
             @NotNull UUID tariffPlanId,
@@ -193,9 +218,16 @@ public class InvoiceController {
             Instant createdAt,
             Instant cancelledAt,
             String cancellationReason,
-            List<InvoiceItemResponse> items) {
+            BigDecimal balanceDue,
+            List<InvoiceItemResponse> items,
+            List<InvoiceAdjustmentResponse> adjustments) {
 
-        static InvoiceDetailResponse from(InvoiceEntity invoice, List<InvoiceItemEntity> items) {
+        static InvoiceDetailResponse from(
+                InvoiceEntity invoice,
+                List<InvoiceItemEntity> items,
+                List<InvoiceAdjustmentEntity> adjustments) {
+            List<InvoiceAdjustmentEntity> safeAdjustments =
+                    adjustments != null ? adjustments : List.of();
             return new InvoiceDetailResponse(
                     invoice.getId(),
                     invoice.getInvoiceNumber(),
@@ -225,7 +257,28 @@ public class InvoiceController {
                     invoice.getCreatedAt(),
                     invoice.getCancelledAt(),
                     invoice.getCancellationReason(),
-                    items.stream().map(InvoiceItemResponse::from).toList());
+                    BillingInvoiceAdjustmentService.computeBalanceDue(invoice, safeAdjustments),
+                    items.stream().map(InvoiceItemResponse::from).toList(),
+                    safeAdjustments.stream().map(InvoiceAdjustmentResponse::from).toList());
+        }
+    }
+
+    public record InvoiceAdjustmentResponse(
+            UUID id,
+            String adjustmentType,
+            BigDecimal amount,
+            String reason,
+            UUID createdByUserId,
+            Instant createdAt) {
+
+        static InvoiceAdjustmentResponse from(InvoiceAdjustmentEntity entity) {
+            return new InvoiceAdjustmentResponse(
+                    entity.getId(),
+                    entity.getAdjustmentType(),
+                    entity.getAmount(),
+                    entity.getReason(),
+                    entity.getCreatedByUserId(),
+                    entity.getCreatedAt());
         }
     }
 

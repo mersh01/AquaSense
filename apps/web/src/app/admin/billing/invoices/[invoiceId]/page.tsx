@@ -1,6 +1,11 @@
 "use client";
 
-import { cancelInvoice, getInvoice, type InvoiceDetail } from "@/lib/api/billing";
+import {
+  cancelInvoice,
+  createInvoiceAdjustment,
+  getInvoice,
+  type InvoiceDetail,
+} from "@/lib/api/billing";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
@@ -15,7 +20,11 @@ export default function InvoiceDetailPage() {
   const [invoice, setInvoice] = useState<InvoiceDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [canCancel, setCanCancel] = useState(false);
+  const [canAdjust, setCanAdjust] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [adjustType, setAdjustType] = useState<"CREDIT" | "DEBIT">("CREDIT");
+  const [adjustAmount, setAdjustAmount] = useState("");
+  const [adjustReason, setAdjustReason] = useState("");
 
   useEffect(() => {
     const id = getDevTenantId();
@@ -32,6 +41,9 @@ export default function InvoiceDetailPage() {
         const codes = permissions?.permissionCodes ?? [];
         setCanCancel(
           permissions === null || hasPermission(codes, Permission.billingInvoiceCancel),
+        );
+        setCanAdjust(
+          permissions === null || hasPermission(codes, Permission.billingInvoiceAdjust),
         );
       })
       .catch((loadError) =>
@@ -51,7 +63,13 @@ export default function InvoiceDetailPage() {
           <div>
             <h1 className="text-2xl font-semibold text-slate-900">{invoice.invoiceNumber}</h1>
             <p className="text-sm text-slate-600">
-              {invoice.status} · {invoice.totalAmount} {invoice.currencyCode}
+              {invoice.status} · total {invoice.totalAmount} {invoice.currencyCode}
+              {invoice.balanceDue != null ? (
+                <>
+                  {" "}
+                  · balance due {invoice.balanceDue} {invoice.currencyCode}
+                </>
+              ) : null}
             </p>
           </div>
           <section className="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
@@ -129,6 +147,96 @@ export default function InvoiceDetailPage() {
                   Cancel invoice
                 </button>
               </form>
+            </section>
+          ) : null}
+          {canAdjust && invoice.status === "ISSUED" && tenantId ? (
+            <section className="rounded-md border border-slate-200 bg-white p-4">
+              <h2 className="text-lg font-medium text-slate-800">Credit / debit adjustment</h2>
+              <form
+                className="mt-2 flex flex-wrap items-end gap-2 text-sm"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void createInvoiceAdjustment(tenantId, invoiceId, {
+                    adjustmentType: adjustType,
+                    amount: adjustAmount,
+                    reason: adjustReason,
+                  })
+                    .then(() => getInvoice(tenantId, invoiceId))
+                    .then(setInvoice)
+                    .catch((adjustError) =>
+                      setError(
+                        adjustError instanceof Error ? adjustError.message : "Adjustment failed",
+                      ),
+                    );
+                }}
+              >
+                <label className="flex flex-col gap-1">
+                  Type
+                  <select
+                    className="rounded border border-slate-300 px-2 py-1"
+                    value={adjustType}
+                    onChange={(event) =>
+                      setAdjustType(event.target.value === "DEBIT" ? "DEBIT" : "CREDIT")
+                    }
+                  >
+                    <option value="CREDIT">Credit (reduces balance)</option>
+                    <option value="DEBIT">Debit (increases balance)</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  Amount
+                  <input
+                    className="rounded border border-slate-300 px-2 py-1"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={adjustAmount}
+                    onChange={(event) => setAdjustAmount(event.target.value)}
+                    required
+                  />
+                </label>
+                <label className="flex min-w-[16rem] flex-1 flex-col gap-1">
+                  Reason
+                  <input
+                    className="rounded border border-slate-300 px-2 py-1"
+                    value={adjustReason}
+                    onChange={(event) => setAdjustReason(event.target.value)}
+                    required
+                    maxLength={500}
+                  />
+                </label>
+                <button
+                  type="submit"
+                  className="rounded bg-slate-800 px-3 py-1.5 text-white hover:bg-slate-900"
+                >
+                  Apply adjustment
+                </button>
+              </form>
+            </section>
+          ) : null}
+          {invoice.adjustments?.length ? (
+            <section>
+              <h2 className="text-lg font-medium text-slate-800">Adjustments</h2>
+              <table className="mt-2 w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-slate-600">
+                    <th className="py-2 pr-2">When</th>
+                    <th className="py-2 pr-2">Type</th>
+                    <th className="py-2 pr-2">Amount</th>
+                    <th className="py-2 pr-2">Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoice.adjustments.map((row) => (
+                    <tr key={row.id} className="border-b border-slate-100">
+                      <td className="py-2 pr-2 text-xs text-slate-500">{row.createdAt}</td>
+                      <td className="py-2 pr-2">{row.adjustmentType}</td>
+                      <td className="py-2 pr-2">{row.amount}</td>
+                      <td className="py-2 pr-2">{row.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </section>
           ) : null}
           <section>
