@@ -13,12 +13,12 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, billing charge preview) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, invoice issuance) |
 | Web | `npm run typecheck` | device detail readings | **PASS** (2026-12-15) |
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (58 tests)
+### Backend test classes (60 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -55,6 +55,8 @@
 | `TenantSettingsQueryServiceTest` | Parses and clamps `deviceOfflineThresholdHours` |
 | `BillingChargePreviewIntegrationTest` | Linear charge preview from consumption and tariff |
 | `BillingChargePreviewTenantIsolationIntegrationTest` | Cross-tenant tariff denied on preview |
+| `BillingInvoiceIntegrationTest` | Issue invoice with line items, duplicate 409, closed period 422 |
+| `BillingInvoiceTenantIsolationIntegrationTest` | Cross-tenant period/connection denied on issue |
 | `TelemetryBillingPeriodConsumptionIntegrationTest` | Consumption totals scoped by `billingPeriodId` |
 
 ## CI

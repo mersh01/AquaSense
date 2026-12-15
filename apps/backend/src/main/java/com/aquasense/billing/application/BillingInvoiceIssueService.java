@@ -1,0 +1,157 @@
+package com.aquasense.billing.application;
+
+import com.aquasense.billing.infrastructure.BillingPeriodEntity;
+import com.aquasense.billing.infrastructure.InvoiceEntity;
+import com.aquasense.billing.infrastructure.InvoiceItemEntity;
+import com.aquasense.billing.infrastructure.InvoiceItemRepository;
+import com.aquasense.billing.infrastructure.InvoiceRepository;
+import com.aquasense.customer.api.ServiceConnectionQueryApi;
+import com.aquasense.device.api.UnknownServiceConnectionException;
+import com.aquasense.platform.api.TenantQueryApi;
+import com.aquasense.shared.tenant.TenantContext;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class BillingInvoiceIssueService {
+
+    public static final String STATUS_ISSUED = "ISSUED";
+
+    private final BillingPeriodManagementService billingPeriodManagementService;
+    private final BillingChargeCalculationService chargeCalculationService;
+    private final ServiceConnectionQueryApi serviceConnectionQueryApi;
+    private final TenantQueryApi tenantQueryApi;
+    private final BillingInvoiceNumberAllocator invoiceNumberAllocator;
+    private final InvoiceRepository invoiceRepository;
+    private final InvoiceItemRepository invoiceItemRepository;
+
+    public BillingInvoiceIssueService(
+            BillingPeriodManagementService billingPeriodManagementService,
+            BillingChargeCalculationService chargeCalculationService,
+            ServiceConnectionQueryApi serviceConnectionQueryApi,
+            TenantQueryApi tenantQueryApi,
+            BillingInvoiceNumberAllocator invoiceNumberAllocator,
+            InvoiceRepository invoiceRepository,
+            InvoiceItemRepository invoiceItemRepository) {
+        this.billingPeriodManagementService = billingPeriodManagementService;
+        this.chargeCalculationService = chargeCalculationService;
+        this.serviceConnectionQueryApi = serviceConnectionQueryApi;
+        this.tenantQueryApi = tenantQueryApi;
+        this.invoiceNumberAllocator = invoiceNumberAllocator;
+        this.invoiceRepository = invoiceRepository;
+        this.invoiceItemRepository = invoiceItemRepository;
+    }
+
+    @Transactional
+    public IssuedInvoice issue(
+            UUID tariffPlanId,
+            UUID billingPeriodId,
+            UUID serviceConnectionId,
+            LocalDate issueDate,
+            LocalDate dueDate) {
+        UUID tenantId = TenantContext.requireTenantId();
+        BillingPeriodEntity period = billingPeriodManagementService.get(billingPeriodId);
+        if (!BillingPeriodManagementService.STATUS_OPEN.equals(period.getStatus())) {
+            throw new BillingPeriodNotOpenForInvoiceException(billingPeriodId);
+        }
+        if (invoiceRepository.existsByTenantIdAndBillingPeriodIdAndServiceConnectionId(
+                tenantId, billingPeriodId, serviceConnectionId)) {
+            throw new DuplicateInvoiceForPeriodException(billingPeriodId, serviceConnectionId);
+        }
+        var connection = serviceConnectionQueryApi
+                .findConnection(tenantId, serviceConnectionId)
+                .orElseThrow(() -> new UnknownServiceConnectionException(serviceConnectionId));
+
+        ZoneId zone = ZoneId.of(tenantQueryApi.getTimezone(tenantId));
+        LocalDate resolvedIssueDate = issueDate != null ? issueDate : LocalDate.now(zone);
+        LocalDate resolvedDueDate = dueDate != null ? dueDate : resolvedIssueDate.plusDays(30);
+        if (resolvedDueDate.isBefore(resolvedIssueDate)) {
+            throw new IllegalArgumentException("dueDate must not be before issueDate");
+        }
+
+        BillingChargeCalculationService.ChargePreview charge =
+                chargeCalculationService.calculate(tariffPlanId, billingPeriodId, null, serviceConnectionId);
+        String currency = tenantQueryApi.getCurrencyCode(tenantId);
+        String invoiceNumber = invoiceNumberAllocator.allocateInvoiceNumber(tenantId);
+
+        InvoiceEntity invoice = new InvoiceEntity();
+        invoice.setTenantId(tenantId);
+        invoice.setCustomerId(connection.customerId());
+        invoice.setCustomerAccountId(connection.customerAccountId());
+        invoice.setServiceConnectionId(serviceConnectionId);
+        invoice.setBillingPeriodId(billingPeriodId);
+        invoice.setDeviceId(charge.deviceId());
+        invoice.setTariffPlanId(tariffPlanId);
+        invoice.setInvoiceNumber(invoiceNumber);
+        invoice.setIssueDate(resolvedIssueDate);
+        invoice.setDueDate(resolvedDueDate);
+        invoice.setSubtotal(charge.subtotal());
+        invoice.setTaxAmount(BigDecimal.ZERO);
+        invoice.setTotalAmount(charge.subtotal());
+        invoice.setCurrencyCode(currency);
+        invoice.setStatus(STATUS_ISSUED);
+        invoice.setTariffCode(charge.tariffCode());
+        invoice.setTariffName(charge.tariffName());
+        invoice.setConsumptionUnit(charge.consumptionUnit());
+        invoice.setBillableConsumption(charge.billableConsumption());
+        invoice.setUnitPrice(charge.unitPrice());
+        invoice.setFixedCharge(charge.fixedCharge());
+        invoice.setMeasuredFrom(charge.measuredFrom());
+        invoice.setMeasuredTo(charge.measuredTo());
+        invoiceRepository.save(invoice);
+
+        InvoiceItemEntity fixedLine = lineItem(
+                tenantId,
+                invoice.getId(),
+                1,
+                "Fixed charge (" + charge.tariffName() + ")",
+                BigDecimal.ONE,
+                charge.fixedCharge(),
+                charge.fixedChargeAmount(),
+                InvoiceItemEntity.TYPE_FIXED_CHARGE);
+        InvoiceItemEntity consumptionLine = lineItem(
+                tenantId,
+                invoice.getId(),
+                2,
+                "Water consumption "
+                        + charge.billableConsumption()
+                        + " "
+                        + charge.consumptionUnit(),
+                charge.billableConsumption(),
+                charge.unitPrice(),
+                charge.consumptionChargeAmount(),
+                InvoiceItemEntity.TYPE_CONSUMPTION);
+        invoiceItemRepository.saveAll(List.of(fixedLine, consumptionLine));
+
+        return new IssuedInvoice(invoice, List.of(fixedLine, consumptionLine));
+    }
+
+    private static InvoiceItemEntity lineItem(
+            UUID tenantId,
+            UUID invoiceId,
+            int lineNumber,
+            String description,
+            BigDecimal quantity,
+            BigDecimal unitPrice,
+            BigDecimal amount,
+            String itemType) {
+        InvoiceItemEntity item = new InvoiceItemEntity();
+        item.setTenantId(tenantId);
+        item.setInvoiceId(invoiceId);
+        item.setLineNumber(lineNumber);
+        item.setDescription(description);
+        item.setQuantity(quantity);
+        item.setUnitPrice(unitPrice);
+        item.setAmount(amount);
+        item.setItemType(itemType);
+        return item;
+    }
+
+    public record IssuedInvoice(InvoiceEntity invoice, List<InvoiceItemEntity> items) {}
+}

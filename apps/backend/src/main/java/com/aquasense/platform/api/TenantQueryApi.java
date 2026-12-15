@@ -13,4 +13,6 @@ public interface TenantQueryApi {
     List<TenantSummary> findSummariesByIds(Collection<UUID> tenantIds);
 
     String getTimezone(UUID tenantId);
+
+    String getCurrencyCode(UUID tenantId);
 }

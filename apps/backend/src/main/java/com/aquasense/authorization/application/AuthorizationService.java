@@ -38,7 +38,8 @@ public class AuthorizationService implements AuthorizationApi {
             "telemetry.read",
             "billing.period.read",
             "tariff.read",
-            "billing.preview.read");
+            "billing.preview.read",
+            "billing.invoice.read");
 
     private static final List<String> TENANT_ADMIN_PERMISSIONS = List.of(
             "organization.read",
@@ -66,7 +67,9 @@ public class AuthorizationService implements AuthorizationApi {
             "billing.period.manage",
             "tariff.read",
             "tariff.manage",
-            "billing.preview.read");
+            "billing.preview.read",
+            "billing.invoice.read",
+            "billing.invoice.issue");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;

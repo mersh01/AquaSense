@@ -41,6 +41,13 @@ public class TenantQueryService implements TenantQueryApi {
     }
 
     @Override
+    public String getCurrencyCode(UUID tenantId) {
+        return tenantRepository.findById(tenantId)
+                .map(TenantEntity::getCurrencyCode)
+                .orElseThrow(() -> new TenantNotFoundException(tenantId));
+    }
+
+    @Override
     public List<TenantSummary> findSummariesByIds(Collection<UUID> tenantIds) {
         if (tenantIds == null || tenantIds.isEmpty()) {
             return List.of();

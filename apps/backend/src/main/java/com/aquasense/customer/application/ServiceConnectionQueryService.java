@@ -23,6 +23,7 @@ public class ServiceConnectionQueryService implements ServiceConnectionQueryApi 
     public Optional<ServiceConnectionRef> findConnection(UUID tenantId, UUID serviceConnectionId) {
         Optional<ServiceConnectionEntity> entity =
                 connectionRepository.findByTenantIdAndId(tenantId, serviceConnectionId);
-        return entity.map(e -> new ServiceConnectionRef(e.getId(), e.getOrganizationUnitId(), e.getStatus()));
+        return entity.map(e -> new ServiceConnectionRef(
+                e.getId(), e.getCustomerId(), e.getAccountId(), e.getOrganizationUnitId(), e.getStatus()));
     }
 }

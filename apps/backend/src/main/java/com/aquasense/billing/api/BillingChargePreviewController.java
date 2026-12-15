@@ -1,5 +1,6 @@
 package com.aquasense.billing.api;
 
+import com.aquasense.billing.application.BillingChargeCalculationService;
 import com.aquasense.billing.application.BillingChargePreviewService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,7 +46,7 @@ public class BillingChargePreviewController {
             BigDecimal subtotal,
             String tariffCode,
             String tariffName) {
-        static ChargePreviewResponse from(BillingChargePreviewService.ChargePreview preview) {
+        static ChargePreviewResponse from(BillingChargeCalculationService.ChargePreview preview) {
             return new ChargePreviewResponse(
                     preview.tariffPlanId(),
                     preview.billingPeriodId(),

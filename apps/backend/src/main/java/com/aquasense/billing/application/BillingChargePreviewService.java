@@ -1,104 +1,25 @@
 package com.aquasense.billing.application;
 
-import com.aquasense.platform.api.BillingPeriodQueryApi;
-import com.aquasense.billing.infrastructure.TariffRuleEntity;
-import com.aquasense.telemetry.api.TelemetryConsumptionQueryApi;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.time.Instant;
 import java.util.UUID;
 
 @Service
 public class BillingChargePreviewService {
 
-    public static final int MONEY_SCALE = 2;
+    private final BillingChargeCalculationService calculationService;
 
-    private final BillingPeriodQueryApi billingPeriodQueryApi;
-    private final TariffPlanManagementService tariffPlanManagementService;
-    private final TelemetryConsumptionQueryApi telemetryConsumptionQueryApi;
-    private final BillingDeviceScopeResolver deviceScopeResolver;
-
-    public BillingChargePreviewService(
-            BillingPeriodQueryApi billingPeriodQueryApi,
-            TariffPlanManagementService tariffPlanManagementService,
-            TelemetryConsumptionQueryApi telemetryConsumptionQueryApi,
-            BillingDeviceScopeResolver deviceScopeResolver) {
-        this.billingPeriodQueryApi = billingPeriodQueryApi;
-        this.tariffPlanManagementService = tariffPlanManagementService;
-        this.telemetryConsumptionQueryApi = telemetryConsumptionQueryApi;
-        this.deviceScopeResolver = deviceScopeResolver;
+    public BillingChargePreviewService(BillingChargeCalculationService calculationService) {
+        this.calculationService = calculationService;
     }
 
     @Transactional(readOnly = true)
-    public ChargePreview preview(
+    public BillingChargeCalculationService.ChargePreview preview(
             UUID tariffPlanId,
             UUID billingPeriodId,
             UUID deviceId,
             UUID serviceConnectionId) {
-        UUID resolvedDeviceId = deviceScopeResolver.resolveDeviceId(deviceId, serviceConnectionId);
-        BillingPeriodQueryApi.MeasurementWindow window =
-                billingPeriodQueryApi.requireMeasurementWindow(billingPeriodId);
-        TariffPlanManagementService.TariffPlanWithRules tariff =
-                tariffPlanManagementService.get(tariffPlanId);
-        ensureTariffEffective(tariff, window.measuredFrom(), window.measuredTo());
-
-        if (tariff.rules().isEmpty()) {
-            throw new InvalidTariffException("Tariff plan has no calculation rules");
-        }
-        TariffRuleEntity rule = tariff.rules().getFirst();
-
-        TelemetryConsumptionQueryApi.BillableConsumptionSnapshot consumption =
-                telemetryConsumptionQueryApi.billableTotalsForDevice(
-                        resolvedDeviceId, window.measuredFrom(), window.measuredTo());
-
-        BigDecimal consumptionCharge = consumption.billableConsumption().multiply(rule.getUnitPrice());
-        BigDecimal subtotal = rule.getFixedCharge().add(consumptionCharge);
-        BigDecimal roundedSubtotal = subtotal.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
-
-        return new ChargePreview(
-                tariffPlanId,
-                billingPeriodId,
-                resolvedDeviceId,
-                window.measuredFrom(),
-                window.measuredTo(),
-                consumption.unit(),
-                consumption.billableConsumption(),
-                rule.getUnitPrice(),
-                rule.getFixedCharge(),
-                roundedSubtotal,
-                tariff.plan().getCode(),
-                tariff.plan().getName());
+        return calculationService.calculate(tariffPlanId, billingPeriodId, deviceId, serviceConnectionId);
     }
-
-    private static void ensureTariffEffective(
-            TariffPlanManagementService.TariffPlanWithRules tariff,
-            Instant windowStart,
-            Instant windowEnd) {
-        Instant effectiveFrom = tariff.plan().getEffectiveFrom();
-        Instant effectiveUntil = tariff.plan().getEffectiveUntil();
-        if (effectiveFrom.isAfter(windowEnd)
-                || (effectiveUntil != null && effectiveUntil.isBefore(windowStart))) {
-            throw new TariffNotEffectiveException(tariff.plan().getId());
-        }
-        if (!TariffPlanManagementService.STATUS_ACTIVE.equals(tariff.plan().getStatus())) {
-            throw new TariffNotEffectiveException(tariff.plan().getId());
-        }
-    }
-
-    public record ChargePreview(
-            UUID tariffPlanId,
-            UUID billingPeriodId,
-            UUID deviceId,
-            Instant measuredFrom,
-            Instant measuredTo,
-            String consumptionUnit,
-            BigDecimal billableConsumption,
-            BigDecimal unitPrice,
-            BigDecimal fixedCharge,
-            BigDecimal subtotal,
-            String tariffCode,
-            String tariffName) {}
 }

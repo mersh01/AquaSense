@@ -1,5 +1,15 @@
 package com.aquasense.billing.api;
 
+import com.aquasense.billing.application.BillingPeriodAlreadyClosedException;
+import com.aquasense.billing.application.BillingPeriodNotOpenForInvoiceException;
+import com.aquasense.billing.application.DuplicateInvoiceForPeriodException;
+import com.aquasense.billing.application.InvalidTariffException;
+import com.aquasense.billing.application.TariffNotEffectiveException;
+import com.aquasense.billing.application.UnknownBillingDeviceException;
+import com.aquasense.billing.application.UnknownInvoiceException;
+import com.aquasense.device.api.NoActiveMeterOnConnectionException;
+import com.aquasense.device.api.UnknownServiceConnectionException;
+import com.aquasense.platform.api.UnknownBillingPeriodException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -13,7 +23,8 @@ import java.net.URI;
         basePackageClasses = {
             BillingPeriodController.class,
             TariffPlanController.class,
-            BillingChargePreviewController.class
+            BillingChargePreviewController.class,
+            InvoiceController.class
         })
 public class BillingApiExceptionHandler {
 
@@ -24,5 +35,52 @@ public class BillingApiExceptionHandler {
         problem.setType(URI.create("https://api.aquasense.local/problems/billing.invalid_request"));
         problem.setInstance(URI.create(request.getRequestURI()));
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+    }
+
+    @ExceptionHandler({
+        UnknownBillingPeriodException.class,
+        UnknownTariffPlanException.class,
+        UnknownInvoiceException.class,
+        UnknownBillingDeviceException.class,
+        UnknownServiceConnectionException.class,
+        NoActiveMeterOnConnectionException.class
+    })
+    ResponseEntity<ProblemDetail> handleNotFound(RuntimeException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle(HttpStatus.NOT_FOUND.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/billing.not_found"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+    }
+
+    @ExceptionHandler({
+        DuplicateInvoiceForPeriodException.class,
+        BillingPeriodAlreadyClosedException.class
+    })
+    ResponseEntity<ProblemDetail> handleConflict(RuntimeException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle(HttpStatus.CONFLICT.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/billing.conflict"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+    }
+
+    @ExceptionHandler(BillingPeriodNotOpenForInvoiceException.class)
+    ResponseEntity<ProblemDetail> handlePeriodNotOpen(
+            BillingPeriodNotOpenForInvoiceException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/billing.period_not_open"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+    }
+
+    @ExceptionHandler({InvalidTariffException.class, TariffNotEffectiveException.class})
+    ResponseEntity<ProblemDetail> handleTariff(RuntimeException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/billing.tariff_invalid"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
     }
 }
