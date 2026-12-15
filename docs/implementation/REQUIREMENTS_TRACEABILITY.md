@@ -52,7 +52,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-IOT-007 | The system shall support controlled replay of quarantined or failed messages after correction. | F | IOT | 6 | NOT_STARTED | — |
 | FR-IOT-008 | The system shall detect missing communication using configurable device-specific thresholds. | F | IOT | 6 | NOT_STARTED | — |
 | FR-MET-001 | The system shall distinguish raw, pending, validated, rejected and corrected readings. | M | MET | 7 | NOT_STARTED | — |
-| FR-MET-002 | The system shall normalize supported units and calculate usage using approved cumulative or interval rules. | M | MET | 7 | NOT_STARTED | — |
+| FR-MET-002 | The system shall normalize supported units and calculate usage using approved cumulative or interval rules. | M | MET | 7 | IN_PROGRESS | `GET /api/v1/telemetry/consumption-intervals` (cumulative register deltas; rollover/reset deferred FR-MET-003) |
 | FR-MET-003 | The system shall handle meter resets, rollover, replacement and negative deltas through explicit rules or exceptions. | M | MET | 7 | NOT_STARTED | — |
 | FR-MET-004 | The system shall provide scoped reading history and consumption summaries by time range. | M | MET | 7 | IN_PROGRESS | `GET /api/v1/telemetry/readings` filters `measuredFrom`/`measuredTo`; consumption summaries deferred |
 | FR-MET-005 | The system shall record correction reason, actor, original value and calculation version. | M | MET | 7 | NOT_STARTED | — |

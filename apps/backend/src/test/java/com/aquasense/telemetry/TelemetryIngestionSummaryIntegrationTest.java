@@ -156,6 +156,28 @@ class TelemetryIngestionSummaryIntegrationTest extends PostgresIntegrationTest {
                 .isEqualTo(1);
     }
 
+    @Test
+    void consumptionIntervalsBetweenCumulativeReadings() throws Exception {
+        postReading("cons-a", "2026-08-01T00:00:00Z", "100");
+        postReading("cons-b", "2026-08-02T00:00:00Z", "115.5");
+        postReading("cons-c", "2026-08-03T00:00:00Z", "120");
+
+        MvcResult intervals = mockMvc.perform(get("/api/v1/telemetry/consumption-intervals")
+                        .param("deviceId", deviceId.toString())
+                        .param("measuredFrom", "2026-08-01T00:00:00Z")
+                        .param("measuredTo", "2026-08-03T23:59:59Z")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        var list = objectMapper.readTree(intervals.getResponse().getContentAsString());
+        assertThat(list).hasSize(2);
+        assertThat(list.get(0).get("consumption").decimalValue()).isEqualByComparingTo("15.5");
+        assertThat(list.get(1).get("consumption").decimalValue()).isEqualByComparingTo("4.5");
+        assertThat(list.get(0).get("negativeDelta").asBoolean()).isFalse();
+    }
+
     private void postReading(String messageId, String measuredAt, String value) throws Exception {
         mockMvc.perform(post("/api/v1/telemetry/readings")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))

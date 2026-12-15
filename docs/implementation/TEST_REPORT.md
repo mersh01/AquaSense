@@ -45,7 +45,7 @@
 | `TelemetryValidationIntegrationTest` | Rejects invalid readings (400) without persisting meter rows |
 | `TelemetryProvenanceIntegrationTest` | Simulator channel/raw payload; out-of-order measuredAt |
 | `TelemetryTenantIsolationIntegrationTest` | Cross-tenant reading list and ingestion summary denied (404) |
-| `TelemetryIngestionSummaryIntegrationTest` | Ingestion summary lag/counts; measuredAt range filter |
+| `TelemetryIngestionSummaryIntegrationTest` | Ingestion summary lag/counts; measuredAt range; consumption intervals |
 
 ## CI
 

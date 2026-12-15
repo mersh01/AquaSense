@@ -3,6 +3,7 @@ package com.aquasense.telemetry.api;
 import com.aquasense.telemetry.application.TelemetryIngestionChannels;
 import com.aquasense.telemetry.application.TelemetryIngestionFailureQueryService;
 import com.aquasense.telemetry.application.TelemetryIngestionService;
+import com.aquasense.telemetry.application.TelemetryConsumptionIntervalService;
 import com.aquasense.telemetry.application.TelemetryIngestionSummaryService;
 import com.aquasense.telemetry.application.TelemetryReadingQueryService;
 import com.aquasense.telemetry.infrastructure.MeterReadingEntity;
@@ -41,16 +42,19 @@ public class TelemetryController {
     private final TelemetryReadingQueryService queryService;
     private final TelemetryIngestionFailureQueryService failureQueryService;
     private final TelemetryIngestionSummaryService ingestionSummaryService;
+    private final TelemetryConsumptionIntervalService consumptionIntervalService;
 
     public TelemetryController(
             TelemetryIngestionService ingestionService,
             TelemetryReadingQueryService queryService,
             TelemetryIngestionFailureQueryService failureQueryService,
-            TelemetryIngestionSummaryService ingestionSummaryService) {
+            TelemetryIngestionSummaryService ingestionSummaryService,
+            TelemetryConsumptionIntervalService consumptionIntervalService) {
         this.ingestionService = ingestionService;
         this.queryService = queryService;
         this.failureQueryService = failureQueryService;
         this.ingestionSummaryService = ingestionSummaryService;
+        this.consumptionIntervalService = consumptionIntervalService;
     }
 
     @PostMapping("/readings")
@@ -90,6 +94,17 @@ public class TelemetryController {
     IngestionSummaryResponse ingestionSummary(@RequestParam UUID deviceId) {
         var summary = ingestionSummaryService.summarizeForDevice(deviceId);
         return IngestionSummaryResponse.from(summary);
+    }
+
+    @GetMapping("/consumption-intervals")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
+    java.util.List<ConsumptionIntervalResponse> consumptionIntervals(
+            @RequestParam UUID deviceId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredFrom,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredTo) {
+        return consumptionIntervalService.intervalsForDevice(deviceId, measuredFrom, measuredTo).stream()
+                .map(ConsumptionIntervalResponse::from)
+                .toList();
     }
 
     @GetMapping("/readings")
@@ -148,6 +163,26 @@ public class TelemetryController {
 
         static MeterReadingResponse from(MeterReadingEntity entity) {
             return from(entity, null);
+        }
+    }
+
+    public record ConsumptionIntervalResponse(
+            Instant periodStart,
+            Instant periodEnd,
+            BigDecimal startRegisterReading,
+            BigDecimal endRegisterReading,
+            BigDecimal consumption,
+            String unit,
+            boolean negativeDelta) {
+        static ConsumptionIntervalResponse from(TelemetryConsumptionIntervalService.ConsumptionInterval interval) {
+            return new ConsumptionIntervalResponse(
+                    interval.periodStart(),
+                    interval.periodEnd(),
+                    interval.startRegisterReading(),
+                    interval.endRegisterReading(),
+                    interval.consumption(),
+                    interval.unit(),
+                    interval.negativeDelta());
         }
     }
 

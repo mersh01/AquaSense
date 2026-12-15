@@ -29,6 +29,7 @@
 - **`GET /api/v1/telemetry/ingestion-summary`**: per-device counts, 24h failures, latest ingest lag (FR-IOT-006).
 - **Readings query**: optional `measuredFrom` / `measuredTo` filters (FR-MET-004 partial).
 - **Web**: device detail “Ingestion health” panel.
+- **`GET /api/v1/telemetry/consumption-intervals`**: cumulative register deltas between readings (Phase 7 start).
 
 ## Evidence
 
@@ -40,5 +41,5 @@
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
-2. Phase 7 consumption calculation service (FR-MET-002+).
+2. Meter reset/rollover handling and billing-period aggregation (FR-MET-003+).
 3. Extended protocol validation (schema versioning, sequence rules).
