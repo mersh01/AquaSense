@@ -37,9 +37,9 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-CUS-006 | The system shall support customer ownership or account changes with effective dates and historical responsibility. | F | CUS | 4 | NOT_STARTED | — |
 | FR-CUS-007 | The system shall import customer and connection records with validation, duplicate checks and error reports. | F | CUS | 4 | NOT_STARTED | — |
 | FR-DEV-001 | The system shall register physical meters with unique protocol identity, model, serial number and supported capabilities. | M | DEV | 5 | IN_PROGRESS | `V012`, `device_models` + `devices`, register/list APIs, seed model capabilities; web devices admin |
-| FR-DEV-002 | The system shall provision and revoke per-device credentials securely. | M | DEV | 5 | NOT_STARTED | — |
-| FR-DEV-003 | The system shall install a device on a service connection with effective dates and installation evidence. | M | DEV | 5 | NOT_STARTED | — |
-| FR-DEV-004 | The system shall replace or remove meters without overwriting historical installations or readings. | M | DEV | 5 | NOT_STARTED | — |
+| FR-DEV-002 | The system shall provision and revoke per-device credentials securely. | M | DEV | 5 | IN_PROGRESS | `device_credentials` + provision API (no secret in response); external vault pending |
+| FR-DEV-003 | The system shall install a device on a service connection with effective dates and installation evidence. | M | DEV | 5 | VERIFIED | `V013` `device_installations`, install/removal APIs, org scope, `DeviceInstallationIntegrationTest` |
+| FR-DEV-004 | The system shall replace or remove meters without overwriting historical installations or readings. | M | DEV | 5 | IN_PROGRESS | Removal preserves rows; re-install allowed; readings deferred to telemetry |
 | FR-DEV-005 | The system shall display last communication, lifecycle and health fields supported by hardware. | M | DEV | 5 | NOT_STARTED | — |
 | FR-DEV-006 | The system shall maintain firmware and device configuration history. | F | DEV | 5 | NOT_STARTED | — |
 | FR-DEV-007 | The system shall issue supported remote commands only after capability, authorization and safety approval checks. | C | DEV | 5 | NOT_STARTED | — |
