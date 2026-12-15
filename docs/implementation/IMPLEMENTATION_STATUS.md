@@ -34,16 +34,19 @@
 - **Connection-scoped telemetry (FR-MET-004)**: optional `serviceConnectionId` on readings, ingestion summary, consumption intervals/totals, and ingestion failures; resolves active meter via `DeviceQueryApi.requireActiveDeviceForServiceConnection`.
 - **Sequence validation (FR-IOT-002)**: rejects negative `sequenceNumber` on ingest.
 - **Web**: connection detail shows 90-day billable consumption when an active installation exists.
+- **Monotonic sequence (FR-IOT-002)**: rejects non-increasing `sequenceNumber` when provided (`NON_MONOTONIC_SEQUENCE`).
+- **Billing periods (FR-BIL-002 partial)**: `V018` `billing_periods`, `POST/GET /api/v1/billing-periods`; consumption intervals/totals accept `billingPeriodId` (tenant timezone window).
+- **`TenantContextFilter`**: applies tenant context to `/api/v1/billing-periods`.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (48 tests) |
-| Web `typecheck` | **Passed** |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (51 tests) |
+| Web `typecheck` | **Passed** (prior; API additive field only) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
-2. Hardware-specific meter reset/rollover policies (OQ-01) and **consumption by billing period** (Phase 7).
-3. Extended protocol validation (schema versioning, monotonic sequence / gap rules).
+2. Hardware-specific meter reset/rollover policies (OQ-01); billing period close controls and invoicing (Phase 8).
+3. Extended protocol validation (schema versioning, sequence gap / rollover rules).

@@ -92,6 +92,20 @@ public class TelemetryIngestionService {
             return new IngestReadingResult(existing.get(), true);
         }
 
+        if (sequenceNumber != null) {
+            try {
+                ensureMonotonicSequence(tenantId, deviceRef.id(), sequenceNumber);
+            } catch (InvalidTelemetryException ex) {
+                failureRecorder.record(
+                        deviceRef.id(),
+                        externalDeviceId,
+                        messageId,
+                        ex.failureCode(),
+                        ex.failureDetail());
+                throw ex;
+            }
+        }
+
         var payloadCapture = rawPayloadSupport.captureFromJsonString(rawPayloadJson);
 
         UUID installationId =
@@ -114,5 +128,17 @@ public class TelemetryIngestionService {
 
         deviceTelemetryApi.recordSuccessfulCommunication(tenantId, deviceRef.id(), Instant.now());
         return new IngestReadingResult(saved, false);
+    }
+
+    private void ensureMonotonicSequence(UUID tenantId, UUID deviceId, long sequenceNumber) {
+        meterReadingRepository
+                .findMaxSequenceNumber(tenantId, deviceId)
+                .ifPresent(last -> {
+                    if (sequenceNumber <= last) {
+                        throw new InvalidTelemetryException(
+                                "NON_MONOTONIC_SEQUENCE",
+                                "sequenceNumber must be greater than the last accepted value (" + last + ")");
+                    }
+                });
     }
 }

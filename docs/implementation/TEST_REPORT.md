@@ -13,12 +13,12 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, connection-scoped telemetry + sequence validation) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, billing periods + monotonic sequence) |
 | Web | `npm run typecheck` | device detail readings | **PASS** (2026-12-15) |
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (48 tests)
+### Backend test classes (51 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -48,6 +48,8 @@
 | `TelemetryProvenanceIntegrationTest` | Simulator channel/raw payload; out-of-order measuredAt |
 | `TelemetryTenantIsolationIntegrationTest` | Cross-tenant reading list and ingestion summary denied (404) |
 | `TelemetryIngestionSummaryIntegrationTest` | Ingestion summary lag/counts; measuredAt range; consumption intervals |
+| `BillingPeriodIntegrationTest` | Create and get tenant billing period |
+| `TelemetryBillingPeriodConsumptionIntegrationTest` | Consumption totals scoped by `billingPeriodId` |
 
 ## CI
 

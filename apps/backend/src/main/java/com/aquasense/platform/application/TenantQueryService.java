@@ -34,6 +34,13 @@ public class TenantQueryService implements TenantQueryApi {
     }
 
     @Override
+    public String getTimezone(UUID tenantId) {
+        return tenantRepository.findById(tenantId)
+                .map(TenantEntity::getTimezone)
+                .orElseThrow(() -> new TenantNotFoundException(tenantId));
+    }
+
+    @Override
     public List<TenantSummary> findSummariesByIds(Collection<UUID> tenantIds) {
         if (tenantIds == null || tenantIds.isEmpty()) {
             return List.of();

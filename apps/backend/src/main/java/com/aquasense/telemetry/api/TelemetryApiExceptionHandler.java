@@ -1,5 +1,6 @@
 package com.aquasense.telemetry.api;
 
+import com.aquasense.billing.api.UnknownBillingPeriodException;
 import com.aquasense.device.api.NoActiveMeterOnConnectionException;
 import com.aquasense.device.api.UnknownServiceConnectionException;
 import com.aquasense.telemetry.application.InvalidTelemetryException;
@@ -35,7 +36,11 @@ public class TelemetryApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
     }
 
-    @ExceptionHandler({UnknownServiceConnectionException.class, NoActiveMeterOnConnectionException.class})
+    @ExceptionHandler({
+        UnknownServiceConnectionException.class,
+        NoActiveMeterOnConnectionException.class,
+        UnknownBillingPeriodException.class
+    })
     ResponseEntity<ProblemDetail> handleConnectionScope(RuntimeException ex, HttpServletRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setTitle(HttpStatus.NOT_FOUND.getReasonPhrase());

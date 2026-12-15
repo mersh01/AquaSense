@@ -8,6 +8,7 @@ import com.aquasense.telemetry.application.TelemetryConsumptionIntervalService;
 import com.aquasense.telemetry.application.TelemetryConsumptionTotalService;
 import com.aquasense.telemetry.application.TelemetryIngestionSummaryService;
 import com.aquasense.telemetry.application.TelemetryDeviceScopeResolver;
+import com.aquasense.telemetry.application.TelemetryMeasuredRangeResolver;
 import com.aquasense.telemetry.application.TelemetryReadingQueryService;
 import com.aquasense.telemetry.infrastructure.MeterReadingEntity;
 import com.aquasense.telemetry.infrastructure.TelemetryIngestionFailureEntity;
@@ -48,6 +49,7 @@ public class TelemetryController {
     private final TelemetryConsumptionIntervalService consumptionIntervalService;
     private final TelemetryConsumptionTotalService consumptionTotalService;
     private final TelemetryDeviceScopeResolver deviceScopeResolver;
+    private final TelemetryMeasuredRangeResolver measuredRangeResolver;
 
     public TelemetryController(
             TelemetryIngestionService ingestionService,
@@ -56,7 +58,8 @@ public class TelemetryController {
             TelemetryIngestionSummaryService ingestionSummaryService,
             TelemetryConsumptionIntervalService consumptionIntervalService,
             TelemetryConsumptionTotalService consumptionTotalService,
-            TelemetryDeviceScopeResolver deviceScopeResolver) {
+            TelemetryDeviceScopeResolver deviceScopeResolver,
+            TelemetryMeasuredRangeResolver measuredRangeResolver) {
         this.ingestionService = ingestionService;
         this.queryService = queryService;
         this.failureQueryService = failureQueryService;
@@ -64,6 +67,7 @@ public class TelemetryController {
         this.consumptionIntervalService = consumptionIntervalService;
         this.consumptionTotalService = consumptionTotalService;
         this.deviceScopeResolver = deviceScopeResolver;
+        this.measuredRangeResolver = measuredRangeResolver;
     }
 
     @PostMapping("/readings")
@@ -118,10 +122,14 @@ public class TelemetryController {
     java.util.List<ConsumptionIntervalResponse> consumptionIntervals(
             @RequestParam(required = false) UUID deviceId,
             @RequestParam(required = false) UUID serviceConnectionId,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredFrom,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredTo) {
+            @RequestParam(required = false) UUID billingPeriodId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredTo) {
         UUID resolved = deviceScopeResolver.resolveDeviceId(deviceId, serviceConnectionId);
-        return consumptionIntervalService.intervalsForDevice(resolved, measuredFrom, measuredTo).stream()
+        var range = measuredRangeResolver.resolve(billingPeriodId, measuredFrom, measuredTo);
+        return consumptionIntervalService
+                .intervalsForDevice(resolved, range.measuredFrom(), range.measuredTo())
+                .stream()
                 .map(ConsumptionIntervalResponse::from)
                 .toList();
     }
@@ -131,11 +139,14 @@ public class TelemetryController {
     ConsumptionTotalResponse consumptionTotals(
             @RequestParam(required = false) UUID deviceId,
             @RequestParam(required = false) UUID serviceConnectionId,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredFrom,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredTo) {
+            @RequestParam(required = false) UUID billingPeriodId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredTo) {
         UUID resolved = deviceScopeResolver.resolveDeviceId(deviceId, serviceConnectionId);
+        var range = measuredRangeResolver.resolve(billingPeriodId, measuredFrom, measuredTo);
         return ConsumptionTotalResponse.from(
-                consumptionTotalService.totalsForDevice(resolved, measuredFrom, measuredTo));
+                consumptionTotalService.totalsForDevice(resolved, range.measuredFrom(), range.measuredTo()),
+                range.billingPeriodId());
     }
 
     @GetMapping("/readings")
@@ -223,6 +234,7 @@ public class TelemetryController {
 
     public record ConsumptionTotalResponse(
             UUID deviceId,
+            UUID billingPeriodId,
             Instant measuredFrom,
             Instant measuredTo,
             String unit,
@@ -231,9 +243,11 @@ public class TelemetryController {
             long billableIntervalCount,
             long anomalyIntervalCount,
             long totalIntervalCount) {
-        static ConsumptionTotalResponse from(TelemetryConsumptionTotalService.ConsumptionTotal total) {
+        static ConsumptionTotalResponse from(
+                TelemetryConsumptionTotalService.ConsumptionTotal total, UUID billingPeriodId) {
             return new ConsumptionTotalResponse(
                     total.deviceId(),
+                    billingPeriodId,
                     total.measuredFrom(),
                     total.measuredTo(),
                     total.unit(),

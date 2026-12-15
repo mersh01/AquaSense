@@ -11,4 +11,6 @@ public interface TenantQueryApi {
     boolean exists(UUID tenantId);
 
     List<TenantSummary> findSummariesByIds(Collection<UUID> tenantIds);
+
+    String getTimezone(UUID tenantId);
 }

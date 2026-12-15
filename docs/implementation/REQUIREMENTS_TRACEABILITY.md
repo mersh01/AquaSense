@@ -44,7 +44,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-DEV-006 | The system shall maintain firmware and device configuration history. | F | DEV | 5 | NOT_STARTED | — |
 | FR-DEV-007 | The system shall issue supported remote commands only after capability, authorization and safety approval checks. | C | DEV | 5 | NOT_STARTED | — |
 | FR-IOT-001 | The system shall authenticate device messages and derive tenant from registry, not payload claims. | M | IOT | 6 | IN_PROGRESS | Ingest resolves device by `externalDeviceId` within `X-Tenant-ID` context (no tenant claim in payload) |
-| FR-IOT-002 | The system shall validate message schema, units, timestamps and measurement range against approved protocol. | M | IOT | 6 | IN_PROGRESS | Validator + `V016` audit; negative `sequenceNumber` rejected; schema versioning / monotonic sequence deferred |
+| FR-IOT-002 | The system shall validate message schema, units, timestamps and measurement range against approved protocol. | M | IOT | 6 | IN_PROGRESS | Validator + `V016` audit; negative and non-monotonic `sequenceNumber` rejected; schema versioning / rollover deferred |
 | FR-IOT-003 | The system shall preserve measurement and reception timestamps and raw-message provenance. | M | IOT | 6 | IN_PROGRESS | `measured_at` / `received_at`; `V017` channel + optional `raw_payload` + SHA-256; simulator stores canonical JSON |
 | FR-IOT-004 | The system shall deduplicate messages using protocol-appropriate identity across retries and partitions. | M | IOT | 6 | IN_PROGRESS | Unique `(tenant_id, device_id, message_id)`; duplicate ingest returns HTTP 200 in `TelemetryIngestionIntegrationTest` |
 | FR-IOT-005 | The system shall handle delayed, out-of-order and offline uploads without corrupting consumption. | M | IOT | 6 | IN_PROGRESS | Out-of-order `measuredAt` accepted (distinct `message_id`); consumption phase deferred |
@@ -52,7 +52,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-IOT-007 | The system shall support controlled replay of quarantined or failed messages after correction. | F | IOT | 6 | NOT_STARTED | — |
 | FR-IOT-008 | The system shall detect missing communication using configurable device-specific thresholds. | F | IOT | 6 | NOT_STARTED | — |
 | FR-MET-001 | The system shall distinguish raw, pending, validated, rejected and corrected readings. | M | MET | 7 | NOT_STARTED | — |
-| FR-MET-002 | The system shall normalize supported units and calculate usage using approved cumulative or interval rules. | M | MET | 7 | IN_PROGRESS | `consumption-intervals` + `consumption-totals` APIs; billing-period rules deferred |
+| FR-MET-002 | The system shall normalize supported units and calculate usage using approved cumulative or interval rules. | M | MET | 7 | IN_PROGRESS | Interval/total APIs; totals by `billingPeriodId`; meter reset/rollover deferred (OQ-01) |
 | FR-MET-003 | The system shall handle meter resets, rollover, replacement and negative deltas through explicit rules or exceptions. | M | MET | 7 | IN_PROGRESS | Interval `classification` + exclude `NEGATIVE_DELTA` from billable totals; reset/rollover policies pending OQ-01 |
 | FR-MET-004 | The system shall provide scoped reading history and consumption summaries by time range. | M | MET | 7 | IN_PROGRESS | Readings/summary/intervals/totals/failures by `deviceId` or `serviceConnectionId`; `measuredFrom`/`measuredTo`; `TelemetryConnectionScopeIntegrationTest`; billing-period summaries deferred |
 | FR-MET-005 | The system shall record correction reason, actor, original value and calculation version. | M | MET | 7 | NOT_STARTED | — |
@@ -68,7 +68,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-NRW-004 | The system shall track water-balance data quality, estimates and revisions. | F | NRW | 11 | NOT_STARTED | — |
 | FR-NRW-005 | The system shall compare NRW by authorized zone and time period and create investigation tasks. | F | NRW | 11 | NOT_STARTED | — |
 | FR-BIL-001 | The system shall configure versioned tariffs with effective dates, customer class and approved calculation rules. | M | BIL | 8 | NOT_STARTED | — |
-| FR-BIL-002 | The system shall manage billing periods with explicit timezone and close controls. | M | BIL | 8 | NOT_STARTED | — |
+| FR-BIL-002 | The system shall manage billing periods with explicit timezone and close controls. | M | BIL | 8 | IN_PROGRESS | `V018` + create/get APIs; consumption window in tenant timezone; close workflow deferred |
 | FR-BIL-003 | The system shall calculate charges from validated consumption using decimal arithmetic and approved rounding. | M | BIL | 8 | NOT_STARTED | — |
 | FR-BIL-004 | The system shall generate invoices with unique numbers, line items and source references. | M | BIL | 8 | NOT_STARTED | — |
 | FR-BIL-005 | The system shall provide billing preview and exception reporting before final issuance. | M | BIL | 8 | NOT_STARTED | — |

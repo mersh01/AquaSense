@@ -3,6 +3,8 @@ package com.aquasense.telemetry.infrastructure;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -31,4 +33,11 @@ public interface MeterReadingRepository extends JpaRepository<MeterReadingEntity
 
     Page<MeterReadingEntity> findByTenantIdAndDeviceIdAndMeasuredAtLessThanEqualOrderByMeasuredAtDesc(
             UUID tenantId, UUID deviceId, Instant measuredTo, Pageable pageable);
+
+    @Query(
+            """
+            SELECT MAX(m.sequenceNumber) FROM MeterReadingEntity m
+            WHERE m.tenantId = :tenantId AND m.deviceId = :deviceId AND m.sequenceNumber IS NOT NULL
+            """)
+    Optional<Long> findMaxSequenceNumber(@Param("tenantId") UUID tenantId, @Param("deviceId") UUID deviceId);
 }
