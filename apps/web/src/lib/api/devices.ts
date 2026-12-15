@@ -58,6 +58,45 @@ export type RegisterDeviceInput = {
   firmwareVersion?: string;
 };
 
+export type DeviceInstallation = {
+  id: string;
+  deviceId: string;
+  serviceConnectionId: string;
+  installationStatus: string;
+  installedAt: string;
+  notes: string | null;
+};
+
+export async function installDevice(
+  tenantId: string,
+  deviceId: string,
+  serviceConnectionId: string,
+  notes?: string,
+): Promise<DeviceInstallation> {
+  const response = await tenantFetch(tenantId, "device-installations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ deviceId, serviceConnectionId, notes }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to install device (${response.status})`);
+  }
+  return response.json() as Promise<DeviceInstallation>;
+}
+
+export async function provisionDeviceCredential(
+  tenantId: string,
+  deviceId: string,
+): Promise<{ id: string; credentialType: string; createdAt: string }> {
+  const response = await tenantFetch(tenantId, `devices/${deviceId}/credentials`, {
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to provision credential (${response.status})`);
+  }
+  return response.json() as Promise<{ id: string; credentialType: string; createdAt: string }>;
+}
+
 export async function registerDevice(
   tenantId: string,
   input: RegisterDeviceInput,

@@ -2,36 +2,33 @@
 
 **Last updated:** 2026-12-15  
 **Repository branch:** `main` (ahead of `origin/main`)  
-**Phase:** 4 largely complete; **Phase 5 started** (device registry)
+**Phase:** 5 in progress (devices)
 
 ## Summary
 
 | Phase | Status |
 |---|---|
-| 0–3 | **Substantially complete** |
-| 4 — Customers & connections | **Core exit criteria met** (documents/import deferred) |
-| 5 — Devices | **In progress** — FR-DEV-001 foundation |
+| 4 — Customers & connections | **Complete** (deferred: PostGIS, documents, import) |
+| 5 — Devices | **In progress** — installations + credential refs |
 
 ## Completed (this iteration)
 
-- **Customer detail**: accounts + service connections (`customerId` filter).
-- **`V012`**: `device_models` catalog, tenant `devices` + RLS, `device.*` permissions.
-- **Device module**: list/register/get/patch APIs, seed model `AS-WM-100`.
-- **Web**: `/admin/devices`, customer detail connections section, **Devices** nav.
-
-## Phase 4 notes
-
-Exit criteria satisfied for register/manage customers, connections on org units, tenant isolation (integration tests). Outstanding: PostGIS, documents, import, formal workflow approvals.
+- **`V013`**: `device_installations`, `device_credentials` (secret references only), permissions `device.install` / `device.credential.provision`.
+- **FR-DEV-003**: Install/remove device on service connection; history via non-destructive `REMOVED` rows; org manage scope.
+- **FR-DEV-002 (partial)**: Provision MQTT credential stores `aquasense://...` reference; API never returns secrets.
+- **Service connections**: `organizationUnitId` list filter (combinable with other filters).
+- **`ServiceConnectionQueryApi`** for cross-module connection lookup.
+- **Web**: device install + provision actions on devices admin.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (36 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (37 tests) |
 | Web `typecheck` + `build` | **Passed** |
 
 ## Next tasks
 
-1. **FR-DEV-003** `device_installations` linking device to service connection.
-2. **FR-DEV-002** credential provisioning (secret references, no plaintext).
-3. Connection filter by org unit in list API (service-area filtering).
+1. External secret store integration (Vault/MinIO) for real credential provisioning.
+2. **FR-DEV-004** formal replacement workflow UI + meter assignment history views.
+3. **FR-DEV-005** `last_seen_at` updates from telemetry pipeline (Phase 6).

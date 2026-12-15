@@ -48,18 +48,10 @@ public class ServiceConnectionManagementService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ServiceConnectionEntity> list(String status, UUID customerId, Pageable pageable) {
+    public Page<ServiceConnectionEntity> list(
+            String status, UUID customerId, UUID organizationUnitId, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
-        if (status != null && !status.isBlank() && customerId != null) {
-            throw new IllegalArgumentException("Use either status or customerId filter, not both");
-        }
-        if (status != null && !status.isBlank()) {
-            return connectionRepository.findByTenantIdAndStatus(tenantId, status, pageable);
-        }
-        if (customerId != null) {
-            return connectionRepository.findByTenantIdAndCustomerId(tenantId, customerId, pageable);
-        }
-        return connectionRepository.findByTenantId(tenantId, pageable);
+        return connectionRepository.search(tenantId, status, customerId, organizationUnitId, pageable);
     }
 
     @Transactional(readOnly = true)

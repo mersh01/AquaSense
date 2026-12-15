@@ -52,7 +52,9 @@ public class AuthorizationService implements AuthorizationApi {
             "connection.update",
             "device.read",
             "device.create",
-            "device.update");
+            "device.update",
+            "device.install",
+            "device.credential.provision");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;

@@ -3,6 +3,8 @@
 import {
   listDeviceModels,
   listDevices,
+  installDevice,
+  provisionDeviceCredential,
   registerDevice,
   type Device,
   type DeviceModel,
@@ -126,6 +128,7 @@ export default function DevicesAdminPage() {
               <th className="py-2">Serial</th>
               <th className="py-2">External ID</th>
               <th className="py-2">Status</th>
+              <th className="py-2">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -134,6 +137,42 @@ export default function DevicesAdminPage() {
                 <td className="py-2">{row.serialNumber}</td>
                 <td className="py-2 font-mono text-xs">{row.externalDeviceId}</td>
                 <td className="py-2">{row.status}</td>
+                <td className="py-2">
+                  {tenantId ? (
+                    <button
+                      type="button"
+                      className="text-sky-700 hover:underline"
+                      onClick={() => {
+                        const connectionId = window.prompt("Service connection UUID");
+                        if (!connectionId) {
+                          return;
+                        }
+                        void installDevice(tenantId, row.id, connectionId.trim())
+                          .then(() => load(tenantId))
+                          .catch((err) =>
+                            setError(err instanceof Error ? err.message : "Install failed"),
+                          );
+                      }}
+                    >
+                      Install
+                    </button>
+                  ) : null}{" "}
+                  {tenantId ? (
+                    <button
+                      type="button"
+                      className="text-slate-600 hover:underline"
+                      onClick={() => {
+                        void provisionDeviceCredential(tenantId, row.id)
+                          .then(() => load(tenantId))
+                          .catch((err) =>
+                            setError(err instanceof Error ? err.message : "Provision failed"),
+                          );
+                      }}
+                    >
+                      Provision
+                    </button>
+                  ) : null}
+                </td>
               </tr>
             ))}
           </tbody>

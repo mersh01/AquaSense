@@ -1,6 +1,8 @@
 package com.aquasense.device.api;
 
+import com.aquasense.device.application.DeviceCredentialProvisioningService;
 import com.aquasense.device.application.DeviceRegistryService;
+import com.aquasense.device.infrastructure.DeviceCredentialEntity;
 import com.aquasense.device.infrastructure.DeviceEntity;
 import com.aquasense.device.infrastructure.DeviceModelEntity;
 import com.aquasense.device.infrastructure.DeviceModelRepository;
@@ -34,10 +36,15 @@ public class DeviceController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final DeviceRegistryService deviceRegistryService;
+    private final DeviceCredentialProvisioningService credentialProvisioningService;
     private final DeviceModelRepository deviceModelRepository;
 
-    public DeviceController(DeviceRegistryService deviceRegistryService, DeviceModelRepository deviceModelRepository) {
+    public DeviceController(
+            DeviceRegistryService deviceRegistryService,
+            DeviceCredentialProvisioningService credentialProvisioningService,
+            DeviceModelRepository deviceModelRepository) {
         this.deviceRegistryService = deviceRegistryService;
+        this.credentialProvisioningService = credentialProvisioningService;
         this.deviceModelRepository = deviceModelRepository;
     }
 
@@ -77,6 +84,14 @@ public class DeviceController {
         return DeviceResponse.from(created);
     }
 
+    @PostMapping("/devices/{deviceId}/credentials")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('device.credential.provision')")
+    DeviceCredentialResponse provisionCredential(@PathVariable UUID deviceId) {
+        DeviceCredentialEntity credential = credentialProvisioningService.provisionMqttCredential(deviceId);
+        return DeviceCredentialResponse.from(credential);
+    }
+
     @PatchMapping("/devices/{deviceId}")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('device.update')")
     DeviceResponse update(@PathVariable UUID deviceId, @Valid @RequestBody UpdateDeviceRequest request) {
@@ -110,6 +125,12 @@ public class DeviceController {
                     entity.getModelName(),
                     entity.getHardwareVersion(),
                     entity.getProtocol());
+        }
+    }
+
+    public record DeviceCredentialResponse(UUID id, String credentialType, java.time.Instant createdAt) {
+        static DeviceCredentialResponse from(DeviceCredentialEntity entity) {
+            return new DeviceCredentialResponse(entity.getId(), entity.getCredentialType(), entity.getCreatedAt());
         }
     }
 

@@ -3,6 +3,8 @@ package com.aquasense.customer.infrastructure;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -11,9 +13,20 @@ public interface ServiceConnectionRepository extends JpaRepository<ServiceConnec
 
     Page<ServiceConnectionEntity> findByTenantId(UUID tenantId, Pageable pageable);
 
-    Page<ServiceConnectionEntity> findByTenantIdAndStatus(UUID tenantId, String status, Pageable pageable);
-
-    Page<ServiceConnectionEntity> findByTenantIdAndCustomerId(UUID tenantId, UUID customerId, Pageable pageable);
+    @Query(
+            """
+            SELECT sc FROM ServiceConnectionEntity sc
+            WHERE sc.tenantId = :tenantId
+            AND (:status IS NULL OR :status = '' OR sc.status = :status)
+            AND (:customerId IS NULL OR sc.customerId = :customerId)
+            AND (:organizationUnitId IS NULL OR sc.organizationUnitId = :organizationUnitId)
+            """)
+    Page<ServiceConnectionEntity> search(
+            @Param("tenantId") UUID tenantId,
+            @Param("status") String status,
+            @Param("customerId") UUID customerId,
+            @Param("organizationUnitId") UUID organizationUnitId,
+            Pageable pageable);
 
     Optional<ServiceConnectionEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
