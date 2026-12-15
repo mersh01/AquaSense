@@ -19,7 +19,9 @@ public final class TenantSettingsDefaults {
                         "billingNotificationsEnabled",
                         true,
                         "deviceOfflineThresholdHours",
-                        72));
+                        72,
+                        "billingVatRatePercent",
+                        0));
         defaults.put(KEY_ORGANIZATION, Map.of("maxHierarchyDepth", 10));
         return defaults;
     }

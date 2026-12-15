@@ -44,6 +44,9 @@ public class BillingChargePreviewController {
             BigDecimal unitPrice,
             BigDecimal fixedCharge,
             BigDecimal subtotal,
+            BigDecimal vatRatePercent,
+            BigDecimal taxAmount,
+            BigDecimal totalAmount,
             String tariffCode,
             String tariffName) {
         static ChargePreviewResponse from(BillingChargeCalculationService.ChargePreview preview) {
@@ -58,6 +61,9 @@ public class BillingChargePreviewController {
                     preview.unitPrice(),
                     preview.fixedCharge(),
                     preview.subtotal(),
+                    preview.vatRatePercent(),
+                    preview.taxAmount(),
+                    preview.totalAmount(),
                     preview.tariffCode(),
                     preview.tariffName());
         }

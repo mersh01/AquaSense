@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -98,8 +99,9 @@ public class BillingInvoiceIssueService {
         invoice.setIssueDate(resolvedIssueDate);
         invoice.setDueDate(resolvedDueDate);
         invoice.setSubtotal(charge.subtotal());
-        invoice.setTaxAmount(BigDecimal.ZERO);
-        invoice.setTotalAmount(charge.subtotal());
+        invoice.setVatRatePercent(charge.vatRatePercent());
+        invoice.setTaxAmount(charge.taxAmount());
+        invoice.setTotalAmount(charge.totalAmount());
         invoice.setCurrencyCode(currency);
         invoice.setStatus(STATUS_ISSUED);
         invoice.setTariffCode(charge.tariffCode());
@@ -133,9 +135,22 @@ public class BillingInvoiceIssueService {
                 charge.unitPrice(),
                 charge.consumptionChargeAmount(),
                 InvoiceItemEntity.TYPE_CONSUMPTION);
-        invoiceItemRepository.saveAll(List.of(fixedLine, consumptionLine));
+        List<InvoiceItemEntity> items = new ArrayList<>(List.of(fixedLine, consumptionLine));
+        if (charge.taxAmount().compareTo(BigDecimal.ZERO) > 0) {
+            InvoiceItemEntity taxLine = lineItem(
+                    tenantId,
+                    invoice.getId(),
+                    3,
+                    "VAT (" + charge.vatRatePercent() + "%)",
+                    BigDecimal.ONE,
+                    charge.taxAmount(),
+                    charge.taxAmount(),
+                    InvoiceItemEntity.TYPE_TAX);
+            items.add(taxLine);
+        }
+        invoiceItemRepository.saveAll(items);
 
-        return new IssuedInvoice(invoice, List.of(fixedLine, consumptionLine));
+        return new IssuedInvoice(invoice, items);
     }
 
     private void validateRebillReference(

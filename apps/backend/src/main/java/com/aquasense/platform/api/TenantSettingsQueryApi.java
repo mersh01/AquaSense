@@ -1,5 +1,6 @@
 package com.aquasense.platform.api;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 public interface TenantSettingsQueryApi {
@@ -8,5 +9,11 @@ public interface TenantSettingsQueryApi {
     long MIN_DEVICE_OFFLINE_THRESHOLD_HOURS = 1;
     long MAX_DEVICE_OFFLINE_THRESHOLD_HOURS = 720;
 
+    BigDecimal DEFAULT_BILLING_VAT_RATE_PERCENT = BigDecimal.ZERO;
+    BigDecimal MIN_BILLING_VAT_RATE_PERCENT = BigDecimal.ZERO;
+    BigDecimal MAX_BILLING_VAT_RATE_PERCENT = new BigDecimal("100");
+
     long resolveDeviceOfflineThresholdHours(UUID tenantId);
+
+    BigDecimal resolveBillingVatRatePercent(UUID tenantId);
 }

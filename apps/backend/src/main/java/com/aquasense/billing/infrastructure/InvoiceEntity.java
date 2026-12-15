@@ -57,6 +57,9 @@ public class InvoiceEntity {
     @Column(name = "tax_amount", nullable = false, precision = 20, scale = 2)
     private BigDecimal taxAmount = BigDecimal.ZERO;
 
+    @Column(name = "vat_rate_percent", nullable = false, precision = 5, scale = 2)
+    private BigDecimal vatRatePercent = BigDecimal.ZERO;
+
     @Column(name = "total_amount", nullable = false, precision = 20, scale = 2)
     private BigDecimal totalAmount;
 
@@ -208,6 +211,14 @@ public class InvoiceEntity {
 
     public void setTaxAmount(BigDecimal taxAmount) {
         this.taxAmount = taxAmount;
+    }
+
+    public BigDecimal getVatRatePercent() {
+        return vatRatePercent;
+    }
+
+    public void setVatRatePercent(BigDecimal vatRatePercent) {
+        this.vatRatePercent = vatRatePercent;
     }
 
     public BigDecimal getTotalAmount() {

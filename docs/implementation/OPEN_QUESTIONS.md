@@ -9,7 +9,7 @@ Items require stakeholder or hardware-team input before production implementatio
 | OQ-01 | Smart meter hardware | What is the authoritative firmware protocol, payload schema, auth mechanism, and command set? | Blocks FR-IOT-* production adapter (Phase 6) | Hardware engineering |
 | OQ-02 | MQTT vs other transport | Is EMQX/MQTT confirmed for field devices? | ARCHITECTURE IF-05 | Architecture |
 | OQ-03 | Tenant commercial model | Is a tenant always one utility, or can national orgs span multiple tenants? | TEN/ORG data model | Product |
-| OQ-04 | Tariffs and tax | Approved tariff examples, tax/subsidy/penalty rules for pilot utility? | FR-BIL-009, billing MVP | Finance stakeholders |
+| OQ-04 | Tariffs and tax | Approved tariff examples, tax/subsidy/penalty rules for pilot utility? | FR-BIL-009 (subsidies/penalties), billing MVP | Finance stakeholders — **interim:** per-tenant `billingVatRatePercent` implemented; pilot-specific rules still required |
 | OQ-05 | Data residency | Required hosting region and cross-border reporting constraints? | Infrastructure, IF-11 | Legal / platform operator |
 | OQ-06 | Retention | Legal retention for telemetry, invoices, and audit? | BR-14, data lifecycle | Legal |
 | OQ-07 | Payment providers | Which gateways and sandbox credentials for pilot? | FR-PAY-* | Finance |

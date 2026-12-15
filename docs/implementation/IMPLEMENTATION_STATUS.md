@@ -50,17 +50,18 @@
 - **Rebill linkage (FR-BIL-007 partial)**: `V023` `replaces_invoice_id` on issue; optional `replacesInvoiceId` on `POST` issue; validates cancelled invoice + period/connection match; unique active rebill per cancelled invoice; web shows link to replaced invoice.
 - **Bulk issuance jobs (FR-BIL-008 partial)**: `V024` durable `billing_bulk_issuance_jobs` + per-connection results; `POST/GET /api/v1/billing/bulk-issuance-jobs` (sync default, `asyncJob: true` runs in background via `@EnableAsync`); `GET .../results`; web polls until job completes.
 - **Invoice adjustments (FR-BIL-007 partial)**: `V025` immutable `invoice_adjustments`; `POST/GET /api/v1/billing/invoices/{id}/adjustments` (CREDIT/DEBIT on `ISSUED` only); `balanceDue` on invoice detail; `billing.invoice.adjust`; web adjustment form + history on invoice detail.
+- **Tenant VAT policy (FR-BIL-009 partial)**: `general.billingVatRatePercent` in tenant settings (0–100, default 0); `V026` snapshots `vat_rate_percent` on invoices; charge preview + issuance apply VAT on subtotal (`HALF_UP`); optional `TAX` line item; web shows VAT on invoice detail when non-zero.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (74 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (76 tests) |
 | Web `typecheck` | **Passed** (billing admin pages + invoice adjustments) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
-3. Adjustment approval workflow (FR-BIL-007 remainder); tax/subsidy policy (FR-BIL-009 / OQ-04); dedicated job worker / scheduling hardening for bulk issuance.
+3. Adjustment approval workflow (FR-BIL-007 remainder); subsidies/penalties / pilot-specific tax rules (FR-BIL-009 remainder, OQ-04); dedicated job worker / scheduling hardening for bulk issuance.
 4. Extended protocol validation (schema versioning, sequence gap / rollover rules); tiered tariff rules and tariff versioning workflows.

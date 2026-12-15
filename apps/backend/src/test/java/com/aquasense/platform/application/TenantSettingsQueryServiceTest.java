@@ -18,4 +18,14 @@ class TenantSettingsQueryServiceTest {
         assertThat(TenantSettingsQueryService.parseThresholdHours(Map.of("deviceOfflineThresholdHours", 9999)))
                 .isEqualTo(TenantSettingsQueryApi.MAX_DEVICE_OFFLINE_THRESHOLD_HOURS);
     }
+
+    @Test
+    void parsesAndClampsBillingVatRatePercent() {
+        assertThat(TenantSettingsQueryService.parseVatRatePercent(Map.of("billingVatRatePercent", 15)))
+                .isEqualByComparingTo("15.00");
+        assertThat(TenantSettingsQueryService.parseVatRatePercent(Map.of("billingVatRatePercent", -5)))
+                .isEqualByComparingTo("0");
+        assertThat(TenantSettingsQueryService.parseVatRatePercent(Map.of("billingVatRatePercent", 150)))
+                .isEqualByComparingTo("100");
+    }
 }

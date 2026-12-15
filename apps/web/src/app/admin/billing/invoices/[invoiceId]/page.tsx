@@ -93,6 +93,12 @@ export default function InvoiceDetailPage() {
               <span className="font-medium">Billable consumption:</span> {invoice.billableConsumption}{" "}
               {invoice.consumptionUnit ?? ""}
             </p>
+            {Number.parseFloat(invoice.taxAmount) > 0 ? (
+              <p>
+                <span className="font-medium">VAT ({invoice.vatRatePercent}%):</span> {invoice.taxAmount}{" "}
+                {invoice.currencyCode}
+              </p>
+            ) : null}
             <p>
               <span className="font-medium">Measurement window:</span> {invoice.measuredFrom} →{" "}
               {invoice.measuredTo}

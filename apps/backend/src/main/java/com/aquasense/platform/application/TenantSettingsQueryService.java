@@ -5,6 +5,7 @@ import com.aquasense.platform.infrastructure.TenantSettingsRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
 
@@ -49,5 +50,39 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
         return Math.min(
                 Math.max(parsed, TenantSettingsQueryApi.MIN_DEVICE_OFFLINE_THRESHOLD_HOURS),
                 TenantSettingsQueryApi.MAX_DEVICE_OFFLINE_THRESHOLD_HOURS);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BigDecimal resolveBillingVatRatePercent(UUID tenantId) {
+        initializationService.initializeForTenant(tenantId);
+        return tenantSettingsRepository
+                .findByTenantIdAndSettingKey(tenantId, TenantSettingsDefaults.KEY_GENERAL)
+                .map(entity -> parseVatRatePercent(entity.getSettingValue()))
+                .orElse(TenantSettingsQueryApi.DEFAULT_BILLING_VAT_RATE_PERCENT);
+    }
+
+    static BigDecimal parseVatRatePercent(Map<String, Object> generalSettings) {
+        if (generalSettings == null) {
+            return TenantSettingsQueryApi.DEFAULT_BILLING_VAT_RATE_PERCENT;
+        }
+        Object raw = generalSettings.get("billingVatRatePercent");
+        if (raw == null) {
+            return TenantSettingsQueryApi.DEFAULT_BILLING_VAT_RATE_PERCENT;
+        }
+        BigDecimal parsed =
+                switch (raw) {
+                    case BigDecimal decimal -> decimal;
+                    case Number number -> BigDecimal.valueOf(number.doubleValue());
+                    case String text -> new BigDecimal(text.trim());
+                    default -> TenantSettingsQueryApi.DEFAULT_BILLING_VAT_RATE_PERCENT;
+                };
+        if (parsed.compareTo(TenantSettingsQueryApi.MIN_BILLING_VAT_RATE_PERCENT) < 0) {
+            return TenantSettingsQueryApi.MIN_BILLING_VAT_RATE_PERCENT;
+        }
+        if (parsed.compareTo(TenantSettingsQueryApi.MAX_BILLING_VAT_RATE_PERCENT) > 0) {
+            return TenantSettingsQueryApi.MAX_BILLING_VAT_RATE_PERCENT;
+        }
+        return parsed.setScale(2, java.math.RoundingMode.HALF_UP);
     }
 }

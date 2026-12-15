@@ -87,6 +87,7 @@ export type InvoiceDetail = InvoiceSummary & {
   tariffPlanId: string;
   subtotal: string;
   taxAmount: string;
+  vatRatePercent: string;
   paidAmount: string;
   tariffCode: string;
   tariffName: string;

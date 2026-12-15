@@ -15,6 +15,7 @@ public class InvoiceItemEntity {
 
     public static final String TYPE_FIXED_CHARGE = "FIXED_CHARGE";
     public static final String TYPE_CONSUMPTION = "CONSUMPTION";
+    public static final String TYPE_TAX = "TAX";
 
     @Id
     private UUID id;

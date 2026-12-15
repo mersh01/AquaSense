@@ -1,7 +1,8 @@
 package com.aquasense.billing.application;
 
-import com.aquasense.platform.api.BillingPeriodQueryApi;
 import com.aquasense.billing.infrastructure.TariffRuleEntity;
+import com.aquasense.platform.api.BillingPeriodQueryApi;
+import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.telemetry.api.TelemetryConsumptionQueryApi;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,16 +21,19 @@ public class BillingChargeCalculationService {
     private final TariffPlanManagementService tariffPlanManagementService;
     private final TelemetryConsumptionQueryApi telemetryConsumptionQueryApi;
     private final BillingDeviceScopeResolver deviceScopeResolver;
+    private final BillingTaxPolicyService billingTaxPolicyService;
 
     public BillingChargeCalculationService(
             BillingPeriodQueryApi billingPeriodQueryApi,
             TariffPlanManagementService tariffPlanManagementService,
             TelemetryConsumptionQueryApi telemetryConsumptionQueryApi,
-            BillingDeviceScopeResolver deviceScopeResolver) {
+            BillingDeviceScopeResolver deviceScopeResolver,
+            BillingTaxPolicyService billingTaxPolicyService) {
         this.billingPeriodQueryApi = billingPeriodQueryApi;
         this.tariffPlanManagementService = tariffPlanManagementService;
         this.telemetryConsumptionQueryApi = telemetryConsumptionQueryApi;
         this.deviceScopeResolver = deviceScopeResolver;
+        this.billingTaxPolicyService = billingTaxPolicyService;
     }
 
     @Transactional(readOnly = true)
@@ -60,6 +64,10 @@ public class BillingChargeCalculationService {
         BigDecimal fixedLine = rule.getFixedCharge().setScale(MONEY_SCALE, RoundingMode.HALF_UP);
         BigDecimal consumptionLine = consumptionCharge.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
 
+        UUID tenantId = TenantContext.requireTenantId();
+        BillingTaxPolicyService.VatComputation vat =
+                billingTaxPolicyService.applyVat(tenantId, roundedSubtotal);
+
         return new ChargePreview(
                 tariffPlanId,
                 billingPeriodId,
@@ -71,6 +79,9 @@ public class BillingChargeCalculationService {
                 rule.getUnitPrice(),
                 rule.getFixedCharge(),
                 roundedSubtotal,
+                vat.vatRatePercent(),
+                vat.taxAmount(),
+                vat.totalAmount(),
                 fixedLine,
                 consumptionLine,
                 tariff.plan().getCode(),
@@ -103,6 +114,9 @@ public class BillingChargeCalculationService {
             BigDecimal unitPrice,
             BigDecimal fixedCharge,
             BigDecimal subtotal,
+            BigDecimal vatRatePercent,
+            BigDecimal taxAmount,
+            BigDecimal totalAmount,
             BigDecimal fixedChargeAmount,
             BigDecimal consumptionChargeAmount,
             String tariffCode,
