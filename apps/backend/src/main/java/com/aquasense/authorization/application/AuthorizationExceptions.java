@@ -39,3 +39,10 @@ class RoleAssignmentAlreadyExistsException extends RuntimeException {
         super("Role assignment already exists for user " + userId + " and role " + roleId);
     }
 }
+
+@ResponseStatus(HttpStatus.FORBIDDEN)
+class InsufficientDelegationScopeException extends RuntimeException {
+    InsufficientDelegationScopeException() {
+        super("Cannot grant permissions or roles beyond your authorized scope");
+    }
+}

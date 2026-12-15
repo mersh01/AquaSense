@@ -13,6 +13,7 @@ import com.aquasense.shared.tenant.TenantDatabaseSynchronization;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -131,12 +132,14 @@ public class AuthorizationService implements AuthorizationApi {
     }
 
     @Transactional
-    public void replaceRolePermissions(UUID tenantId, UUID roleId, List<String> permissionCodes) {
+    public void replaceRolePermissions(
+            UUID tenantId, UUID roleId, List<String> permissionCodes, UUID actingUserId) {
         RoleEntity role = getTenantRole(tenantId, roleId);
         List<PermissionEntity> permissions = permissionRepository.findByCodeIn(permissionCodes);
         if (permissions.size() != new LinkedHashSet<>(permissionCodes).size()) {
             throw new UnknownPermissionCodeException();
         }
+        assertActingUserCanDelegatePermissions(tenantId, actingUserId, permissionCodes);
         for (PermissionEntity permission : permissions) {
             if ("platform.tenant.manage".equals(permission.getCode()) && role.getTenantId() != null) {
                 throw new PermissionNotAllowedForTenantRoleException(permission.getCode());
@@ -173,6 +176,7 @@ public class AuthorizationService implements AuthorizationApi {
                 tenantId, userId, role.getId(), organizationUnitId)) {
             throw new RoleAssignmentAlreadyExistsException(tenantId, userId, roleId);
         }
+        assertActingUserCanDelegatePermissions(tenantId, assignedBy, listRolePermissionCodes(tenantId, roleId));
         UserRoleEntity entity = new UserRoleEntity();
         entity.setTenantId(tenantId);
         entity.setUserId(userId);
@@ -190,6 +194,14 @@ public class AuthorizationService implements AuthorizationApi {
         role.setDescription(description);
         role.setStatus(RoleEntity.STATUS_ACTIVE);
         return roleRepository.save(role);
+    }
+
+    private void assertActingUserCanDelegatePermissions(
+            UUID tenantId, UUID actingUserId, Collection<String> permissionsToDelegate) {
+        Set<String> actorPermissions = resolvePermissionCodes(actingUserId, tenantId);
+        if (!actorPermissions.containsAll(permissionsToDelegate)) {
+            throw new InsufficientDelegationScopeException();
+        }
     }
 
     private void attachPermissions(UUID roleId, List<String> permissionCodes) {

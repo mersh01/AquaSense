@@ -2,7 +2,10 @@ package com.aquasense.authorization.api;
 
 import com.aquasense.authorization.application.AuthorizationService;
 import com.aquasense.authorization.infrastructure.RoleEntity;
+import com.aquasense.identity.api.UserIdentityApi;
 import com.aquasense.shared.tenant.TenantContext;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -26,9 +29,11 @@ import java.util.UUID;
 public class RoleController {
 
     private final AuthorizationService authorizationService;
+    private final UserIdentityApi userIdentityApi;
 
-    public RoleController(AuthorizationService authorizationService) {
+    public RoleController(AuthorizationService authorizationService, UserIdentityApi userIdentityApi) {
         this.authorizationService = authorizationService;
+        this.userIdentityApi = userIdentityApi;
     }
 
     @GetMapping
@@ -61,11 +66,19 @@ public class RoleController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('role.manage')")
     void replacePermissions(@PathVariable UUID roleId, @Valid @RequestBody ReplaceRolePermissionsRequest request) {
         UUID tenantId = requireTenantId();
-        authorizationService.replaceRolePermissions(tenantId, roleId, request.permissionCodes());
+        UUID actingUserId = resolveCurrentUserId();
+        authorizationService.replaceRolePermissions(tenantId, roleId, request.permissionCodes(), actingUserId);
     }
 
     private static UUID requireTenantId() {
         return TenantContext.getTenantId().orElseThrow(() -> new IllegalStateException("Tenant context required"));
+    }
+
+    private UUID resolveCurrentUserId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return userIdentityApi
+                .resolveUserIdFromAuthenticationPrincipal(authentication.getName())
+                .orElseThrow(() -> new IllegalStateException("Authenticated user profile required"));
     }
 
     public record CreateRoleRequest(

@@ -12,9 +12,9 @@
 | Web | `npm run lint` | `apps/web` | **PASS** |
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, authorization) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, OIDC + delegation) |
 
-### Backend test classes (24 tests)
+### Backend test classes (28 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -29,6 +29,8 @@
 | `TenantMembershipAccessIntegrationTest` | DB membership grants tenant API access |
 | `PlatformTenantMembershipControllerTest` | Platform operator grants membership |
 | `RolePermissionIntegrationTest` | Permission catalog, default roles, org endpoint enforcement |
+| `RoleDelegationIntegrationTest` | Delegation limits, tenant settings manage gate |
+| `OidcUserProvisioningIntegrationTest` | JWT bearer auth + user profile provisioning (`test` + `oidc` profiles) |
 
 ## CI
 
