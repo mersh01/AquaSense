@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,12 +31,14 @@ public class OrganizationUnitController {
     }
 
     @GetMapping
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('organization.read')")
     List<OrganizationUnitResponse> list() {
         return unitService.listUnits().stream().map(OrganizationUnitResponse::from).toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('organization.manage')")
     OrganizationUnitResponse create(@Valid @RequestBody CreateOrganizationUnitRequest request) {
         OrganizationUnitEntity entity = unitService.createUnit(
                 request.levelId(),
@@ -47,11 +50,13 @@ public class OrganizationUnitController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('organization.read')")
     OrganizationUnitResponse get(@PathVariable UUID id) {
         return OrganizationUnitResponse.from(unitService.getUnit(id));
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('organization.manage')")
     OrganizationUnitResponse update(
             @PathVariable UUID id, @Valid @RequestBody UpdateOrganizationUnitRequest request) {
         OrganizationUnitEntity entity = unitService.updateUnit(
@@ -60,21 +65,25 @@ public class OrganizationUnitController {
     }
 
     @GetMapping("/{id}/children")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('organization.read')")
     List<UUID> children(@PathVariable UUID id) {
         return unitService.children(id);
     }
 
     @GetMapping("/{id}/ancestors")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('organization.read')")
     List<UUID> ancestors(@PathVariable UUID id) {
         return unitService.ancestors(id);
     }
 
     @GetMapping("/{id}/descendants")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('organization.read')")
     List<UUID> descendants(@PathVariable UUID id) {
         return unitService.descendants(id);
     }
 
     @PostMapping("/{id}/move")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('organization.manage')")
     OrganizationUnitResponse move(@PathVariable UUID id, @Valid @RequestBody MoveOrganizationUnitRequest request) {
         return OrganizationUnitResponse.from(unitService.moveUnit(id, request.newParentId()));
     }

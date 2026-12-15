@@ -1,6 +1,8 @@
 package com.aquasense.platform.application;
 
 import com.aquasense.audit.api.AuditRecordingApi;
+import com.aquasense.shared.events.TenantCreatedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import com.aquasense.platform.api.TenantStatus;
 import com.aquasense.platform.infrastructure.TenantEntity;
 import com.aquasense.platform.infrastructure.TenantRepository;
@@ -18,14 +20,17 @@ public class TenantManagementService {
     private final TenantRepository tenantRepository;
     private final TenantSettingsInitializationService settingsInitializationService;
     private final AuditRecordingApi auditRecordingApi;
+    private final ApplicationEventPublisher eventPublisher;
 
     public TenantManagementService(
             TenantRepository tenantRepository,
             TenantSettingsInitializationService settingsInitializationService,
-            AuditRecordingApi auditRecordingApi) {
+            AuditRecordingApi auditRecordingApi,
+            ApplicationEventPublisher eventPublisher) {
         this.tenantRepository = tenantRepository;
         this.settingsInitializationService = settingsInitializationService;
         this.auditRecordingApi = auditRecordingApi;
+        this.eventPublisher = eventPublisher;
     }
 
     public TenantEntity create(String name, String code, String timezone, String currencyCode) {
@@ -40,6 +45,7 @@ public class TenantManagementService {
         entity.setStatus(TenantStatus.ACTIVE);
         TenantEntity saved = tenantRepository.save(entity);
         settingsInitializationService.initializeForTenant(saved.getId());
+        eventPublisher.publishEvent(new TenantCreatedEvent(saved.getId()));
         return saved;
     }
 

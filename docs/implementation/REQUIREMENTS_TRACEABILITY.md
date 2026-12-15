@@ -22,9 +22,9 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-ORG-005 | The system shall maintain effective-dated organization and service-area assignments for historical reporting. | F | ORG | 2 | NOT_STARTED | — |
 | FR-IAM-001 | The system shall authenticate users through OIDC and enforce active user and membership status. | M | IAM | 3 | IN_PROGRESS | Keycloak Compose + `oidc` profile JWT resource server; login and membership enforcement pending |
 | FR-IAM-002 | The system shall manage application profiles linked to identity-provider subjects without storing user passwords. | M | IAM | 3 | VERIFIED | `V005__identity_users_and_memberships`, `UserIdentityService`, `GET /api/v1/users/me`, platform membership grant API |
-| FR-IAM-003 | The system shall create configurable roles from implemented permission definitions. | M | IAM | 3 | NOT_STARTED | — |
-| FR-IAM-004 | The system shall assign roles with tenant, unit, subtree, assigned-resource or self scope and optional validity period. | M | IAM | 3 | NOT_STARTED | — |
-| FR-IAM-005 | The system shall enforce resource-level RBAC and ABAC for reads, writes, exports and jobs. | M | IAM | 3 | NOT_STARTED | — |
+| FR-IAM-003 | The system shall create configurable roles from implemented permission definitions. | M | IAM | 3 | VERIFIED | `V006__roles_and_permissions`, permission catalog API, tenant role CRUD, `PUT /roles/{id}/permissions`; seeded catalog rejects unknown codes |
+| FR-IAM-004 | The system shall assign roles with tenant, unit, subtree, assigned-resource or self scope and optional validity period. | M | IAM | 3 | IN_PROGRESS | `user_roles` + `POST /api/v1/user-roles`; org-unit scope column only—subtree/validity not implemented |
+| FR-IAM-005 | The system shall enforce resource-level RBAC and ABAC for reads, writes, exports and jobs. | M | IAM | 3 | IN_PROGRESS | `@PreAuthorize` + `PermissionAuthorizer` on organization APIs; default `TENANT_MEMBER` role on membership; ABAC/org scope pending |
 | FR-IAM-006 | The system shall prevent privilege escalation and delegation beyond the administrator's authorized scope. | M | IAM | 3 | NOT_STARTED | — |
 | FR-IAM-007 | The system shall revoke memberships and roles and invalidate authorization caches within an approved interval. | M | IAM | 3 | NOT_STARTED | — |
 | FR-IAM-008 | The system shall require MFA for privileged production accounts and support session revocation. | M | IAM | 3 | NOT_STARTED | — |

@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-15  
 **Repository branch:** `main` (ahead of `origin/main`)  
-**Phase:** 3 in progress (identity profiles and tenant memberships)
+**Phase:** 3 in progress (authorization baseline)
 
 ## Summary
 
@@ -10,34 +10,36 @@
 |---|---|
 | 0–1 | **Complete** |
 | 2 — Tenancy & organization | **Complete** (async tenant context deferred) |
-| 3 — Identity & authorization | **In progress** — users, memberships, `/users/me`, membership-based tenant access |
+| 3 — Identity & authorization | **In progress** — memberships, roles/permissions, backend enforcement started |
 
 ## Phase 3 completed (this iteration)
 
-- Flyway `V005`: `users`, `tenant_memberships` + RLS on memberships.
-- **Identity** module: profile sync from JWT principal, `GET /api/v1/users/me`.
-- Platform `POST /api/v1/platform/tenants/{tenantId}/memberships` to grant access.
-- `OrganizationTenantAccessVerifier` honors DB memberships (not only dev `TENANT_{uuid}` authorities).
-- Tests: `TenantMembershipAccessIntegrationTest`, `PlatformTenantMembershipControllerTest`.
+- Flyway `V006`: `permissions`, `roles`, `role_permissions`, `user_roles` + RLS + permission seed.
+- **Authorization** module: catalog and tenant role APIs, `PermissionAuthorizer`, `GET /api/v1/users/me/permissions`.
+- Default role bootstrap on tenant create (`TENANT_MEMBER`, `TENANT_ADMIN`) via domain events.
+- Default `TENANT_MEMBER` assignment when membership is granted.
+- Organization REST endpoints gated by `organization.read` / `organization.manage`.
+- Tests: `RolePermissionIntegrationTest`.
 
 ## Remaining (Phase 3)
 
 | Item | Status |
 |---|---|
-| Roles / permissions tables and APIs (FR-IAM-003…005) | Not started |
 | Web OIDC login (Next.js) | Not started |
 | JWT user sync filter on all OIDC requests | Partial (`/users/me` syncs JWT) |
+| FR-IAM-004 org subtree / validity periods | Not started |
+| FR-IAM-006 privilege escalation rules | Not started |
 | Async tenant context for jobs/events | Backlog |
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (20 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (24 tests) |
 | Web build | **Passed** (prior run) |
 
 ## Next tasks
 
-1. Flyway roles, permissions, `user_roles` per `DATABASE_DESIGN.md`.
-2. Authorization service and backend permission checks (FR-IAM-005).
-3. Next.js OIDC login for admin UI.
+1. Next.js OIDC login for admin UI (Keycloak `aquasense-web`).
+2. Extend permission checks to tenant settings and platform membership APIs where appropriate.
+3. Organization-scoped authorization (FR-IAM-004 subtree / ABAC).

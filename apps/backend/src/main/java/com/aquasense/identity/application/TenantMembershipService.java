@@ -6,6 +6,8 @@ import com.aquasense.identity.infrastructure.TenantMembershipRepository;
 import com.aquasense.identity.infrastructure.UserEntity;
 import com.aquasense.identity.infrastructure.UserRepository;
 import com.aquasense.platform.api.TenantQueryApi;
+import com.aquasense.shared.events.TenantMembershipGrantedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,14 +21,17 @@ public class TenantMembershipService implements TenantMembershipApi {
     private final TenantMembershipRepository membershipRepository;
     private final UserRepository userRepository;
     private final TenantQueryApi tenantQueryApi;
+    private final ApplicationEventPublisher eventPublisher;
 
     public TenantMembershipService(
             TenantMembershipRepository membershipRepository,
             UserRepository userRepository,
-            TenantQueryApi tenantQueryApi) {
+            TenantQueryApi tenantQueryApi,
+            ApplicationEventPublisher eventPublisher) {
         this.membershipRepository = membershipRepository;
         this.userRepository = userRepository;
         this.tenantQueryApi = tenantQueryApi;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -51,6 +56,8 @@ public class TenantMembershipService implements TenantMembershipApi {
         entity.setTenantId(tenantId);
         entity.setUserId(userId);
         entity.setStatus(STATUS_ACTIVE);
-        return membershipRepository.save(entity);
+        TenantMembershipEntity saved = membershipRepository.save(entity);
+        eventPublisher.publishEvent(new TenantMembershipGrantedEvent(tenantId, userId));
+        return saved;
     }
 }

@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -28,12 +29,14 @@ public class OrganizationLevelController {
     }
 
     @GetMapping
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('organization.read')")
     List<OrganizationLevelResponse> list() {
         return levelService.listLevels().stream().map(OrganizationLevelResponse::from).toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('organization.manage')")
     OrganizationLevelResponse create(@Valid @RequestBody CreateOrganizationLevelRequest request) {
         OrganizationLevelEntity entity = levelService.createLevel(
                 request.name(),

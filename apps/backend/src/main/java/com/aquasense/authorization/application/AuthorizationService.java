@@ -1,0 +1,206 @@
+package com.aquasense.authorization.application;
+
+import com.aquasense.authorization.api.AuthorizationApi;
+import com.aquasense.authorization.infrastructure.PermissionEntity;
+import com.aquasense.authorization.infrastructure.PermissionRepository;
+import com.aquasense.authorization.infrastructure.RoleEntity;
+import com.aquasense.authorization.infrastructure.RolePermissionEntity;
+import com.aquasense.authorization.infrastructure.RolePermissionRepository;
+import com.aquasense.authorization.infrastructure.RoleRepository;
+import com.aquasense.authorization.infrastructure.UserRoleEntity;
+import com.aquasense.authorization.infrastructure.UserRoleRepository;
+import com.aquasense.shared.tenant.TenantDatabaseSynchronization;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+public class AuthorizationService implements AuthorizationApi {
+
+    public static final String ROLE_TENANT_MEMBER = "TENANT_MEMBER";
+    public static final String ROLE_TENANT_ADMIN = "TENANT_ADMIN";
+
+    private static final List<String> TENANT_MEMBER_PERMISSIONS =
+            List.of("organization.read", "tenant.settings.read", "role.read");
+
+    private static final List<String> TENANT_ADMIN_PERMISSIONS = List.of(
+            "organization.read",
+            "organization.manage",
+            "tenant.settings.read",
+            "tenant.settings.manage",
+            "role.read",
+            "role.manage",
+            "tenant.membership.manage");
+
+    private final RoleRepository roleRepository;
+    private final PermissionRepository permissionRepository;
+    private final RolePermissionRepository rolePermissionRepository;
+    private final UserRoleRepository userRoleRepository;
+    private final TenantDatabaseSynchronization tenantDatabaseSynchronization;
+
+    public AuthorizationService(
+            RoleRepository roleRepository,
+            PermissionRepository permissionRepository,
+            RolePermissionRepository rolePermissionRepository,
+            UserRoleRepository userRoleRepository,
+            TenantDatabaseSynchronization tenantDatabaseSynchronization) {
+        this.roleRepository = roleRepository;
+        this.permissionRepository = permissionRepository;
+        this.rolePermissionRepository = rolePermissionRepository;
+        this.userRoleRepository = userRoleRepository;
+        this.tenantDatabaseSynchronization = tenantDatabaseSynchronization;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean userHasPermission(UUID userId, UUID tenantId, String permissionCode) {
+        return resolvePermissionCodes(userId, tenantId).contains(permissionCode);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<String> resolvePermissionCodes(UUID userId, UUID tenantId) {
+        return new LinkedHashSet<>(userRoleRepository.findPermissionCodesForUser(userId, tenantId));
+    }
+
+    @Override
+    @Transactional
+    public void bootstrapTenantRoles(UUID tenantId) {
+        tenantDatabaseSynchronization.setLocalTenant(tenantId);
+        if (roleRepository.existsByTenantIdAndCode(tenantId, ROLE_TENANT_MEMBER)) {
+            return;
+        }
+        RoleEntity member = createTenantRole(tenantId, "Tenant member", ROLE_TENANT_MEMBER, "Default read-only tenant access");
+        attachPermissions(member.getId(), TENANT_MEMBER_PERMISSIONS);
+        RoleEntity admin = createTenantRole(tenantId, "Tenant administrator", ROLE_TENANT_ADMIN, "Full tenant administration");
+        attachPermissions(admin.getId(), TENANT_ADMIN_PERMISSIONS);
+    }
+
+    @Override
+    @Transactional
+    public void assignDefaultMemberRole(UUID tenantId, UUID userId) {
+        tenantDatabaseSynchronization.setLocalTenant(tenantId);
+        RoleEntity memberRole = roleRepository
+                .findByTenantIdAndCode(tenantId, ROLE_TENANT_MEMBER)
+                .orElseGet(() -> {
+                    bootstrapTenantRoles(tenantId);
+                    return roleRepository
+                            .findByTenantIdAndCode(tenantId, ROLE_TENANT_MEMBER)
+                            .orElseThrow();
+                });
+        if (userRoleRepository.existsByTenantIdAndUserIdAndRoleIdAndOrganizationUnitId(
+                tenantId, userId, memberRole.getId(), null)) {
+            return;
+        }
+        UserRoleEntity assignment = new UserRoleEntity();
+        assignment.setTenantId(tenantId);
+        assignment.setUserId(userId);
+        assignment.setRoleId(memberRole.getId());
+        userRoleRepository.save(assignment);
+    }
+
+    @Transactional
+    public RoleEntity createCustomRole(UUID tenantId, String name, String code, String description) {
+        if (roleRepository.existsByTenantIdAndCode(tenantId, code)) {
+            throw new DuplicateRoleCodeException(tenantId, code);
+        }
+        return createTenantRole(tenantId, name, code, description);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PermissionEntity> listPermissionCatalog() {
+        return permissionRepository.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public List<RoleEntity> listTenantRoles(UUID tenantId) {
+        return roleRepository.findByTenantId(tenantId);
+    }
+
+    @Transactional(readOnly = true)
+    public RoleEntity getTenantRole(UUID tenantId, UUID roleId) {
+        RoleEntity role = roleRepository.findById(roleId).orElseThrow(() -> new RoleNotFoundException(roleId));
+        if (role.getTenantId() == null || !role.getTenantId().equals(tenantId)) {
+            throw new RoleNotFoundException(roleId);
+        }
+        return role;
+    }
+
+    @Transactional
+    public void replaceRolePermissions(UUID tenantId, UUID roleId, List<String> permissionCodes) {
+        RoleEntity role = getTenantRole(tenantId, roleId);
+        List<PermissionEntity> permissions = permissionRepository.findByCodeIn(permissionCodes);
+        if (permissions.size() != new LinkedHashSet<>(permissionCodes).size()) {
+            throw new UnknownPermissionCodeException();
+        }
+        for (PermissionEntity permission : permissions) {
+            if ("platform.tenant.manage".equals(permission.getCode()) && role.getTenantId() != null) {
+                throw new PermissionNotAllowedForTenantRoleException(permission.getCode());
+            }
+        }
+        rolePermissionRepository.deleteByRoleId(role.getId());
+        for (PermissionEntity permission : permissions) {
+            RolePermissionEntity link = new RolePermissionEntity();
+            RolePermissionEntity.RolePermissionId id = new RolePermissionEntity.RolePermissionId();
+            id.setRoleId(role.getId());
+            id.setPermissionId(permission.getId());
+            link.setId(id);
+            rolePermissionRepository.save(link);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> listRolePermissionCodes(UUID tenantId, UUID roleId) {
+        RoleEntity role = getTenantRole(tenantId, roleId);
+        return rolePermissionRepository.findByIdRoleId(role.getId()).stream()
+                .map(rp -> permissionRepository
+                        .findById(rp.getId().getPermissionId())
+                        .orElseThrow()
+                        .getCode())
+                .sorted()
+                .toList();
+    }
+
+    @Transactional
+    public UserRoleEntity assignRole(
+            UUID tenantId, UUID userId, UUID roleId, UUID organizationUnitId, UUID assignedBy) {
+        RoleEntity role = getTenantRole(tenantId, roleId);
+        if (userRoleRepository.existsByTenantIdAndUserIdAndRoleIdAndOrganizationUnitId(
+                tenantId, userId, role.getId(), organizationUnitId)) {
+            throw new RoleAssignmentAlreadyExistsException(tenantId, userId, roleId);
+        }
+        UserRoleEntity entity = new UserRoleEntity();
+        entity.setTenantId(tenantId);
+        entity.setUserId(userId);
+        entity.setRoleId(role.getId());
+        entity.setOrganizationUnitId(organizationUnitId);
+        entity.setAssignedBy(assignedBy);
+        return userRoleRepository.save(entity);
+    }
+
+    private RoleEntity createTenantRole(UUID tenantId, String name, String code, String description) {
+        RoleEntity role = new RoleEntity();
+        role.setTenantId(tenantId);
+        role.setName(name);
+        role.setCode(code);
+        role.setDescription(description);
+        role.setStatus(RoleEntity.STATUS_ACTIVE);
+        return roleRepository.save(role);
+    }
+
+    private void attachPermissions(UUID roleId, List<String> permissionCodes) {
+        List<PermissionEntity> permissions = permissionRepository.findByCodeIn(permissionCodes);
+        for (PermissionEntity permission : permissions) {
+            RolePermissionEntity link = new RolePermissionEntity();
+            RolePermissionEntity.RolePermissionId id = new RolePermissionEntity.RolePermissionId();
+            id.setRoleId(roleId);
+            id.setPermissionId(permission.getId());
+            link.setId(id);
+            rolePermissionRepository.save(link);
+        }
+    }
+}
