@@ -1,7 +1,7 @@
 package com.aquasense.billing.application;
 
-import com.aquasense.billing.api.BillingPeriodQueryApi;
-import com.aquasense.billing.api.UnknownBillingPeriodException;
+import com.aquasense.platform.api.BillingPeriodQueryApi;
+import com.aquasense.platform.api.UnknownBillingPeriodException;
 import com.aquasense.billing.infrastructure.BillingPeriodEntity;
 import com.aquasense.billing.infrastructure.BillingPeriodRepository;
 import com.aquasense.platform.api.TenantQueryApi;

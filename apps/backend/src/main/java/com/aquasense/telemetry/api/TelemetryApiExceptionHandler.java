@@ -1,6 +1,6 @@
 package com.aquasense.telemetry.api;
 
-import com.aquasense.billing.api.UnknownBillingPeriodException;
+import com.aquasense.platform.api.UnknownBillingPeriodException;
 import com.aquasense.device.api.NoActiveMeterOnConnectionException;
 import com.aquasense.device.api.UnknownServiceConnectionException;
 import com.aquasense.telemetry.application.InvalidTelemetryException;

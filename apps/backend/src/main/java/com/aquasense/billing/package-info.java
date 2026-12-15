@@ -1,5 +1,5 @@
 @org.springframework.modulith.ApplicationModule(
         displayName = "Billing",
-        allowedDependencies = {"platform :: api", "shared"}
+        allowedDependencies = {"device :: api", "platform :: api", "telemetry :: api", "shared"}
 )
 package com.aquasense.billing;

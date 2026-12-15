@@ -1,4 +1,4 @@
-package com.aquasense.billing.api;
+package com.aquasense.platform.api;
 
 import java.time.Instant;
 import java.util.UUID;

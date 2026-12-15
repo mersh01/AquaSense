@@ -38,6 +38,7 @@ public class TenantContextFilter extends OncePerRequestFilter {
                 && !path.startsWith("/api/v1/telemetry")
                 && !path.startsWith("/api/v1/billing-periods")
                 && !path.startsWith("/api/v1/tariff-plans")
+                && !path.startsWith("/api/v1/billing/")
                 && !path.startsWith("/api/v1/roles")
                 && !path.startsWith("/api/v1/user-roles")
                 && !path.equals("/api/v1/users/me/permissions");

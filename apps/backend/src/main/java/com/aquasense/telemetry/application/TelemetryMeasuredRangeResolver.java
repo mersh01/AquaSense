@@ -1,6 +1,6 @@
 package com.aquasense.telemetry.application;
 
-import com.aquasense.billing.api.BillingPeriodQueryApi;
+import com.aquasense.platform.api.BillingPeriodQueryApi;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;

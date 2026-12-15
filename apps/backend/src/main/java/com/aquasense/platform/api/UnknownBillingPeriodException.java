@@ -1,4 +1,4 @@
-package com.aquasense.billing.api;
+package com.aquasense.platform.api;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;

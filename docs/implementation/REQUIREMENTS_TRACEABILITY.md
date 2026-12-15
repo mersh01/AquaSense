@@ -69,7 +69,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-NRW-005 | The system shall compare NRW by authorized zone and time period and create investigation tasks. | F | NRW | 11 | NOT_STARTED | — |
 | FR-BIL-001 | The system shall configure versioned tariffs with effective dates, customer class and approved calculation rules. | M | BIL | 8 | IN_PROGRESS | `V019` linear `tariff_plans` + rules; create/list/get APIs; customer class / tiers deferred |
 | FR-BIL-002 | The system shall manage billing periods with explicit timezone and close controls. | M | BIL | 8 | IN_PROGRESS | `V018`; list/create/get/close APIs; consumption by period; approval/maker-checker deferred |
-| FR-BIL-003 | The system shall calculate charges from validated consumption using decimal arithmetic and approved rounding. | M | BIL | 8 | NOT_STARTED | — |
+| FR-BIL-003 | The system shall calculate charges from validated consumption using decimal arithmetic and approved rounding. | M | BIL | 8 | IN_PROGRESS | `GET /api/v1/billing/charge-preview`; linear rule; `HALF_UP` scale 2; tiered rules / tax deferred |
 | FR-BIL-004 | The system shall generate invoices with unique numbers, line items and source references. | M | BIL | 8 | NOT_STARTED | — |
 | FR-BIL-005 | The system shall provide billing preview and exception reporting before final issuance. | M | BIL | 8 | NOT_STARTED | — |
 | FR-BIL-006 | The system shall preserve issued invoice amounts and historical calculation inputs. | M | BIL | 8 | NOT_STARTED | — |

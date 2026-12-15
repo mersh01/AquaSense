@@ -41,16 +41,17 @@
 - **Communication status (FR-IOT-008 partial)**: ingestion summary exposes `communicationStatus`, `lastSeenAt`, configurable `offlineThresholdHours` (default 72h); device detail UI shows status.
 - **Tenant offline threshold**: `general.deviceOfflineThresholdHours` in tenant settings; ingestion summary uses tenant default when query param omitted (`TenantSettingsQueryApi`).
 - **Tariff plans (FR-BIL-001 partial)**: `V019` `tariff_plans` / `tariff_rules`; `GET/POST /api/v1/tariff-plans` with linear rule; tenant isolation tests.
+- **Charge preview (FR-BIL-003 partial)**: `GET /api/v1/billing/charge-preview` (linear tariff × billable consumption + fixed charge); `TelemetryConsumptionQueryApi`; `billing.preview.read`; modulith-safe `BillingPeriodQueryApi` on `platform :: api`.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (56 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (58 tests) |
 | Web `typecheck` | **Passed** (prior; API additive field only) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
-2. Hardware-specific meter reset/rollover policies (OQ-01); invoice calculation and issuance (FR-BIL-003/004).
+2. Hardware-specific meter reset/rollover policies (OQ-01); persisted invoices and unique numbering (FR-BIL-004).
 3. Extended protocol validation (schema versioning, sequence gap / rollover rules); tiered tariff rules and tariff versioning workflows.
