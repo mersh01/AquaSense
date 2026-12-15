@@ -67,7 +67,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-NRW-003 | The system shall separate unbilled authorized consumption, apparent losses and real losses where evidence permits. | F | NRW | 11 | NOT_STARTED | — |
 | FR-NRW-004 | The system shall track water-balance data quality, estimates and revisions. | F | NRW | 11 | NOT_STARTED | — |
 | FR-NRW-005 | The system shall compare NRW by authorized zone and time period and create investigation tasks. | F | NRW | 11 | NOT_STARTED | — |
-| FR-BIL-001 | The system shall configure versioned tariffs with effective dates, customer class and approved calculation rules. | M | BIL | 8 | IN_PROGRESS | `V019` linear `tariff_plans` + rules; create/list/get APIs; customer class / tiers deferred |
+| FR-BIL-001 | The system shall configure versioned tariffs with effective dates, customer class and approved calculation rules. | M | BIL | 8 | IN_PROGRESS | Linear + increasing-block `TIERED` tiers on create (`V028`); preview/issuance; customer class / version workflow deferred |
 | FR-BIL-002 | The system shall manage billing periods with explicit timezone and close controls. | M | BIL | 8 | IN_PROGRESS | `V018`; list/create/get/close APIs; consumption by period; approval/maker-checker deferred |
 | FR-BIL-003 | The system shall calculate charges from validated consumption using decimal arithmetic and approved rounding. | M | BIL | 8 | IN_PROGRESS | Charge preview + issuance; linear rule; tenant VAT on subtotal; tiered rules deferred |
 | FR-BIL-004 | The system shall generate invoices with unique numbers, line items and source references. | M | BIL | 8 | IN_PROGRESS | `V021`; issue/bulk APIs; cancel + re-issue via `V022` partial unique index; tenant sequence `INV-*` |

@@ -13,7 +13,7 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, payment list + unapplied allocation) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, tiered tariffs + payments) |
 | Web | `npm run typecheck` | `apps/web` (payments admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (billing admin) | **PASS** (2026-12-15) |
 | Web | `npm run typecheck` | `apps/web` (invoice adjustments UI) | **PASS** (2026-12-15) |
@@ -21,7 +21,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (79 tests)
+### Backend test classes (82 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -55,6 +55,8 @@
 | `BillingPeriodTenantIsolationIntegrationTest` | Cross-tenant billing period access denied |
 | `TariffPlanIntegrationTest` | Create, list, and get tariff plan with linear rule |
 | `TariffPlanTenantIsolationIntegrationTest` | Cross-tenant tariff plan access denied |
+| `BillingTieredTariffIntegrationTest` | Tiered block tariff on charge preview |
+| `TariffConsumptionChargeCalculatorTest` | Linear and tiered charge math |
 | `TenantSettingsQueryServiceTest` | Parses and clamps `deviceOfflineThresholdHours` |
 | `BillingChargePreviewIntegrationTest` | Linear charge preview from consumption and tariff |
 | `BillingChargePreviewTenantIsolationIntegrationTest` | Cross-tenant tariff denied on preview |

@@ -1,6 +1,5 @@
 package com.aquasense.billing.application;
 
-import com.aquasense.billing.infrastructure.TariffRuleEntity;
 import com.aquasense.platform.api.BillingPeriodQueryApi;
 import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.telemetry.api.TelemetryConsumptionQueryApi;
@@ -49,20 +48,16 @@ public class BillingChargeCalculationService {
                 tariffPlanManagementService.get(tariffPlanId);
         ensureTariffEffective(tariff, window.measuredFrom(), window.measuredTo());
 
-        if (tariff.rules().isEmpty()) {
-            throw new InvalidTariffException("Tariff plan has no calculation rules");
-        }
-        TariffRuleEntity rule = tariff.rules().getFirst();
-
         TelemetryConsumptionQueryApi.BillableConsumptionSnapshot consumption =
                 telemetryConsumptionQueryApi.billableTotalsForDevice(
                         resolvedDeviceId, window.measuredFrom(), window.measuredTo());
 
-        BigDecimal consumptionCharge = consumption.billableConsumption().multiply(rule.getUnitPrice());
-        BigDecimal subtotal = rule.getFixedCharge().add(consumptionCharge);
+        TariffConsumptionChargeCalculator.ConsumptionCharge tariffCharge =
+                TariffConsumptionChargeCalculator.compute(consumption.billableConsumption(), tariff.rules());
+        BigDecimal subtotal = tariffCharge.fixedCharge().add(tariffCharge.consumptionCharge());
         BigDecimal roundedSubtotal = subtotal.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
-        BigDecimal fixedLine = rule.getFixedCharge().setScale(MONEY_SCALE, RoundingMode.HALF_UP);
-        BigDecimal consumptionLine = consumptionCharge.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        BigDecimal fixedLine = tariffCharge.fixedCharge().setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        BigDecimal consumptionLine = tariffCharge.consumptionCharge().setScale(MONEY_SCALE, RoundingMode.HALF_UP);
 
         UUID tenantId = TenantContext.requireTenantId();
         BillingTaxPolicyService.VatComputation vat =
@@ -76,8 +71,8 @@ public class BillingChargeCalculationService {
                 window.measuredTo(),
                 consumption.unit(),
                 consumption.billableConsumption(),
-                rule.getUnitPrice(),
-                rule.getFixedCharge(),
+                tariffCharge.effectiveUnitPrice(),
+                tariffCharge.fixedCharge(),
                 roundedSubtotal,
                 vat.vatRatePercent(),
                 vat.taxAmount(),

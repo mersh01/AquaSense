@@ -1,5 +1,6 @@
 package com.aquasense.billing.api;
 
+import com.aquasense.billing.application.InvalidTariffException;
 import com.aquasense.billing.application.TariffPlanManagementService;
 import com.aquasense.billing.infrastructure.TariffPlanEntity;
 import com.aquasense.billing.infrastructure.TariffRuleEntity;
@@ -59,6 +60,23 @@ public class TariffPlanController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('tariff.manage')")
     TariffPlanDetailResponse create(@Valid @RequestBody CreateTariffPlanRequest request) {
+        if (request.tiers() != null && !request.tiers().isEmpty()) {
+            List<TariffPlanManagementService.TierDefinition> tierDefinitions = request.tiers().stream()
+                    .map(tier -> new TariffPlanManagementService.TierDefinition(
+                            tier.minimumUsage(), tier.maximumUsage(), tier.unitPrice()))
+                    .toList();
+            return TariffPlanDetailResponse.from(tariffPlanManagementService.createTiered(
+                    request.name(),
+                    request.code(),
+                    request.description(),
+                    request.effectiveFrom(),
+                    request.effectiveUntil(),
+                    request.fixedCharge(),
+                    tierDefinitions));
+        }
+        if (request.unitPrice() == null) {
+            throw new InvalidTariffException("unitPrice is required when tiers are not provided");
+        }
         return TariffPlanDetailResponse.from(tariffPlanManagementService.create(
                 request.name(),
                 request.code(),
@@ -75,8 +93,14 @@ public class TariffPlanController {
             @Size(max = 2000) String description,
             @NotNull @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant effectiveFrom,
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant effectiveUntil,
-            @NotNull BigDecimal unitPrice,
-            BigDecimal fixedCharge) {}
+            BigDecimal unitPrice,
+            BigDecimal fixedCharge,
+            List<@Valid TariffTierRequest> tiers) {}
+
+    public record TariffTierRequest(
+            @NotNull BigDecimal minimumUsage,
+            BigDecimal maximumUsage,
+            @NotNull BigDecimal unitPrice) {}
 
     public record TariffPlanResponse(
             UUID id,
