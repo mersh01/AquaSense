@@ -1,3 +1,4 @@
+import { AdminNav } from "@/components/layout/admin-nav";
 import { AuthNav } from "@/components/layout/auth-nav";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -15,12 +16,7 @@ export function AppShell({ children }: AppShellProps) {
             AquaSense
           </Link>
           <nav className="flex items-center gap-4 text-sm">
-            <Link
-              href="/admin/organization"
-              className="text-slate-600 hover:text-sky-800"
-            >
-              Organization
-            </Link>
+            <AdminNav />
             <AuthNav />
           </nav>
         </div>

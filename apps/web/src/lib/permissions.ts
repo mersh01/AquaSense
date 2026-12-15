@@ -1,0 +1,17 @@
+/** Stable permission codes (must match backend catalog). Used for UI visibility only — APIs enforce authorization. */
+
+export const Permission = {
+  organizationRead: "organization.read",
+  organizationManage: "organization.manage",
+  tenantSettingsRead: "tenant.settings.read",
+  tenantSettingsManage: "tenant.settings.manage",
+  roleRead: "role.read",
+  roleManage: "role.manage",
+} as const;
+
+export function hasPermission(
+  permissionCodes: readonly string[],
+  required: string,
+): boolean {
+  return permissionCodes.includes(required);
+}

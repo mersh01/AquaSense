@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-15  
 **Repository branch:** `main` (ahead of `origin/main`)  
-**Phase:** 3 in progress (organizational scope on roles)
+**Phase:** 3 in progress
 
 ## Summary
 
@@ -14,15 +14,12 @@
 
 ## Phase 3 completed (this iteration)
 
-- Flyway **`V007`**: `access_scope`, `valid_from`, `valid_until` on `user_roles`.
-- **Organizational scope**: `OrganizationUnitAccessEvaluator` enforces `TENANT`, `ORGANIZATION_UNIT`, and `SUBTREE` on organization unit APIs.
-- **Role assignments**: `POST /api/v1/user-roles` accepts scope and validity; platform membership supports optional `initialRoleCode` (e.g. `TENANT_ADMIN`).
-- **Docs**: Keycloak OIDC local path in `docs/operations/LOCAL_DEVELOPMENT.md`.
-- **Tests**: `OrganizationScopeIntegrationTest` (sibling region denied under subtree assignment).
+- **Web permission-aware UI**: `AdminNav` shows Organization link from `organization.read`; org admin page hides create forms without `organization.manage` (BFF → `GET /users/me/permissions`).
+- Shared `lib/permissions.ts` permission helpers (visibility only; backend remains authoritative).
 
 ## Previously delivered (Phase 3)
 
-- Roles/permissions (`V006`), OIDC user provisioning, tenant settings authz, delegation guards, web Auth.js.
+- `V006`/`V007`, OIDC, roles, org scope enforcement, delegation, Auth.js, platform `initialRoleCode`.
 
 ## Remaining (Phase 3)
 
@@ -30,17 +27,18 @@
 |---|---|
 | Full-stack OIDC E2E in CI | Manual verification only |
 | FR-IAM-004 assigned-resource / self scopes | Not started |
+| Tenant selector + permissions for OIDC users (beyond dev tenant UUID) | Backlog |
 | Async tenant context for jobs/events | Backlog |
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (29 tests) |
-| Web build | **Passed** (prior run) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (29 tests, prior run) |
+| Web `typecheck` + `build` | **Passed** (permission-aware UI) |
 
 ## Next tasks
 
-1. Frontend permission-aware navigation using `GET /api/v1/users/me/permissions`.
-2. Assigned-resource and self organizational scopes (FR-IAM-004 completion).
-3. Optional: platform `platform.tenant.manage` permission beyond Spring `PLATFORM_OPERATOR`.
+1. FR-IAM-004 assigned-resource and self scopes.
+2. Web tenant membership picker for signed-in users (not only dev `X-Tenant-ID` UUID).
+3. Broader admin modules gated by permission catalog as features land.
