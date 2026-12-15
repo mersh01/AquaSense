@@ -54,17 +54,18 @@
 - **Manual payments (FR-PAY-001 / FR-PAY-003 partial)**: `payment` module; `V027` `payment_transactions` + `payment_allocations`; `POST /api/v1/payments/manual` with reference + idempotency; allocates to invoices via `BillingInvoicePaymentApi`; updates `paid_amount`; `payment.read` / `payment.record`; web record form on invoice detail.
 - **Payment list and deferred allocation (FR-PAY-003 partial)**: `GET /api/v1/payments` (optional `customerId` filter); `POST /api/v1/payments/{id}/allocations` applies unapplied balance to invoices; manual payments may omit initial allocations; admin **Payments** page; `PaymentUnappliedAllocationIntegrationTest`.
 - **Tiered tariffs (FR-BIL-001 partial)**: `V028` allows `TIERED` rules; `POST /api/v1/tariff-plans` accepts `tiers[]`; increasing-block charge in preview/issuance via `TariffConsumptionChargeCalculator`; `BillingTieredTariffIntegrationTest`.
+- **Payment detail and allocation UI (FR-PAY-003 partial)**: `/admin/payments/[paymentId]` with unapplied balance form; invoice picker via `GET /api/v1/billing/invoices?customerId=`; payment list shows unapplied amounts.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (82 tests) |
-| Web `typecheck` | **Passed** (billing + payments admin) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (84 tests) |
+| Web `typecheck` | **Passed** (payments detail + billing filters) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
-3. Payment provider callbacks (FR-PAY-002, OQ-07); payment detail UI for follow-on allocations; adjustment approval workflow (FR-BIL-007 remainder); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
+3. Payment provider callbacks (FR-PAY-002, OQ-07); adjustment approval workflow (FR-BIL-007 remainder); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
 4. Extended protocol validation (schema versioning, sequence gap / rollover rules); tariff versioning / customer-class assignment workflows.

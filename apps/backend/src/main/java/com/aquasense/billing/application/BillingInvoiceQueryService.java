@@ -36,12 +36,19 @@ public class BillingInvoiceQueryService {
     }
 
     @Transactional(readOnly = true)
-    public Page<InvoiceEntity> list(UUID billingPeriodId, Pageable pageable) {
+    public Page<InvoiceEntity> list(UUID billingPeriodId, UUID customerId, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
+        if (billingPeriodId != null && customerId != null) {
+            throw new IllegalArgumentException("Specify billingPeriodId or customerId, not both");
+        }
         if (billingPeriodId != null) {
             billingPeriodManagementService.get(billingPeriodId);
             return invoiceRepository.findByTenantIdAndBillingPeriodIdOrderByCreatedAtDesc(
                     tenantId, billingPeriodId, pageable);
+        }
+        if (customerId != null) {
+            return invoiceRepository.findByTenantIdAndCustomerIdOrderByCreatedAtDesc(
+                    tenantId, customerId, pageable);
         }
         return invoiceRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable);
     }

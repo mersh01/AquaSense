@@ -54,6 +54,7 @@ export default function PaymentsPage() {
           <tr className="border-b border-slate-200 text-left text-slate-600">
             <th className="py-2 pr-2">Reference</th>
             <th className="py-2 pr-2">Amount</th>
+            <th className="py-2 pr-2">Unapplied</th>
             <th className="py-2 pr-2">Status</th>
             <th className="py-2 pr-2">Customer</th>
             <th className="py-2 pr-2">Received</th>
@@ -62,9 +63,19 @@ export default function PaymentsPage() {
         <tbody>
           {payments.map((row) => (
             <tr key={row.id} className="border-b border-slate-100">
-              <td className="py-2 pr-2 font-mono text-xs">{row.providerReference}</td>
+              <td className="py-2 pr-2">
+                <Link
+                  href={`/admin/payments/${row.id}`}
+                  className="font-mono text-xs text-sky-800 hover:underline"
+                >
+                  {row.providerReference}
+                </Link>
+              </td>
               <td className="py-2 pr-2">
                 {row.amount} {row.currencyCode}
+              </td>
+              <td className="py-2 pr-2">
+                {row.unappliedAmount} {row.currencyCode}
               </td>
               <td className="py-2 pr-2">{row.status}</td>
               <td className="py-2 pr-2">

@@ -1,5 +1,6 @@
 package com.aquasense.payment.application;
 
+import com.aquasense.payment.infrastructure.PaymentAllocationRepository;
 import com.aquasense.payment.infrastructure.PaymentTransactionEntity;
 import com.aquasense.payment.infrastructure.PaymentTransactionRepository;
 import com.aquasense.shared.tenant.TenantContext;
@@ -8,24 +9,41 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @Service
 public class PaymentTransactionQueryService {
 
     private final PaymentTransactionRepository paymentTransactionRepository;
+    private final PaymentAllocationRepository paymentAllocationRepository;
 
-    public PaymentTransactionQueryService(PaymentTransactionRepository paymentTransactionRepository) {
+    public PaymentTransactionQueryService(
+            PaymentTransactionRepository paymentTransactionRepository,
+            PaymentAllocationRepository paymentAllocationRepository) {
         this.paymentTransactionRepository = paymentTransactionRepository;
+        this.paymentAllocationRepository = paymentAllocationRepository;
     }
 
     @Transactional(readOnly = true)
-    public Page<PaymentTransactionEntity> list(UUID customerId, Pageable pageable) {
+    public Page<PaymentSummary> list(UUID customerId, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
+        Page<PaymentTransactionEntity> page;
         if (customerId != null) {
-            return paymentTransactionRepository.findByTenantIdAndCustomerIdOrderByCreatedAtDesc(
+            page = paymentTransactionRepository.findByTenantIdAndCustomerIdOrderByCreatedAtDesc(
                     tenantId, customerId, pageable);
+        } else {
+            page = paymentTransactionRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable);
         }
-        return paymentTransactionRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable);
+        return page.map(entity -> toSummary(tenantId, entity));
     }
+
+    private PaymentSummary toSummary(UUID tenantId, PaymentTransactionEntity payment) {
+        BigDecimal allocated = paymentAllocationRepository.sumAllocatedAmountByPayment(tenantId, payment.getId());
+        BigDecimal unapplied = payment.getAmount().subtract(allocated);
+        return new PaymentSummary(payment, allocated, unapplied);
+    }
+
+    public record PaymentSummary(
+            PaymentTransactionEntity payment, BigDecimal allocatedAmount, BigDecimal unappliedAmount) {}
 }

@@ -166,7 +166,7 @@ export async function listTariffPlans(
 
 export async function listInvoices(
   tenantId: string,
-  options?: { page?: number; size?: number; billingPeriodId?: string },
+  options?: { page?: number; size?: number; billingPeriodId?: string; customerId?: string },
 ): Promise<PagedInvoices> {
   const params = new URLSearchParams({
     page: String(options?.page ?? 0),
@@ -174,6 +174,9 @@ export async function listInvoices(
   });
   if (options?.billingPeriodId) {
     params.set("billingPeriodId", options.billingPeriodId);
+  }
+  if (options?.customerId) {
+    params.set("customerId", options.customerId);
   }
   const response = await tenantFetch(tenantId, `billing/invoices?${params.toString()}`);
   if (!response.ok) {

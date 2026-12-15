@@ -53,7 +53,7 @@ public class PaymentController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) UUID customerId) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-        Page<PaymentTransactionEntity> result =
+        Page<PaymentTransactionQueryService.PaymentSummary> result =
                 paymentQueryService.list(customerId, PageRequest.of(page, safeSize));
         return PagedPaymentsResponse.from(result);
     }
@@ -148,7 +148,7 @@ public class PaymentController {
             long totalElements,
             int totalPages) {
 
-        static PagedPaymentsResponse from(Page<PaymentTransactionEntity> page) {
+        static PagedPaymentsResponse from(Page<PaymentTransactionQueryService.PaymentSummary> page) {
             return new PagedPaymentsResponse(
                     page.getContent().stream().map(PaymentSummaryResponse::from).toList(),
                     page.getNumber(),
@@ -167,9 +167,12 @@ public class PaymentController {
             String currencyCode,
             String status,
             Instant receivedAt,
-            Instant createdAt) {
+            Instant createdAt,
+            BigDecimal allocatedAmount,
+            BigDecimal unappliedAmount) {
 
-        static PaymentSummaryResponse from(PaymentTransactionEntity entity) {
+        static PaymentSummaryResponse from(PaymentTransactionQueryService.PaymentSummary summary) {
+            PaymentTransactionEntity entity = summary.payment();
             return new PaymentSummaryResponse(
                     entity.getId(),
                     entity.getCustomerId(),
@@ -179,7 +182,9 @@ public class PaymentController {
                     entity.getCurrencyCode(),
                     entity.getStatus(),
                     entity.getReceivedAt(),
-                    entity.getCreatedAt());
+                    entity.getCreatedAt(),
+                    summary.allocatedAmount(),
+                    summary.unappliedAmount());
         }
     }
 

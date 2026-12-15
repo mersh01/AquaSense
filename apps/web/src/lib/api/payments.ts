@@ -44,6 +44,8 @@ export type PaymentSummary = {
   status: string;
   receivedAt: string;
   createdAt: string;
+  allocatedAmount: string;
+  unappliedAmount: string;
 };
 
 export type PagedPayments = {

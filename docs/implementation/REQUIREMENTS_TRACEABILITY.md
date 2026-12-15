@@ -78,7 +78,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-BIL-009 | The system shall apply taxes, subsidies, penalties and estimated billing only under approved policy. | C | BIL | 8 | IN_PROGRESS | Tenant `billingVatRatePercent` + invoice VAT snapshot (`V026`); subsidies/penalties/estimated billing deferred (OQ-04) |
 | FR-PAY-001 | The system shall record payment initiation and verified provider or authorized manual payment references. | F | PAY | 9 | IN_PROGRESS | `V027`; `POST /api/v1/payments/manual` (MANUAL/VERIFIED); provider integration deferred (OQ-07) |
 | FR-PAY-002 | The system shall authenticate callbacks and deduplicate provider transaction references. | F | PAY | 9 | NOT_STARTED | — |
-| FR-PAY-003 | The system shall allocate verified payments to eligible invoices and maintain unapplied balances. | F | PAY | 9 | IN_PROGRESS | Manual + `POST .../allocations`; list payments; empty initial allocations; unapplied balance on payment DTO |
+| FR-PAY-003 | The system shall allocate verified payments to eligible invoices and maintain unapplied balances. | F | PAY | 9 | IN_PROGRESS | Manual + deferred allocations; list/detail with unapplied; web payment detail UI; customer-scoped invoice list for allocation |
 | FR-PAY-004 | The system shall reconcile provider statements against internal transactions and record discrepancies. | F | PAY | 9 | NOT_STARTED | — |
 | FR-PAY-005 | The system shall process approved refunds and reversals through linked immutable records. | F | PAY | 9 | NOT_STARTED | — |
 | FR-PAY-006 | The system shall maintain auditable receivables and collection ledger with transaction references. | F | PAY | 9 | NOT_STARTED | — |

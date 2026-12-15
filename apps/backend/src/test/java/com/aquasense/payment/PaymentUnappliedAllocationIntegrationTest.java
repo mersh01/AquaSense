@@ -206,10 +206,15 @@ class PaymentUnappliedAllocationIntegrationTest extends PostgresIntegrationTest 
                 .get("id")
                 .asText());
 
-        mockMvc.perform(get("/api/v1/payments")
+        MvcResult listAfterRecord = mockMvc.perform(get("/api/v1/payments")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andReturn();
+        var listBody = objectMapper.readTree(listAfterRecord.getResponse().getContentAsString());
+        assertThat(listBody.get("content")).hasSize(1);
+        assertThat(listBody.get("content").get(0).get("unappliedAmount").decimalValue())
+                .isEqualByComparingTo("22");
 
         mockMvc.perform(post("/api/v1/payments/{id}/allocations", paymentId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
