@@ -13,7 +13,7 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (`JAVA_HOME` → `.jdk/jdk-21.0.13.1+2`), Zonky embedded PostgreSQL | **PASS** |
 
-### Backend test classes (11 tests)
+### Backend test classes (15 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -23,6 +23,8 @@
 | `PlatformTenantControllerTest` | Platform tenant API auth + create |
 | `TenantSettingsControllerTest` | Tenant settings defaults, patch, isolation |
 | `TenantIsolationIntegrationTest` | Cross-tenant + platform operator denial |
+| `OrganizationHierarchyIntegrationTest` | Move, hierarchy queries, cycle rejection |
+| `TenantLifecycleAuditIntegrationTest` | Audit rows on tenant suspend/activate |
 
 ## CI
 

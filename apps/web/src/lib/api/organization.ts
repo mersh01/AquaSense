@@ -50,3 +50,48 @@ export async function listOrganizationUnits(
   }
   return response.json() as Promise<OrganizationUnit[]>;
 }
+
+export type CreateOrganizationLevelInput = {
+  name: string;
+  code: string;
+  depth: number;
+  allowedParentLevelIds?: string[];
+};
+
+export async function createOrganizationLevel(
+  tenantId: string,
+  input: CreateOrganizationLevelInput,
+): Promise<OrganizationLevel> {
+  const response = await tenantFetch(tenantId, "organization-levels", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create organization level (${response.status})`);
+  }
+  return response.json() as Promise<OrganizationLevel>;
+}
+
+export type CreateOrganizationUnitInput = {
+  levelId: string;
+  parentId?: string | null;
+  name: string;
+  code: string;
+  description?: string;
+};
+
+export async function createOrganizationUnit(
+  tenantId: string,
+  input: CreateOrganizationUnitInput,
+): Promise<OrganizationUnit> {
+  const response = await tenantFetch(tenantId, "organization-units", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create organization unit (${response.status})`);
+  }
+  return response.json() as Promise<OrganizationUnit>;
+}

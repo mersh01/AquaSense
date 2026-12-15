@@ -1,0 +1,33 @@
+{
+  "realm": "aquasense",
+  "enabled": true,
+  "displayName": "AquaSense",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "resetPasswordAllowed": false,
+  "clients": [
+    {
+      "clientId": "aquasense-web",
+      "name": "AquaSense Web",
+      "enabled": true,
+      "publicClient": true,
+      "directAccessGrantsEnabled": false,
+      "standardFlowEnabled": true,
+      "redirectUris": ["http://localhost:3000/*"],
+      "webOrigins": ["http://localhost:3000"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "aquasense-backend",
+      "name": "AquaSense Backend",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "secret": "change-me-backend-client-secret"
+    }
+  ]
+}

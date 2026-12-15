@@ -1,5 +1,5 @@
 @org.springframework.modulith.ApplicationModule(
         displayName = "Platform",
-        allowedDependencies = {"shared"}
+        allowedDependencies = {"shared", "audit :: api"}
 )
 package com.aquasense.platform;

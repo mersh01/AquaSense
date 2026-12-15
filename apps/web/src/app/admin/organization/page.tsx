@@ -2,6 +2,8 @@
 
 import { OrganizationSelector } from "@/components/organization/organization-selector";
 import {
+  createOrganizationLevel,
+  createOrganizationUnit,
   listOrganizationLevels,
   listOrganizationUnits,
   type OrganizationLevel,
@@ -18,6 +20,14 @@ export default function OrganizationAdminPage() {
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [levelName, setLevelName] = useState("");
+  const [levelCode, setLevelCode] = useState("");
+  const [levelDepth, setLevelDepth] = useState("1");
+  const [parentLevelId, setParentLevelId] = useState("");
+  const [unitName, setUnitName] = useState("");
+  const [unitCode, setUnitCode] = useState("");
+  const [unitLevelId, setUnitLevelId] = useState("");
+  const [unitParentId, setUnitParentId] = useState("");
 
   const loadData = useCallback(async (activeTenantId: string) => {
     setLoading(true);
@@ -113,10 +123,79 @@ export default function OrganizationAdminPage() {
             <h2 className="text-sm font-medium text-slate-800">
               Organization levels ({levels.length})
             </h2>
+            <form
+              className="mt-4 grid gap-2 rounded-md border border-slate-100 bg-slate-50 p-3 text-sm sm:grid-cols-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!tenantId) return;
+                const depth = Number.parseInt(levelDepth, 10);
+                void (async () => {
+                  try {
+                    await createOrganizationLevel(tenantId, {
+                      name: levelName,
+                      code: levelCode,
+                      depth,
+                      allowedParentLevelIds:
+                        depth > 1 && parentLevelId ? [parentLevelId] : undefined,
+                    });
+                    setLevelName("");
+                    setLevelCode("");
+                    await loadData(tenantId);
+                  } catch (submitError) {
+                    setError(
+                      submitError instanceof Error
+                        ? submitError.message
+                        : "Create level failed",
+                    );
+                  }
+                })();
+              }}
+            >
+              <input
+                className="rounded border border-slate-300 px-2 py-1"
+                placeholder="Level name"
+                value={levelName}
+                onChange={(e) => setLevelName(e.target.value)}
+                required
+              />
+              <input
+                className="rounded border border-slate-300 px-2 py-1"
+                placeholder="Code"
+                value={levelCode}
+                onChange={(e) => setLevelCode(e.target.value)}
+                required
+              />
+              <input
+                className="rounded border border-slate-300 px-2 py-1"
+                placeholder="Depth"
+                type="number"
+                min={1}
+                value={levelDepth}
+                onChange={(e) => setLevelDepth(e.target.value)}
+                required
+              />
+              <select
+                className="rounded border border-slate-300 px-2 py-1"
+                value={parentLevelId}
+                onChange={(e) => setParentLevelId(e.target.value)}
+                disabled={Number.parseInt(levelDepth, 10) <= 1}
+              >
+                <option value="">Parent level (depth &gt; 1)</option>
+                {levels.map((level) => (
+                  <option key={level.id} value={level.id}>
+                    {level.code} (depth {level.depth})
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="rounded bg-sky-700 px-3 py-1 text-white sm:col-span-2"
+              >
+                Add level
+              </button>
+            </form>
             {levels.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-500">
-                No levels yet — create via API or future form.
-              </p>
+              <p className="mt-2 text-sm text-slate-500">No levels configured yet.</p>
             ) : (
               <ul className="mt-3 divide-y divide-slate-100 text-sm">
                 {levels.map((level) => (
@@ -130,6 +209,86 @@ export default function OrganizationAdminPage() {
                 ))}
               </ul>
             )}
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="text-sm font-medium text-slate-800">
+              Organization units ({units.length})
+            </h2>
+            <form
+              className="mt-4 grid gap-2 rounded-md border border-slate-100 bg-slate-50 p-3 text-sm sm:grid-cols-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!tenantId || !unitLevelId) return;
+                void (async () => {
+                  try {
+                    await createOrganizationUnit(tenantId, {
+                      levelId: unitLevelId,
+                      parentId: unitParentId || null,
+                      name: unitName,
+                      code: unitCode,
+                      description: "",
+                    });
+                    setUnitName("");
+                    setUnitCode("");
+                    await loadData(tenantId);
+                  } catch (submitError) {
+                    setError(
+                      submitError instanceof Error
+                        ? submitError.message
+                        : "Create unit failed",
+                    );
+                  }
+                })();
+              }}
+            >
+              <input
+                className="rounded border border-slate-300 px-2 py-1"
+                placeholder="Unit name"
+                value={unitName}
+                onChange={(e) => setUnitName(e.target.value)}
+                required
+              />
+              <input
+                className="rounded border border-slate-300 px-2 py-1"
+                placeholder="Unit code"
+                value={unitCode}
+                onChange={(e) => setUnitCode(e.target.value)}
+                required
+              />
+              <select
+                className="rounded border border-slate-300 px-2 py-1"
+                value={unitLevelId}
+                onChange={(e) => setUnitLevelId(e.target.value)}
+                required
+              >
+                <option value="">Level</option>
+                {levels.map((level) => (
+                  <option key={level.id} value={level.id}>
+                    {level.code}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="rounded border border-slate-300 px-2 py-1"
+                value={unitParentId}
+                onChange={(e) => setUnitParentId(e.target.value)}
+              >
+                <option value="">Parent unit (optional for root)</option>
+                {units.map((unit) => (
+                  <option key={unit.id} value={unit.id}>
+                    {unit.code}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="rounded bg-sky-700 px-3 py-1 text-white sm:col-span-2"
+                disabled={levels.length === 0}
+              >
+                Add unit
+              </button>
+            </form>
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">

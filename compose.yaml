@@ -17,6 +17,29 @@ services:
       timeout: 5s
       retries: 10
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    container_name: aquasense-keycloak
+    command: start-dev --import-realm
+    environment:
+      KC_HTTP_PORT: 8080
+      KC_HOSTNAME: localhost
+      KC_HOSTNAME_PORT: 8180
+      KC_HOSTNAME_STRICT: "false"
+      KC_HEALTH_ENABLED: "true"
+      KEYCLOAK_ADMIN: ${AQUASENSE_KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${AQUASENSE_KEYCLOAK_ADMIN_PASSWORD:-admin-dev}
+    ports:
+      - "${AQUASENSE_KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - ./infrastructure/docker/keycloak/realm:/opt/keycloak/data/import:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
   redis:
     image: redis:7-alpine
     container_name: aquasense-redis

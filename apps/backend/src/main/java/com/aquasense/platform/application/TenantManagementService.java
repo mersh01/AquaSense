@@ -1,5 +1,6 @@
 package com.aquasense.platform.application;
 
+import com.aquasense.audit.api.AuditRecordingApi;
 import com.aquasense.platform.api.TenantStatus;
 import com.aquasense.platform.infrastructure.TenantEntity;
 import com.aquasense.platform.infrastructure.TenantRepository;
@@ -7,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -15,12 +17,15 @@ public class TenantManagementService {
 
     private final TenantRepository tenantRepository;
     private final TenantSettingsInitializationService settingsInitializationService;
+    private final AuditRecordingApi auditRecordingApi;
 
     public TenantManagementService(
             TenantRepository tenantRepository,
-            TenantSettingsInitializationService settingsInitializationService) {
+            TenantSettingsInitializationService settingsInitializationService,
+            AuditRecordingApi auditRecordingApi) {
         this.tenantRepository = tenantRepository;
         this.settingsInitializationService = settingsInitializationService;
+        this.auditRecordingApi = auditRecordingApi;
     }
 
     public TenantEntity create(String name, String code, String timezone, String currencyCode) {
@@ -58,13 +63,27 @@ public class TenantManagementService {
 
     public TenantEntity suspend(UUID id) {
         TenantEntity entity = get(id);
+        TenantStatus previous = entity.getStatus();
         entity.setStatus(TenantStatus.SUSPENDED);
+        auditRecordingApi.recordPlatformAction(
+                "TENANT_SUSPENDED",
+                "TENANT",
+                id,
+                Map.of("status", previous.name()),
+                Map.of("status", TenantStatus.SUSPENDED.name()));
         return entity;
     }
 
     public TenantEntity activate(UUID id) {
         TenantEntity entity = get(id);
+        TenantStatus previous = entity.getStatus();
         entity.setStatus(TenantStatus.ACTIVE);
+        auditRecordingApi.recordPlatformAction(
+                "TENANT_ACTIVATED",
+                "TENANT",
+                id,
+                Map.of("status", previous.name()),
+                Map.of("status", TenantStatus.ACTIVE.name()));
         return entity;
     }
 }

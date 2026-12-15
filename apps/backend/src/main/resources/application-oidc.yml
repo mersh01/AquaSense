@@ -1,0 +1,12 @@
+# Phase 3: enable with SPRING_PROFILES_ACTIVE=oidc when Keycloak is running
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${AQUASENSE_OIDC_ISSUER_URI:http://localhost:8180/realms/aquasense}
+
+aquasense:
+  security:
+    dev-users:
+      enabled: false

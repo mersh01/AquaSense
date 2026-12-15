@@ -8,7 +8,8 @@
 |---|---|---|
 | 0 — Discovery | Complete | RTM, ADRs, open questions; hardware still unverified (OQ-01) |
 | 1 — Foundation | Complete | Backend, web, Compose, CI |
-| 2 — Tenancy & organization | In progress | Backend APIs and isolation tests done; web hierarchy UI next |
+| 2 — Tenancy & organization | Mostly complete | Hierarchy tests, web CRUD, tenant lifecycle audit |
+| 3 — Identity & authorization | Started | Keycloak Compose, OIDC JWT profile on backend |
 
 ## Phase 1 — Architecture and project foundation
 
@@ -64,8 +65,19 @@
 | Tenant context filter + DB `app.tenant_id` | Done | `TenantIsolationIntegrationTest` |
 | Tenant isolation negative tests (NFR-04 partial) | Done | Two-tenant cross-access denied |
 | Web organization selector + read-only admin page | Done | `/admin/organization`, `OrganizationSelector` |
-| Web forms for level/unit CRUD | Not started | Phase 2 hardening |
-| FR-TEN-002 suspend audit workflow | Not started | Depends on audit/IAM |
+| Web forms for level/unit CRUD | Done | `/admin/organization` |
+| Organization hierarchy integration tests | Done | `OrganizationHierarchyIntegrationTest` |
+| FR-TEN-002 suspend audit workflow | In progress | Audit logs on suspend/activate; approval workflow pending |
+| Flyway validate in CI | Done | `flyway:validate` job |
+
+## Phase 3 — Identity (started)
+
+| Task | Status | Acceptance |
+|---|---|---|
+| Keycloak in Docker Compose | Done | `compose.yaml`, realm import |
+| OAuth2 resource server profile | Done | `application-oidc.yml`, `OidcSecurityConfig` |
+| Web OIDC login | Not started | FR-IAM-001 |
+| Users / roles / permissions APIs | Not started | FR-IAM-002…005 |
 
 ## Stakeholder approval required
 
