@@ -34,6 +34,69 @@ async function tenantFetch(
   return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
 }
 
+export type PaymentSummary = {
+  id: string;
+  customerId: string;
+  provider: string;
+  providerReference: string;
+  amount: string;
+  currencyCode: string;
+  status: string;
+  receivedAt: string;
+  createdAt: string;
+};
+
+export type PagedPayments = {
+  content: PaymentSummary[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export async function listPayments(
+  tenantId: string,
+  options?: { page?: number; size?: number; customerId?: string },
+): Promise<PagedPayments> {
+  const params = new URLSearchParams({
+    page: String(options?.page ?? 0),
+    size: String(options?.size ?? 20),
+  });
+  if (options?.customerId) {
+    params.set("customerId", options.customerId);
+  }
+  const response = await tenantFetch(tenantId, `payments?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load payments (${response.status})`);
+  }
+  return response.json() as Promise<PagedPayments>;
+}
+
+export async function getPayment(tenantId: string, paymentId: string): Promise<PaymentDetail> {
+  const response = await tenantFetch(tenantId, `payments/${paymentId}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load payment (${response.status})`);
+  }
+  return response.json() as Promise<PaymentDetail>;
+}
+
+export async function allocatePayment(
+  tenantId: string,
+  paymentId: string,
+  input: { invoiceId: string; allocatedAmount: string },
+): Promise<PaymentDetail> {
+  const response = await tenantFetch(tenantId, `payments/${paymentId}/allocations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Allocation failed (${response.status})`);
+  }
+  return response.json() as Promise<PaymentDetail>;
+}
+
 export async function recordManualPayment(
   tenantId: string,
   input: {

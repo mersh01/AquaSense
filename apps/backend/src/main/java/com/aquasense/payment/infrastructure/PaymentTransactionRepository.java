@@ -14,4 +14,7 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
     Optional<PaymentTransactionEntity> findByTenantIdAndIdempotencyKey(UUID tenantId, String idempotencyKey);
 
     Page<PaymentTransactionEntity> findByTenantIdOrderByCreatedAtDesc(UUID tenantId, Pageable pageable);
+
+    Page<PaymentTransactionEntity> findByTenantIdAndCustomerIdOrderByCreatedAtDesc(
+            UUID tenantId, UUID customerId, Pageable pageable);
 }

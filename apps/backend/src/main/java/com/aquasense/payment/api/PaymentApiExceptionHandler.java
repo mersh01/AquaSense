@@ -4,6 +4,7 @@ import com.aquasense.billing.api.InvoiceAllocationExceedsBalanceDueException;
 import com.aquasense.billing.api.InvoiceNotPayableForPaymentException;
 import com.aquasense.billing.api.UnknownInvoiceException;
 import com.aquasense.payment.application.DuplicatePaymentReferenceException;
+import com.aquasense.payment.application.PaymentUnappliedBalanceException;
 import com.aquasense.payment.application.InvalidPaymentAllocationException;
 import com.aquasense.payment.application.UnknownPaymentTransactionException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,6 +44,15 @@ public class PaymentApiExceptionHandler {
         problem.setType(URI.create("https://api.aquasense.local/problems/payment.duplicate_reference"));
         problem.setInstance(URI.create(request.getRequestURI()));
         return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+    }
+
+    @ExceptionHandler(PaymentUnappliedBalanceException.class)
+    ResponseEntity<ProblemDetail> handleUnapplied(PaymentUnappliedBalanceException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/payment.unapplied_insufficient"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
     }
 
     @ExceptionHandler(InvalidPaymentAllocationException.class)

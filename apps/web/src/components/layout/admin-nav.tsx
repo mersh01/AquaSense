@@ -17,6 +17,7 @@ export function AdminNav() {
   const [connectionsVisible, setConnectionsVisible] = useState(true);
   const [devicesVisible, setDevicesVisible] = useState(true);
   const [billingVisible, setBillingVisible] = useState(true);
+  const [paymentsVisible, setPaymentsVisible] = useState(true);
 
   useEffect(() => {
     function refresh() {
@@ -27,6 +28,7 @@ export function AdminNav() {
         setConnectionsVisible(true);
         setDevicesVisible(true);
         setBillingVisible(true);
+        setPaymentsVisible(true);
         return;
       }
       void fetchCurrentUserPermissions(tenantId)
@@ -42,6 +44,7 @@ export function AdminNav() {
               hasPermission(result.permissionCodes, Permission.billingPreviewRead) ||
               hasPermission(result.permissionCodes, Permission.billingPeriodRead),
           );
+          setPaymentsVisible(hasPermission(result.permissionCodes, Permission.paymentRead));
         })
         .catch(() => {
           setOrganizationVisible(true);
@@ -49,6 +52,7 @@ export function AdminNav() {
           setConnectionsVisible(true);
           setDevicesVisible(true);
           setBillingVisible(true);
+          setPaymentsVisible(true);
         });
     }
     refresh();
@@ -61,13 +65,19 @@ export function AdminNav() {
     !customersVisible &&
     !connectionsVisible &&
     !devicesVisible &&
-    !billingVisible
+    !billingVisible &&
+    !paymentsVisible
   ) {
     return null;
   }
 
   return (
     <>
+      {paymentsVisible ? (
+        <Link href="/admin/payments" className="text-slate-600 hover:text-sky-800">
+          Payments
+        </Link>
+      ) : null}
       {billingVisible ? (
         <Link href="/admin/billing" className="text-slate-600 hover:text-sky-800">
           Billing

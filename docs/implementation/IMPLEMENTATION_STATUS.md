@@ -1,6 +1,6 @@
 # AquaSense Implementation Status
 
-**Last updated:** 2026-12-15  
+**Last updated:** 2026-12-16  
 **Repository branch:** `main` (ahead of `origin/main`)  
 **Phase:** 8–9 in progress
 
@@ -52,17 +52,18 @@
 - **Invoice adjustments (FR-BIL-007 partial)**: `V025` immutable `invoice_adjustments`; `POST/GET /api/v1/billing/invoices/{id}/adjustments` (CREDIT/DEBIT on `ISSUED` only); `balanceDue` on invoice detail; `billing.invoice.adjust`; web adjustment form + history on invoice detail.
 - **Tenant VAT policy (FR-BIL-009 partial)**: `general.billingVatRatePercent` in tenant settings (0–100, default 0); `V026` snapshots `vat_rate_percent` on invoices; charge preview + issuance apply VAT on subtotal (`HALF_UP`); optional `TAX` line item; web shows VAT on invoice detail when non-zero.
 - **Manual payments (FR-PAY-001 / FR-PAY-003 partial)**: `payment` module; `V027` `payment_transactions` + `payment_allocations`; `POST /api/v1/payments/manual` with reference + idempotency; allocates to invoices via `BillingInvoicePaymentApi`; updates `paid_amount`; `payment.read` / `payment.record`; web record form on invoice detail.
+- **Payment list and deferred allocation (FR-PAY-003 partial)**: `GET /api/v1/payments` (optional `customerId` filter); `POST /api/v1/payments/{id}/allocations` applies unapplied balance to invoices; manual payments may omit initial allocations; admin **Payments** page; `PaymentUnappliedAllocationIntegrationTest`.
 
 ## Evidence
 
-| Check | Result (2026-12-15) |
+| Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (78 tests) |
-| Web `typecheck` | **Passed** (billing admin pages + invoice adjustments) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (79 tests) |
+| Web `typecheck` | **Passed** (billing + payments admin) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
-3. Payment provider callbacks (FR-PAY-002, OQ-07); multi-invoice unapplied balances UI; adjustment approval workflow (FR-BIL-007 remainder); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
+3. Payment provider callbacks (FR-PAY-002, OQ-07); payment detail UI for follow-on allocations; adjustment approval workflow (FR-BIL-007 remainder); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
 4. Extended protocol validation (schema versioning, sequence gap / rollover rules); tiered tariff rules and tariff versioning workflows.

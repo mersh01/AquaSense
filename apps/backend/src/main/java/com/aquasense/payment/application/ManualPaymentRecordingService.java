@@ -124,7 +124,7 @@ public class ManualPaymentRecordingService {
     public RecordedPayment get(UUID paymentId) {
         UUID tenantId = TenantContext.requireTenantId();
         PaymentTransactionEntity payment = paymentTransactionRepository
-                .findByTenantIdAndId(paymentId, tenantId)
+                .findByTenantIdAndId(tenantId, paymentId)
                 .orElseThrow(() -> new UnknownPaymentTransactionException(paymentId));
         return loadRecordedPayment(tenantId, payment);
     }
@@ -156,8 +156,8 @@ public class ManualPaymentRecordingService {
             throw new IllegalArgumentException(
                     "idempotencyKey must be at most " + MAX_IDEMPOTENCY_KEY_LENGTH + " characters");
         }
-        if (command.allocations() == null || command.allocations().isEmpty()) {
-            throw new IllegalArgumentException("at least one allocation is required");
+        if (command.allocations() == null) {
+            throw new IllegalArgumentException("allocations is required");
         }
         for (AllocationCommand allocation : command.allocations()) {
             if (allocation.invoiceId() == null) {
