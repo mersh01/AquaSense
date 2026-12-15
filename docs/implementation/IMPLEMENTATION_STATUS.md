@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-15  
 **Repository branch:** `main` (ahead of `origin/main`)  
-**Phase:** 3 in progress (OIDC provisioning, settings authz, delegation)
+**Phase:** 3 in progress (organizational scope on roles)
 
 ## Summary
 
@@ -14,33 +14,33 @@
 
 ## Phase 3 completed (this iteration)
 
-- **`OidcUserProvisioningListener`**: syncs user profiles on JWT authentication (`oidc` profile).
-- **Tenant settings** APIs gated by `tenant.settings.read` / `tenant.settings.manage`.
-- **Delegation guards** (FR-IAM-006 partial): role permission changes and assignments require acting user to hold target permissions.
-- **Tests**: `OidcUserProvisioningIntegrationTest`, `RoleDelegationIntegrationTest`.
+- Flyway **`V007`**: `access_scope`, `valid_from`, `valid_until` on `user_roles`.
+- **Organizational scope**: `OrganizationUnitAccessEvaluator` enforces `TENANT`, `ORGANIZATION_UNIT`, and `SUBTREE` on organization unit APIs.
+- **Role assignments**: `POST /api/v1/user-roles` accepts scope and validity; platform membership supports optional `initialRoleCode` (e.g. `TENANT_ADMIN`).
+- **Docs**: Keycloak OIDC local path in `docs/operations/LOCAL_DEVELOPMENT.md`.
+- **Tests**: `OrganizationScopeIntegrationTest` (sibling region denied under subtree assignment).
 
 ## Previously delivered (Phase 3)
 
-- Flyway `V006`, authorization module, organization permission checks, web Auth.js OIDC shell, membership-based tenant access.
+- Roles/permissions (`V006`), OIDC user provisioning, tenant settings authz, delegation guards, web Auth.js.
 
 ## Remaining (Phase 3)
 
 | Item | Status |
 |---|---|
-| Full-stack OIDC E2E (Keycloak + `oidc` backend + web) | Not verified in CI |
-| FR-IAM-004 org subtree / validity periods | Not started |
-| Initial `TENANT_ADMIN` bootstrap for first utility admin | Manual / platform process |
+| Full-stack OIDC E2E in CI | Manual verification only |
+| FR-IAM-004 assigned-resource / self scopes | Not started |
 | Async tenant context for jobs/events | Backlog |
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (28 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (29 tests) |
 | Web build | **Passed** (prior run) |
 
 ## Next tasks
 
-1. Document and verify local Keycloak + `SPRING_PROFILES_ACTIVE=oidc` + web `AUTH_*` E2E path.
-2. Organization-scoped authorization (FR-IAM-004).
-3. Platform-scoped permissions for platform operator APIs (optional `platform.tenant.manage` beyond Spring role).
+1. Frontend permission-aware navigation using `GET /api/v1/users/me/permissions`.
+2. Assigned-resource and self organizational scopes (FR-IAM-004 completion).
+3. Optional: platform `platform.tenant.manage` permission beyond Spring `PLATFORM_OPERATOR`.

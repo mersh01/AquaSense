@@ -1,6 +1,7 @@
 package com.aquasense.authorization.api;
 
 import com.aquasense.authorization.application.AuthorizationService;
+import com.aquasense.authorization.domain.RoleAccessScope;
 import com.aquasense.authorization.infrastructure.UserRoleEntity;
 import com.aquasense.identity.api.UserIdentityApi;
 import com.aquasense.shared.tenant.TenantContext;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @RestController
@@ -35,8 +37,16 @@ public class UserRoleAssignmentController {
     UserRoleAssignmentResponse assign(@RequestBody AssignUserRoleRequest request) {
         UUID tenantId = TenantContext.getTenantId().orElseThrow(() -> new IllegalStateException("Tenant context required"));
         UUID assignedBy = resolveCurrentUserId();
+        String accessScope = request.accessScope() != null ? request.accessScope() : RoleAccessScope.TENANT;
         UserRoleEntity saved = authorizationService.assignRole(
-                tenantId, request.userId(), request.roleId(), request.organizationUnitId(), assignedBy);
+                tenantId,
+                request.userId(),
+                request.roleId(),
+                accessScope,
+                request.organizationUnitId(),
+                request.validFrom(),
+                request.validUntil(),
+                assignedBy);
         return new UserRoleAssignmentResponse(saved.getId(), saved.getUserId(), saved.getRoleId());
     }
 
@@ -48,7 +58,12 @@ public class UserRoleAssignmentController {
     }
 
     public record AssignUserRoleRequest(
-            @NotNull UUID userId, @NotNull UUID roleId, UUID organizationUnitId) {
+            @NotNull UUID userId,
+            @NotNull UUID roleId,
+            String accessScope,
+            UUID organizationUnitId,
+            Instant validFrom,
+            Instant validUntil) {
     }
 
     public record UserRoleAssignmentResponse(UUID id, UUID userId, UUID roleId) {

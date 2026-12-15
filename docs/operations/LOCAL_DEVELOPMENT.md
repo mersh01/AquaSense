@@ -49,7 +49,33 @@ npm run dev
 
 Open `http://localhost:3000` — the home page displays backend connectivity status.
 
-## 5. Tests
+## 5. Keycloak OIDC (optional)
+
+Start Keycloak with the imported `aquasense` realm:
+
+```bash
+docker compose up -d keycloak
+```
+
+Backend (JWT resource server):
+
+```bash
+cd apps/backend
+set SPRING_PROFILES_ACTIVE=oidc
+./mvnw spring-boot:run
+```
+
+Web (Auth.js — set in `.env`):
+
+- `AUTH_SECRET` — random secret (`openssl rand -base64 32`)
+- `AUTH_KEYCLOAK_ID=aquasense-web`
+- `AUTH_KEYCLOAK_ISSUER=http://localhost:8180/realms/aquasense`
+
+When `AUTH_KEYCLOAK_ISSUER` is set, `/admin/*` requires sign-in; the BFF forwards the user access token to the backend. Without OIDC env vars, the web app keeps the dev basic-auth BFF (`AQUASENSE_API_USERNAME` / `AQUASENSE_API_PASSWORD`).
+
+Create a user in the Keycloak admin console, grant a tenant membership via `POST /api/v1/platform/tenants/{tenantId}/memberships` (platform operator), optionally with `"initialRoleCode": "TENANT_ADMIN"`.
+
+## 6. Tests
 
 ```bash
 cd apps/backend && ./mvnw test

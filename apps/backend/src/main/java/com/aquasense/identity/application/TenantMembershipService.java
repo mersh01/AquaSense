@@ -42,6 +42,10 @@ public class TenantMembershipService implements TenantMembershipApi {
 
     @Transactional
     public TenantMembershipEntity grantMembership(UUID tenantId, UUID userId) {
+        return grantMembership(tenantId, userId, null);
+    }
+
+    public TenantMembershipEntity grantMembership(UUID tenantId, UUID userId, String initialRoleCode) {
         tenantQueryApi.getStatus(tenantId);
         UserEntity user = userRepository
                 .findById(userId)
@@ -57,7 +61,7 @@ public class TenantMembershipService implements TenantMembershipApi {
         entity.setUserId(userId);
         entity.setStatus(STATUS_ACTIVE);
         TenantMembershipEntity saved = membershipRepository.save(entity);
-        eventPublisher.publishEvent(new TenantMembershipGrantedEvent(tenantId, userId));
+        eventPublisher.publishEvent(new TenantMembershipGrantedEvent(tenantId, userId, initialRoleCode));
         return saved;
     }
 }

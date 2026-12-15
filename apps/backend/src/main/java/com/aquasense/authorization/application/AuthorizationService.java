@@ -8,11 +8,14 @@ import com.aquasense.authorization.infrastructure.RolePermissionEntity;
 import com.aquasense.authorization.infrastructure.RolePermissionRepository;
 import com.aquasense.authorization.infrastructure.RoleRepository;
 import com.aquasense.authorization.infrastructure.UserRoleEntity;
+import com.aquasense.authorization.domain.RoleAccessScope;
 import com.aquasense.authorization.infrastructure.UserRoleRepository;
+import com.aquasense.organization.api.OrganizationHierarchyApi;
 import com.aquasense.shared.tenant.TenantDatabaseSynchronization;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,18 +45,21 @@ public class AuthorizationService implements AuthorizationApi {
     private final RolePermissionRepository rolePermissionRepository;
     private final UserRoleRepository userRoleRepository;
     private final TenantDatabaseSynchronization tenantDatabaseSynchronization;
+    private final OrganizationHierarchyApi organizationHierarchyApi;
 
     public AuthorizationService(
             RoleRepository roleRepository,
             PermissionRepository permissionRepository,
             RolePermissionRepository rolePermissionRepository,
             UserRoleRepository userRoleRepository,
-            TenantDatabaseSynchronization tenantDatabaseSynchronization) {
+            TenantDatabaseSynchronization tenantDatabaseSynchronization,
+            OrganizationHierarchyApi organizationHierarchyApi) {
         this.roleRepository = roleRepository;
         this.permissionRepository = permissionRepository;
         this.rolePermissionRepository = rolePermissionRepository;
         this.userRoleRepository = userRoleRepository;
         this.tenantDatabaseSynchronization = tenantDatabaseSynchronization;
+        this.organizationHierarchyApi = organizationHierarchyApi;
     }
 
     @Override
@@ -101,6 +107,25 @@ public class AuthorizationService implements AuthorizationApi {
         assignment.setTenantId(tenantId);
         assignment.setUserId(userId);
         assignment.setRoleId(memberRole.getId());
+        assignment.setAccessScope(RoleAccessScope.TENANT);
+        userRoleRepository.save(assignment);
+    }
+
+    @Transactional
+    public void assignInitialRoleByCode(UUID tenantId, UUID userId, String roleCode) {
+        tenantDatabaseSynchronization.setLocalTenant(tenantId);
+        RoleEntity role = roleRepository
+                .findByTenantIdAndCode(tenantId, roleCode)
+                .orElseThrow(() -> new RoleNotFoundByCodeException(roleCode));
+        if (userRoleRepository.existsByTenantIdAndUserIdAndRoleIdAndOrganizationUnitId(
+                tenantId, userId, role.getId(), null)) {
+            return;
+        }
+        UserRoleEntity assignment = new UserRoleEntity();
+        assignment.setTenantId(tenantId);
+        assignment.setUserId(userId);
+        assignment.setRoleId(role.getId());
+        assignment.setAccessScope(RoleAccessScope.TENANT);
         userRoleRepository.save(assignment);
     }
 
@@ -170,7 +195,15 @@ public class AuthorizationService implements AuthorizationApi {
 
     @Transactional
     public UserRoleEntity assignRole(
-            UUID tenantId, UUID userId, UUID roleId, UUID organizationUnitId, UUID assignedBy) {
+            UUID tenantId,
+            UUID userId,
+            UUID roleId,
+            String accessScope,
+            UUID organizationUnitId,
+            Instant validFrom,
+            Instant validUntil,
+            UUID assignedBy) {
+        validateAccessScope(tenantId, accessScope, organizationUnitId);
         RoleEntity role = getTenantRole(tenantId, roleId);
         if (userRoleRepository.existsByTenantIdAndUserIdAndRoleIdAndOrganizationUnitId(
                 tenantId, userId, role.getId(), organizationUnitId)) {
@@ -181,9 +214,30 @@ public class AuthorizationService implements AuthorizationApi {
         entity.setTenantId(tenantId);
         entity.setUserId(userId);
         entity.setRoleId(role.getId());
+        entity.setAccessScope(accessScope);
         entity.setOrganizationUnitId(organizationUnitId);
+        entity.setValidFrom(validFrom != null ? validFrom : Instant.now());
+        entity.setValidUntil(validUntil);
         entity.setAssignedBy(assignedBy);
         return userRoleRepository.save(entity);
+    }
+
+    private void validateAccessScope(UUID tenantId, String accessScope, UUID organizationUnitId) {
+        if (RoleAccessScope.TENANT.equals(accessScope)) {
+            if (organizationUnitId != null) {
+                throw new InvalidRoleAccessScopeException("Tenant-wide assignments cannot specify an organization unit");
+            }
+            return;
+        }
+        if (organizationUnitId == null) {
+            throw new InvalidRoleAccessScopeException("Organization unit is required for scoped assignments");
+        }
+        if (!organizationHierarchyApi.unitExistsInTenant(tenantId, organizationUnitId)) {
+            throw new InvalidRoleAccessScopeException("Organization unit not found in tenant");
+        }
+        if (!RoleAccessScope.ORGANIZATION_UNIT.equals(accessScope) && !RoleAccessScope.SUBTREE.equals(accessScope)) {
+            throw new InvalidRoleAccessScopeException("Unsupported access scope");
+        }
     }
 
     private RoleEntity createTenantRole(UUID tenantId, String name, String code, String description) {

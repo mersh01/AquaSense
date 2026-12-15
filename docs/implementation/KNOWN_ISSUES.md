@@ -7,7 +7,7 @@
 | KI-01 | Low | JDK 21 not on system PATH by default | Use `.jdk/jdk-21.0.13.1+2` or install Temurin 21; CI uses Java 21 |
 | KI-02 | Low | `next@15.1.3` npm audit advisory | Plan patch upgrade during UI hardening |
 | KI-03 | Info | Dev Postgres init script embeds default password for `aquasense_app` | Development only |
-| KI-04 | Info | Backend uses HTTP Basic + dev users; Keycloak OIDC not integrated | Phase 3 (FR-IAM-001) |
+| KI-04 | Info | Production OIDC path implemented (`oidc` profile + web Auth.js); default local run still uses HTTP Basic dev users | Use Keycloak + `oidc` profile per `docs/operations/LOCAL_DEVELOPMENT.md` |
 | KI-05 | Low | Dev `TENANT_{uuid}` authorities and `DEV_TENANT_MEMBER` still supported for local/tests alongside `tenant_memberships` | Remove when OIDC-only path is default |
 | KI-06 | Low | RLS not exercised under `aquasense_app` in automated tests | Add dedicated integration tests with restricted DB user |
 | KI-07 | Info | Suspend/reactivate tenant has no audit event stream yet | FR-TEN-002; audit module Phase 1+ backlog |

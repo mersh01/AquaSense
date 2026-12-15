@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,6 +12,16 @@ public interface UserRoleRepository extends JpaRepository<UserRoleEntity, UUID> 
 
     boolean existsByTenantIdAndUserIdAndRoleIdAndOrganizationUnitId(
             UUID tenantId, UUID userId, UUID roleId, UUID organizationUnitId);
+
+    @Query(
+            """
+            SELECT ur FROM UserRoleEntity ur
+            WHERE ur.tenantId = :tenantId AND ur.userId = :userId
+              AND ur.validFrom <= :now
+              AND (ur.validUntil IS NULL OR ur.validUntil > :now)
+            """)
+    List<UserRoleEntity> findActiveByTenantIdAndUserId(
+            @Param("tenantId") UUID tenantId, @Param("userId") UUID userId, @Param("now") Instant now);
 
     @Query(
             value =

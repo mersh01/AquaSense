@@ -40,6 +40,20 @@ class RoleAssignmentAlreadyExistsException extends RuntimeException {
     }
 }
 
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidRoleAccessScopeException extends RuntimeException {
+    InvalidRoleAccessScopeException(String message) {
+        super(message);
+    }
+}
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class RoleNotFoundByCodeException extends RuntimeException {
+    RoleNotFoundByCodeException(String code) {
+        super("Role not found: " + code);
+    }
+}
+
 @ResponseStatus(HttpStatus.FORBIDDEN)
 class InsufficientDelegationScopeException extends RuntimeException {
     InsufficientDelegationScopeException() {

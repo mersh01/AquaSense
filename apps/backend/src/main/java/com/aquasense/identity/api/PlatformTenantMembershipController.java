@@ -42,11 +42,13 @@ public class PlatformTenantMembershipController {
         } else {
             throw new IllegalArgumentException("userId or identityProviderId is required");
         }
-        TenantMembershipEntity membership = membershipService.grantMembership(tenantId, user.getId());
+        TenantMembershipEntity membership =
+                membershipService.grantMembership(tenantId, user.getId(), request.initialRoleCode());
         return MembershipResponse.from(membership, user);
     }
 
-    public record GrantMembershipRequest(UUID userId, String identityProviderId, String email, String fullName) {
+    public record GrantMembershipRequest(
+            UUID userId, String identityProviderId, String email, String fullName, String initialRoleCode) {
     }
 
     public record MembershipResponse(UUID id, UUID tenantId, UUID userId, String status) {

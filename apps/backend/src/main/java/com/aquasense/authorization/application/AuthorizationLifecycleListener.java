@@ -21,6 +21,10 @@ public class AuthorizationLifecycleListener {
 
     @EventListener
     public void onMembershipGranted(TenantMembershipGrantedEvent event) {
-        authorizationService.assignDefaultMemberRole(event.tenantId(), event.userId());
+        if (event.initialRoleCode() != null && !event.initialRoleCode().isBlank()) {
+            authorizationService.assignInitialRoleByCode(event.tenantId(), event.userId(), event.initialRoleCode());
+        } else {
+            authorizationService.assignDefaultMemberRole(event.tenantId(), event.userId());
+        }
     }
 }

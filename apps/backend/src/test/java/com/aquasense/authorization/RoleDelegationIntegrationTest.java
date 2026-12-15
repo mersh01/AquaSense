@@ -74,6 +74,7 @@ class RoleDelegationIntegrationTest extends PostgresIntegrationTest {
         adminAssignment.setTenantId(tenantId);
         adminAssignment.setUserId(admin.getId());
         adminAssignment.setRoleId(adminRole.getId());
+        adminAssignment.setAccessScope(com.aquasense.authorization.domain.RoleAccessScope.TENANT);
         userRoleRepository.save(adminAssignment);
 
         var created = authorizationService.createCustomRole(tenantId, "Custom", "CUSTOM_DELEGATE", "Custom role");
