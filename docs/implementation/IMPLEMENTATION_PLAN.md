@@ -63,7 +63,8 @@
 | Organization level/unit APIs + move/hierarchy | Done | Manual + isolation tests |
 | Tenant context filter + DB `app.tenant_id` | Done | `TenantIsolationIntegrationTest` |
 | Tenant isolation negative tests (NFR-04 partial) | Done | Two-tenant cross-access denied |
-| Web organization selector / admin UI | Not started | Phase 2 exit deliverable |
+| Web organization selector + read-only admin page | Done | `/admin/organization`, `OrganizationSelector` |
+| Web forms for level/unit CRUD | Not started | Phase 2 hardening |
 | FR-TEN-002 suspend audit workflow | Not started | Depends on audit/IAM |
 
 ## Stakeholder approval required

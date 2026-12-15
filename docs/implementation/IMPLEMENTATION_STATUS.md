@@ -26,7 +26,8 @@
 
 | Item | Status |
 |---|---|
-| Web organization selector / tenant admin UI | Not started |
+| Web organization admin page + `OrganizationSelector` | **Done** (dev BFF proxy + session tenant ID) |
+| Full tenant admin UI (create levels/units in browser) | Not started |
 | FR-TEN-002 audit trail for suspend/reactivate | Not started (Keycloak/workflow Phase 3+) |
 | FR-TEN-003 full OIDC membership resolution | Partial — dev `TENANT_{uuid}` authorities |
 | FR-ORG-005 effective-dated assignments | Deferred (optional Phase 2) |

@@ -35,6 +35,8 @@ management:
 aquasense:
   api:
     base-path: /api/v1
+  cors:
+    allowed-origins: ${AQUASENSE_CORS_ALLOWED_ORIGINS:http://localhost:3000}
   security:
     dev-users:
       enabled: true
@@ -43,6 +45,11 @@ aquasense:
           password: ${AQUASENSE_PLATFORM_PASSWORD:platform-dev}
           roles:
             - PLATFORM_OPERATOR
+          tenant-ids: []
+        - username: tenant-admin
+          password: ${AQUASENSE_TENANT_DEV_PASSWORD:tenant-dev}
+          roles:
+            - DEV_TENANT_MEMBER
           tenant-ids: []
 
 springdoc:

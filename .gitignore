@@ -48,4 +48,4 @@ test-results/
 playwright-report/
 
 # Spring Modulith generated docs (local)
-components/
+apps/backend/target/spring-modulith-docs/

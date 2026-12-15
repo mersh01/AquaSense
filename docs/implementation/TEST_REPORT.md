@@ -10,6 +10,7 @@
 | Web | `npm run build` | Node 20.x, `apps/web` | **PASS** (prior session) |
 | Web | `npm run typecheck` | `apps/web` | **PASS** |
 | Web | `npm run lint` | `apps/web` | **PASS** |
+| Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (`JAVA_HOME` → `.jdk/jdk-21.0.13.1+2`), Zonky embedded PostgreSQL | **PASS** |
 
 ### Backend test classes (11 tests)
