@@ -3,10 +3,13 @@ package com.aquasense.device.application;
 import com.aquasense.device.infrastructure.DeviceCredentialEntity;
 import com.aquasense.device.infrastructure.DeviceCredentialRepository;
 import com.aquasense.device.infrastructure.DeviceEntity;
+import com.aquasense.shared.secrets.DeviceSecretStore;
 import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -16,11 +19,22 @@ public class DeviceCredentialProvisioningService {
 
     private final DeviceCredentialRepository credentialRepository;
     private final DeviceRegistryService deviceRegistryService;
+    private final DeviceSecretStore deviceSecretStore;
 
     public DeviceCredentialProvisioningService(
-            DeviceCredentialRepository credentialRepository, DeviceRegistryService deviceRegistryService) {
+            DeviceCredentialRepository credentialRepository,
+            DeviceRegistryService deviceRegistryService,
+            DeviceSecretStore deviceSecretStore) {
         this.credentialRepository = credentialRepository;
         this.deviceRegistryService = deviceRegistryService;
+        this.deviceSecretStore = deviceSecretStore;
+    }
+
+    @Transactional(readOnly = true)
+    public List<DeviceCredentialEntity> listCredentials(UUID deviceId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        deviceRegistryService.getDevice(deviceId);
+        return credentialRepository.findByTenantIdAndDeviceIdOrderByCreatedAtDesc(tenantId, deviceId);
     }
 
     @Transactional
@@ -42,5 +56,22 @@ public class DeviceCredentialProvisioningService {
 
         device.setStatus("PROVISIONED");
         return saved;
+    }
+
+    @Transactional
+    public DeviceCredentialEntity revokeCredential(UUID deviceId, UUID credentialId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        deviceRegistryService.getDevice(deviceId);
+
+        DeviceCredentialEntity credential = credentialRepository
+                .findByTenantIdAndIdAndDeviceId(tenantId, credentialId, deviceId)
+                .orElseThrow(() -> new DeviceCredentialNotFoundException(credentialId));
+        if (credential.getRevokedAt() != null) {
+            throw new DeviceCredentialAlreadyRevokedException(credentialId);
+        }
+
+        deviceSecretStore.revokeSecret(credential.getSecretReference());
+        credential.setRevokedAt(Instant.now());
+        return credential;
     }
 }

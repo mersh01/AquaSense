@@ -67,3 +67,17 @@ class DeviceInstallationNotActiveException extends RuntimeException {
         super("Installation is not active: " + id);
     }
 }
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class DeviceCredentialNotFoundException extends RuntimeException {
+    DeviceCredentialNotFoundException(UUID id) {
+        super("Device credential not found: " + id);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class DeviceCredentialAlreadyRevokedException extends RuntimeException {
+    DeviceCredentialAlreadyRevokedException(UUID id) {
+        super("Device credential already revoked: " + id);
+    }
+}

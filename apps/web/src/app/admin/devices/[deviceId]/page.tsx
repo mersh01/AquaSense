@@ -1,0 +1,114 @@
+"use client";
+
+import {
+  listDeviceCredentials,
+  listDeviceInstallations,
+  revokeDeviceCredential,
+  type DeviceCredential,
+  type DeviceInstallation,
+} from "@/lib/api/devices";
+import { getDevTenantId } from "@/lib/dev/tenant-session";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+
+export default function DeviceDetailPage() {
+  const params = useParams();
+  const deviceId = typeof params.deviceId === "string" ? params.deviceId : "";
+  const [tenantId, setTenantId] = useState<string | null>(null);
+  const [installations, setInstallations] = useState<DeviceInstallation[]>([]);
+  const [credentials, setCredentials] = useState<DeviceCredential[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = getDevTenantId();
+    setTenantId(id);
+    if (!id || !deviceId) {
+      return;
+    }
+    void Promise.all([listDeviceInstallations(id, deviceId), listDeviceCredentials(id, deviceId)])
+      .then(([inst, creds]) => {
+        setInstallations(inst);
+        setCredentials(creds);
+      })
+      .catch((loadError) =>
+        setError(loadError instanceof Error ? loadError.message : "Failed to load"),
+      );
+  }, [deviceId]);
+
+  return (
+    <div className="space-y-6">
+      <Link href="/admin/devices" className="text-sm text-sky-700 hover:underline">
+        ← Devices
+      </Link>
+      <h1 className="text-xl font-semibold text-slate-900">Device detail</h1>
+      <p className="font-mono text-xs text-slate-500">{deviceId}</p>
+      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {!tenantId ? <p className="text-sm text-slate-600">Select a tenant in the header.</p> : null}
+
+      <section>
+        <h2 className="text-lg font-medium text-slate-800">Installation history</h2>
+        {installations.length > 0 ? (
+          <ul className="mt-2 space-y-1 text-sm text-slate-700">
+            {installations.map((row) => (
+              <li key={row.id}>
+                {row.installationStatus} — connection {row.serviceConnectionId}
+                {row.notes ? ` (${row.notes})` : ""}
+              </li>
+            ))}
+          </ul>
+        ) : tenantId ? (
+          <p className="mt-2 text-sm text-slate-500">No installations recorded.</p>
+        ) : null}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-medium text-slate-800">Credentials</h2>
+        {credentials.length > 0 ? (
+          <table className="mt-2 w-full border-collapse text-sm">
+            <thead>
+              <tr className="border-b text-left text-slate-600">
+                <th className="py-2">Type</th>
+                <th className="py-2">Created</th>
+                <th className="py-2">Revoked</th>
+                <th className="py-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {credentials.map((row) => (
+                <tr key={row.id} className="border-b border-slate-100">
+                  <td className="py-2">{row.credentialType}</td>
+                  <td className="py-2">{new Date(row.createdAt).toLocaleString()}</td>
+                  <td className="py-2">
+                    {row.revokedAt ? new Date(row.revokedAt).toLocaleString() : "—"}
+                  </td>
+                  <td className="py-2">
+                    {tenantId && !row.revokedAt ? (
+                      <button
+                        type="button"
+                        className="text-amber-700 hover:underline"
+                        onClick={() => {
+                          void revokeDeviceCredential(tenantId, deviceId, row.id)
+                            .then(() =>
+                              listDeviceCredentials(tenantId, deviceId).then(setCredentials),
+                            )
+                            .catch((err) =>
+                              setError(err instanceof Error ? err.message : "Revoke failed"),
+                            );
+                        }}
+                      >
+                        Revoke
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : tenantId ? (
+          <p className="mt-2 text-sm text-slate-500">No credentials provisioned.</p>
+        ) : null}
+      </section>
+    </div>
+  );
+}

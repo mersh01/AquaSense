@@ -16,6 +16,7 @@ export const Permission = {
   deviceRead: "device.read",
   deviceCreate: "device.create",
   deviceUpdate: "device.update",
+  deviceCredentialRevoke: "device.credential.revoke",
 } as const;
 
 export function hasPermission(

@@ -12,6 +12,7 @@ import {
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 export default function DevicesAdminPage() {
@@ -134,7 +135,14 @@ export default function DevicesAdminPage() {
           <tbody>
             {devices.map((row) => (
               <tr key={row.id} className="border-b border-slate-100">
-                <td className="py-2">{row.serialNumber}</td>
+                <td className="py-2">
+                  <Link
+                    href={`/admin/devices/${row.id}`}
+                    className="text-sky-800 hover:underline"
+                  >
+                    {row.serialNumber}
+                  </Link>
+                </td>
                 <td className="py-2 font-mono text-xs">{row.externalDeviceId}</td>
                 <td className="py-2">{row.status}</td>
                 <td className="py-2">

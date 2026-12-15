@@ -128,9 +128,29 @@ public class DeviceController {
         }
     }
 
-    public record DeviceCredentialResponse(UUID id, String credentialType, java.time.Instant createdAt) {
+    @GetMapping("/devices/{deviceId}/credentials")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('device.read')")
+    java.util.List<DeviceCredentialResponse> listCredentials(@PathVariable UUID deviceId) {
+        return credentialProvisioningService.listCredentials(deviceId).stream()
+                .map(DeviceCredentialResponse::from)
+                .toList();
+    }
+
+    @PostMapping("/devices/{deviceId}/credentials/{credentialId}/revocation")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('device.credential.revoke')")
+    DeviceCredentialResponse revokeCredential(@PathVariable UUID deviceId, @PathVariable UUID credentialId) {
+        return DeviceCredentialResponse.from(
+                credentialProvisioningService.revokeCredential(deviceId, credentialId));
+    }
+
+    public record DeviceCredentialResponse(
+            UUID id, String credentialType, java.time.Instant createdAt, java.time.Instant revokedAt) {
         static DeviceCredentialResponse from(DeviceCredentialEntity entity) {
-            return new DeviceCredentialResponse(entity.getId(), entity.getCredentialType(), entity.getCreatedAt());
+            return new DeviceCredentialResponse(
+                    entity.getId(),
+                    entity.getCredentialType(),
+                    entity.getCreatedAt(),
+                    entity.getRevokedAt());
         }
     }
 
@@ -140,7 +160,8 @@ public class DeviceController {
             String serialNumber,
             String externalDeviceId,
             String status,
-            String firmwareVersion) {
+            String firmwareVersion,
+            java.time.Instant lastSeenAt) {
         static DeviceResponse from(DeviceEntity entity) {
             return new DeviceResponse(
                     entity.getId(),
@@ -148,7 +169,8 @@ public class DeviceController {
                     entity.getSerialNumber(),
                     entity.getExternalDeviceId(),
                     entity.getStatus(),
-                    entity.getFirmwareVersion());
+                    entity.getFirmwareVersion(),
+                    entity.getLastSeenAt());
         }
     }
 

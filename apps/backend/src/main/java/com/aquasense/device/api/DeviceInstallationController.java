@@ -31,10 +31,19 @@ public class DeviceInstallationController {
 
     @GetMapping
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('device.read')")
-    List<DeviceInstallationResponse> listByDevice(@RequestParam UUID deviceId) {
-        return installationManagementService.listForDevice(deviceId).stream()
-                .map(DeviceInstallationResponse::from)
-                .toList();
+    List<DeviceInstallationResponse> list(
+            @RequestParam(required = false) UUID deviceId,
+            @RequestParam(required = false) UUID serviceConnectionId) {
+        if (deviceId != null && serviceConnectionId != null) {
+            throw new IllegalArgumentException("Specify deviceId or serviceConnectionId, not both");
+        }
+        if (deviceId == null && serviceConnectionId == null) {
+            throw new IllegalArgumentException("deviceId or serviceConnectionId is required");
+        }
+        var installations = deviceId != null
+                ? installationManagementService.listForDevice(deviceId)
+                : installationManagementService.listForServiceConnection(serviceConnectionId);
+        return installations.stream().map(DeviceInstallationResponse::from).toList();
     }
 
     @PostMapping

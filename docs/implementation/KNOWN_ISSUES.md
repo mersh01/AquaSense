@@ -11,3 +11,4 @@
 | KI-05 | Low | Dev `TENANT_{uuid}` authorities and `DEV_TENANT_MEMBER` still supported for local/tests alongside `tenant_memberships` | Remove when OIDC-only path is default |
 | KI-06 | Low | RLS not exercised under `aquasense_app` in automated tests | Add dedicated integration tests with restricted DB user |
 | KI-07 | Info | Suspend/reactivate tenant has no audit event stream yet | FR-TEN-002; audit module Phase 1+ backlog |
+| KI-08 | Info | Device credential revoke uses `LoggingDeviceSecretStore` (no Vault/MinIO integration) | Replace with production secret backend when infrastructure is available |

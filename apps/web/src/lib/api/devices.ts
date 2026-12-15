@@ -15,6 +15,14 @@ export type Device = {
   externalDeviceId: string;
   status: string;
   firmwareVersion: string | null;
+  lastSeenAt: string | null;
+};
+
+export type DeviceCredential = {
+  id: string;
+  credentialType: string;
+  createdAt: string;
+  revokedAt: string | null;
 };
 
 export type PagedDevices = {
@@ -84,17 +92,58 @@ export async function installDevice(
   return response.json() as Promise<DeviceInstallation>;
 }
 
+export async function listDeviceCredentials(
+  tenantId: string,
+  deviceId: string,
+): Promise<DeviceCredential[]> {
+  const response = await tenantFetch(tenantId, `devices/${deviceId}/credentials`);
+  if (!response.ok) {
+    throw new Error(`Failed to load credentials (${response.status})`);
+  }
+  return response.json() as Promise<DeviceCredential[]>;
+}
+
 export async function provisionDeviceCredential(
   tenantId: string,
   deviceId: string,
-): Promise<{ id: string; credentialType: string; createdAt: string }> {
+): Promise<DeviceCredential> {
   const response = await tenantFetch(tenantId, `devices/${deviceId}/credentials`, {
     method: "POST",
   });
   if (!response.ok) {
     throw new Error(`Failed to provision credential (${response.status})`);
   }
-  return response.json() as Promise<{ id: string; credentialType: string; createdAt: string }>;
+  return response.json() as Promise<DeviceCredential>;
+}
+
+export async function revokeDeviceCredential(
+  tenantId: string,
+  deviceId: string,
+  credentialId: string,
+): Promise<DeviceCredential> {
+  const response = await tenantFetch(
+    tenantId,
+    `devices/${deviceId}/credentials/${credentialId}/revocation`,
+    { method: "POST" },
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to revoke credential (${response.status})`);
+  }
+  return response.json() as Promise<DeviceCredential>;
+}
+
+export async function listDeviceInstallations(
+  tenantId: string,
+  deviceId: string,
+): Promise<DeviceInstallation[]> {
+  const response = await tenantFetch(
+    tenantId,
+    `device-installations?deviceId=${encodeURIComponent(deviceId)}`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load installations (${response.status})`);
+  }
+  return response.json() as Promise<DeviceInstallation[]>;
 }
 
 export async function registerDevice(

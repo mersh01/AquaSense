@@ -45,6 +45,16 @@ public class DeviceInstallationManagementService {
         return installationRepository.findByTenantIdAndDeviceIdOrderByInstalledAtDesc(tenantId, deviceId);
     }
 
+    @Transactional(readOnly = true)
+    public List<DeviceInstallationEntity> listForServiceConnection(UUID serviceConnectionId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        serviceConnectionQueryApi
+                .findConnection(tenantId, serviceConnectionId)
+                .orElseThrow(() -> new ServiceConnectionNotFoundForInstallException(serviceConnectionId));
+        return installationRepository.findByTenantIdAndServiceConnectionIdOrderByInstalledAtDesc(
+                tenantId, serviceConnectionId);
+    }
+
     @Transactional
     public DeviceInstallationEntity install(UUID deviceId, UUID serviceConnectionId, String notes) {
         UUID tenantId = TenantContext.requireTenantId();

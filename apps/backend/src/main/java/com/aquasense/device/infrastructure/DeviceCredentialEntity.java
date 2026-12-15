@@ -81,4 +81,12 @@ public class DeviceCredentialEntity {
     public void setSecretReference(String secretReference) {
         this.secretReference = secretReference;
     }
+
+    public void setRevokedAt(java.time.Instant revokedAt) {
+        this.revokedAt = revokedAt;
+    }
+
+    public String getSecretReference() {
+        return secretReference;
+    }
 }
