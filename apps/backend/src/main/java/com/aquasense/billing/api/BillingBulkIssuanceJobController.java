@@ -1,5 +1,6 @@
 package com.aquasense.billing.api;
 
+import com.aquasense.billing.application.BillingBulkIssuanceJobAsyncExecutor;
 import com.aquasense.billing.application.BillingBulkIssuanceJobService;
 import com.aquasense.billing.infrastructure.BillingBulkIssuanceJobEntity;
 import com.aquasense.billing.infrastructure.BillingBulkIssuanceJobResultEntity;
@@ -30,15 +31,27 @@ public class BillingBulkIssuanceJobController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final BillingBulkIssuanceJobService jobService;
+    private final BillingBulkIssuanceJobAsyncExecutor asyncExecutor;
 
-    public BillingBulkIssuanceJobController(BillingBulkIssuanceJobService jobService) {
+    public BillingBulkIssuanceJobController(
+            BillingBulkIssuanceJobService jobService, BillingBulkIssuanceJobAsyncExecutor asyncExecutor) {
         this.jobService = jobService;
+        this.asyncExecutor = asyncExecutor;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.issue')")
     BulkIssuanceJobResponse create(@Valid @RequestBody CreateBulkIssuanceJobRequest request) {
+        if (Boolean.TRUE.equals(request.asyncJob())) {
+            BillingBulkIssuanceJobEntity job = jobService.createJob(
+                    request.tariffPlanId(),
+                    request.billingPeriodId(),
+                    request.pageSize(),
+                    request.maxConnections());
+            asyncExecutor.runJob(job.getId(), request.issueDate(), request.dueDate());
+            return BulkIssuanceJobResponse.from(job);
+        }
         BillingBulkIssuanceJobEntity job = jobService.createAndRun(
                 request.tariffPlanId(),
                 request.billingPeriodId(),
@@ -73,7 +86,8 @@ public class BillingBulkIssuanceJobController {
             Integer pageSize,
             Integer maxConnections,
             LocalDate issueDate,
-            LocalDate dueDate) {}
+            LocalDate dueDate,
+            Boolean asyncJob) {}
 
     public record BulkIssuanceJobResponse(
             UUID id,

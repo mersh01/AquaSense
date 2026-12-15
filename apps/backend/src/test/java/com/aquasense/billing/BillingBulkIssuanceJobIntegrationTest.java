@@ -238,6 +238,49 @@ class BillingBulkIssuanceJobIntegrationTest extends PostgresIntegrationTest {
                 .isGreaterThanOrEqualTo(1);
     }
 
+    @Test
+    void runsBulkIssuanceJobAsynchronously() throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/v1/billing/bulk-issuance-jobs")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(
+                                """
+                                {
+                                  "tariffPlanId": "%s",
+                                  "billingPeriodId": "%s",
+                                  "pageSize": 50,
+                                  "maxConnections": 100,
+                                  "asyncJob": true
+                                }
+                                """,
+                                tariffPlanId, billingPeriodId))
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        var jobBody = objectMapper.readTree(created.getResponse().getContentAsString());
+        assertThat(jobBody.get("status").asText()).isEqualTo("PENDING");
+        UUID jobId = UUID.fromString(jobBody.get("id").asText());
+
+        String terminalStatus = null;
+        for (int attempt = 0; attempt < 50; attempt++) {
+            Thread.sleep(100);
+            MvcResult polled = mockMvc.perform(get("/api/v1/billing/bulk-issuance-jobs/{id}", jobId)
+                            .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                            .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            terminalStatus =
+                    objectMapper.readTree(polled.getResponse().getContentAsString()).get("status").asText();
+            if ("COMPLETED".equals(terminalStatus) || "FAILED".equals(terminalStatus)) {
+                break;
+            }
+        }
+
+        assertThat(terminalStatus).isEqualTo("COMPLETED");
+    }
+
     private UUID createConnection(UUID customerId, UUID accountId, UUID orgUnitId, String number)
             throws Exception {
         MvcResult connection = mockMvc.perform(post("/api/v1/service-connections")

@@ -3,6 +3,7 @@
 import {
   bulkIssueInvoices,
   createBulkIssuanceJob,
+  waitForBulkIssuanceJob,
   fetchIssuanceExceptions,
   issueInvoice,
   listBillingPeriods,
@@ -196,12 +197,14 @@ export default function BillingAdminPage() {
               }
               void (async () => {
                 try {
-                  const job = await createBulkIssuanceJob(tenantId, {
+                  const started = await createBulkIssuanceJob(tenantId, {
                     tariffPlanId: issueTariffId,
                     billingPeriodId: selectedPeriodId,
                     pageSize: 50,
                     maxConnections: 500,
                   });
+                  setBulkSummary(`Job ${started.id} started (${started.status})…`);
+                  const job = await waitForBulkIssuanceJob(tenantId, started.id);
                   setBulkSummary(
                     `Job ${job.id} ${job.status}: issued ${job.issuedCount}, skipped ${job.skippedCount}, failed ${job.failedCount}.`,
                   );

@@ -20,7 +20,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (72 tests)
+### Backend test classes (74 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -62,7 +62,7 @@
 | `BillingIssuanceExceptionIntegrationTest` | Exception report for uninvoiced / no-meter connections |
 | `BillingBulkInvoiceIntegrationTest` | Bulk issue issues eligible connections; idempotent skip |
 | `BillingBulkInvoiceTenantIsolationIntegrationTest` | Cross-tenant billing period denied on bulk issue |
-| `BillingBulkIssuanceJobIntegrationTest` | Durable job completes with persisted per-connection results |
+| `BillingBulkIssuanceJobIntegrationTest` | Sync and `asyncJob` bulk issuance with persisted per-connection results |
 | `BillingBulkIssuanceJobTenantIsolationIntegrationTest` | Cross-tenant bulk job access denied |
 | `BillingInvoiceCancellationIntegrationTest` | Cancel then re-issue; duplicate cancel 409 |
 | `BillingInvoiceCancellationTenantIsolationIntegrationTest` | Cross-tenant cancel denied |

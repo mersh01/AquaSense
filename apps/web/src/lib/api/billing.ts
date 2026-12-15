@@ -288,6 +288,17 @@ export type BulkIssuanceJob = {
   completedAt: string | null;
 };
 
+export async function getBulkIssuanceJob(
+  tenantId: string,
+  jobId: string,
+): Promise<BulkIssuanceJob> {
+  const response = await tenantFetch(tenantId, `billing/bulk-issuance-jobs/${jobId}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load bulk job (${response.status})`);
+  }
+  return response.json() as Promise<BulkIssuanceJob>;
+}
+
 export async function createBulkIssuanceJob(
   tenantId: string,
   input: {
@@ -295,18 +306,39 @@ export async function createBulkIssuanceJob(
     billingPeriodId: string;
     pageSize?: number;
     maxConnections?: number;
+    asyncJob?: boolean;
   },
 ): Promise<BulkIssuanceJob> {
   const response = await tenantFetch(tenantId, "billing/bulk-issuance-jobs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ asyncJob: true, ...input }),
   });
   if (!response.ok) {
     const text = await response.text();
     throw new Error(text || `Bulk job failed (${response.status})`);
   }
   return response.json() as Promise<BulkIssuanceJob>;
+}
+
+export async function waitForBulkIssuanceJob(
+  tenantId: string,
+  jobId: string,
+  options?: { timeoutMs?: number; pollMs?: number },
+): Promise<BulkIssuanceJob> {
+  const timeoutMs = options?.timeoutMs ?? 120_000;
+  const pollMs = options?.pollMs ?? 500;
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const job = await getBulkIssuanceJob(tenantId, jobId);
+    if (job.status === "COMPLETED" || job.status === "FAILED") {
+      return job;
+    }
+    if (Date.now() >= deadline) {
+      throw new Error(`Bulk job ${jobId} did not finish within ${timeoutMs}ms (last status: ${job.status})`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
 }
 
 export async function bulkIssueInvoices(

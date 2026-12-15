@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -45,18 +46,16 @@ public class BillingBulkIssuanceJobService {
         this.transactionTemplate = transactionTemplate;
     }
 
-    public BillingBulkIssuanceJobEntity createAndRun(
+    public BillingBulkIssuanceJobEntity createJob(
             UUID tariffPlanId,
             UUID billingPeriodId,
             Integer pageSize,
-            Integer maxConnections,
-            LocalDate issueDate,
-            LocalDate dueDate) {
+            Integer maxConnections) {
         UUID tenantId = TenantContext.requireTenantId();
         int safePageSize = clampPageSize(pageSize);
         int safeMaxConnections = clampMaxConnections(maxConnections);
 
-        UUID jobId = transactionTemplate.execute(status -> {
+        BillingBulkIssuanceJobEntity created = transactionTemplate.execute(status -> {
             BillingBulkIssuanceJobEntity job = new BillingBulkIssuanceJobEntity();
             job.setTenantId(tenantId);
             job.setBillingPeriodId(billingPeriodId);
@@ -64,21 +63,55 @@ public class BillingBulkIssuanceJobService {
             job.setStatus(STATUS_PENDING);
             job.setPageSize(safePageSize);
             job.setMaxConnections(safeMaxConnections);
-            return jobRepository.save(job).getId();
+            return jobRepository.save(job);
         });
-        if (jobId == null) {
+        if (created == null) {
             throw new IllegalStateException("Failed to create bulk issuance job");
         }
+        return created;
+    }
 
-        markRunning(jobId);
+    public BillingBulkIssuanceJobEntity createAndRun(
+            UUID tariffPlanId,
+            UUID billingPeriodId,
+            Integer pageSize,
+            Integer maxConnections,
+            LocalDate issueDate,
+            LocalDate dueDate) {
+        BillingBulkIssuanceJobEntity job = createJob(tariffPlanId, billingPeriodId, pageSize, maxConnections);
+        runJob(job.getId(), issueDate, dueDate, true);
+        return get(job.getId());
+    }
+
+    public void runJob(UUID jobId, LocalDate issueDate, LocalDate dueDate, boolean propagateFailures) {
+        BillingBulkIssuanceJobEntity job =
+                jobRepository.findById(jobId).orElseThrow(() -> new UnknownBulkIssuanceJobException(jobId));
+        UUID tenantId = job.getTenantId();
+        Optional<UUID> previousTenant = TenantContext.getTenantId();
+        TenantContext.setTenantId(tenantId);
         try {
-            runAllPages(jobId, tariffPlanId, billingPeriodId, safePageSize, safeMaxConnections, issueDate, dueDate);
+            markRunning(jobId);
+            runAllPages(
+                    jobId,
+                    job.getTariffPlanId(),
+                    job.getBillingPeriodId(),
+                    job.getPageSize(),
+                    job.getMaxConnections(),
+                    issueDate,
+                    dueDate);
             markCompleted(jobId);
         } catch (RuntimeException ex) {
             markFailed(jobId, ex);
-            throw ex;
+            if (propagateFailures) {
+                throw ex;
+            }
+        } finally {
+            if (previousTenant.isPresent()) {
+                TenantContext.setTenantId(previousTenant.get());
+            } else {
+                TenantContext.clear();
+            }
         }
-        return get(jobId);
     }
 
     @Transactional(readOnly = true)
