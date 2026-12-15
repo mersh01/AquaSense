@@ -7,7 +7,12 @@ import {
   type DeviceCredential,
   type DeviceInstallation,
 } from "@/lib/api/devices";
-import { listMeterReadings, type MeterReading } from "@/lib/api/telemetry";
+import {
+  listIngestionFailures,
+  listMeterReadings,
+  type IngestionFailure,
+  type MeterReading,
+} from "@/lib/api/telemetry";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -20,6 +25,7 @@ export default function DeviceDetailPage() {
   const [installations, setInstallations] = useState<DeviceInstallation[]>([]);
   const [credentials, setCredentials] = useState<DeviceCredential[]>([]);
   const [readings, setReadings] = useState<MeterReading[]>([]);
+  const [ingestionFailures, setIngestionFailures] = useState<IngestionFailure[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,11 +38,13 @@ export default function DeviceDetailPage() {
       listDeviceInstallations(id, deviceId),
       listDeviceCredentials(id, deviceId),
       listMeterReadings(id, deviceId),
+      listIngestionFailures(id, deviceId),
     ])
-      .then(([inst, creds, readingPage]) => {
+      .then(([inst, creds, readingPage, failurePage]) => {
         setInstallations(inst);
         setCredentials(creds);
         setReadings(readingPage.content);
+        setIngestionFailures(failurePage.content);
       })
       .catch((loadError) =>
         setError(loadError instanceof Error ? loadError.message : "Failed to load"),
@@ -77,6 +85,7 @@ export default function DeviceDetailPage() {
               <tr className="border-b text-left text-slate-600">
                 <th className="py-2">Measured</th>
                 <th className="py-2">Value</th>
+                <th className="py-2">Channel</th>
                 <th className="py-2">Status</th>
               </tr>
             </thead>
@@ -87,6 +96,7 @@ export default function DeviceDetailPage() {
                   <td className="py-2">
                     {row.readingValue} {row.readingUnit}
                   </td>
+                  <td className="py-2 font-mono text-xs">{row.ingestionChannel ?? "HTTP_API"}</td>
                   <td className="py-2">{row.validationStatus}</td>
                 </tr>
               ))}
@@ -94,6 +104,32 @@ export default function DeviceDetailPage() {
           </table>
         ) : tenantId ? (
           <p className="mt-2 text-sm text-slate-500">No readings ingested yet.</p>
+        ) : null}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-medium text-slate-800">Recent ingestion failures</h2>
+        {ingestionFailures.length > 0 ? (
+          <table className="mt-2 w-full border-collapse text-sm">
+            <thead>
+              <tr className="border-b text-left text-slate-600">
+                <th className="py-2">Received</th>
+                <th className="py-2">Code</th>
+                <th className="py-2">Detail</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ingestionFailures.map((row) => (
+                <tr key={row.id} className="border-b border-slate-100">
+                  <td className="py-2">{new Date(row.receivedAt).toLocaleString()}</td>
+                  <td className="py-2 font-mono text-xs">{row.failureCode}</td>
+                  <td className="py-2">{row.failureDetail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : tenantId ? (
+          <p className="mt-2 text-sm text-slate-500">No rejected ingest attempts recorded.</p>
         ) : null}
       </section>
 

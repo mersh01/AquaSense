@@ -18,7 +18,7 @@
 - **`V016`**: `telemetry_ingestion_failures` with RLS (rejected ingest audit).
 - **Telemetry module**: ingest by registry `externalDeviceId`, dedupe by `message_id` (201 new / 200 duplicate), updates `last_seen_at` only on accept.
 - **Validation (FR-IOT-002)**: units `m3|L|gal`, non-negative readings, `measuredAt` not >15m future; failures recorded in separate transaction.
-- **Web**: device detail shows recent meter readings (`telemetry.read`).
+- **Web**: device detail shows recent meter readings and ingestion failures (`telemetry.read`).
 - **`DeviceQueryApi` / `DeviceTelemetryApi`** for modulith-safe cross-module calls.
 - **`GET /api/v1/telemetry/ingestion-failures`** (tenant-scoped, optional `deviceId` filter).
 - **Tests**: `TelemetryIngestionIntegrationTest`, `TelemetryValidationIntegrationTest`.
