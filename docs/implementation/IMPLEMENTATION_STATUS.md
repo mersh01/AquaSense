@@ -39,16 +39,18 @@
 - **`TenantContextFilter`**: applies tenant context to `/api/v1/billing-periods`.
 - **Billing period controls**: `GET /api/v1/billing-periods` (list), `POST .../close` (idempotent 409 if already closed); `BillingPeriodTenantIsolationIntegrationTest`.
 - **Communication status (FR-IOT-008 partial)**: ingestion summary exposes `communicationStatus`, `lastSeenAt`, configurable `offlineThresholdHours` (default 72h); device detail UI shows status.
+- **Tenant offline threshold**: `general.deviceOfflineThresholdHours` in tenant settings; ingestion summary uses tenant default when query param omitted (`TenantSettingsQueryApi`).
+- **Tariff plans (FR-BIL-001 partial)**: `V019` `tariff_plans` / `tariff_rules`; `GET/POST /api/v1/tariff-plans` with linear rule; tenant isolation tests.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (53 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (56 tests) |
 | Web `typecheck` | **Passed** (prior; API additive field only) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
-2. Hardware-specific meter reset/rollover policies (OQ-01); invoicing and tariff engine (Phase 8).
-3. Extended protocol validation (schema versioning, sequence gap / rollover rules); tenant-default offline thresholds in settings.
+2. Hardware-specific meter reset/rollover policies (OQ-01); invoice calculation and issuance (FR-BIL-003/004).
+3. Extended protocol validation (schema versioning, sequence gap / rollover rules); tiered tariff rules and tariff versioning workflows.

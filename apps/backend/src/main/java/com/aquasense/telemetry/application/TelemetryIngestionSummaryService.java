@@ -1,6 +1,7 @@
 package com.aquasense.telemetry.application;
 
 import com.aquasense.device.api.DeviceQueryApi;
+import com.aquasense.platform.api.TenantSettingsQueryApi;
 import com.aquasense.telemetry.infrastructure.MeterReadingEntity;
 import com.aquasense.telemetry.infrastructure.MeterReadingRepository;
 import com.aquasense.telemetry.infrastructure.TelemetryIngestionFailureRepository;
@@ -20,21 +21,23 @@ public class TelemetryIngestionSummaryService {
     private final MeterReadingRepository meterReadingRepository;
     private final TelemetryIngestionFailureRepository failureRepository;
     private final DeviceQueryApi deviceQueryApi;
+    private final TenantSettingsQueryApi tenantSettingsQueryApi;
 
     public TelemetryIngestionSummaryService(
             MeterReadingRepository meterReadingRepository,
             TelemetryIngestionFailureRepository failureRepository,
-            DeviceQueryApi deviceQueryApi) {
+            DeviceQueryApi deviceQueryApi,
+            TenantSettingsQueryApi tenantSettingsQueryApi) {
         this.meterReadingRepository = meterReadingRepository;
         this.failureRepository = failureRepository;
         this.deviceQueryApi = deviceQueryApi;
+        this.tenantSettingsQueryApi = tenantSettingsQueryApi;
     }
-
-    public static final long DEFAULT_OFFLINE_THRESHOLD_HOURS = 72;
 
     @Transactional(readOnly = true)
     public TelemetryIngestionSummary summarizeForDevice(UUID deviceId) {
-        return summarizeForDevice(deviceId, DEFAULT_OFFLINE_THRESHOLD_HOURS);
+        UUID tenantId = TenantContext.requireTenantId();
+        return summarizeForDevice(deviceId, tenantSettingsQueryApi.resolveDeviceOfflineThresholdHours(tenantId));
     }
 
     @Transactional(readOnly = true)

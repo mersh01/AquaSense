@@ -49,6 +49,7 @@ class TenantSettingsControllerTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.tenantId").value(tenantId.toString()))
                 .andExpect(jsonPath("$.settings").isMap())
                 .andExpect(jsonPath("$.settings.general.billingNotificationsEnabled").value(true))
+                .andExpect(jsonPath("$.settings.general.deviceOfflineThresholdHours").value(72))
                 .andExpect(jsonPath("$.settings.organization.maxHierarchyDepth").value(10));
     }
 

@@ -6,7 +6,9 @@ import com.aquasense.telemetry.application.TelemetryIngestionService;
 import com.aquasense.telemetry.application.ConsumptionIntervalClassification;
 import com.aquasense.telemetry.application.TelemetryConsumptionIntervalService;
 import com.aquasense.telemetry.application.TelemetryConsumptionTotalService;
+import com.aquasense.platform.api.TenantSettingsQueryApi;
 import com.aquasense.telemetry.application.TelemetryIngestionSummaryService;
+import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.telemetry.application.TelemetryDeviceScopeResolver;
 import com.aquasense.telemetry.application.TelemetryMeasuredRangeResolver;
 import com.aquasense.telemetry.application.TelemetryReadingQueryService;
@@ -50,6 +52,7 @@ public class TelemetryController {
     private final TelemetryConsumptionTotalService consumptionTotalService;
     private final TelemetryDeviceScopeResolver deviceScopeResolver;
     private final TelemetryMeasuredRangeResolver measuredRangeResolver;
+    private final TenantSettingsQueryApi tenantSettingsQueryApi;
 
     public TelemetryController(
             TelemetryIngestionService ingestionService,
@@ -59,7 +62,8 @@ public class TelemetryController {
             TelemetryConsumptionIntervalService consumptionIntervalService,
             TelemetryConsumptionTotalService consumptionTotalService,
             TelemetryDeviceScopeResolver deviceScopeResolver,
-            TelemetryMeasuredRangeResolver measuredRangeResolver) {
+            TelemetryMeasuredRangeResolver measuredRangeResolver,
+            TenantSettingsQueryApi tenantSettingsQueryApi) {
         this.ingestionService = ingestionService;
         this.queryService = queryService;
         this.failureQueryService = failureQueryService;
@@ -68,6 +72,7 @@ public class TelemetryController {
         this.consumptionTotalService = consumptionTotalService;
         this.deviceScopeResolver = deviceScopeResolver;
         this.measuredRangeResolver = measuredRangeResolver;
+        this.tenantSettingsQueryApi = tenantSettingsQueryApi;
     }
 
     @PostMapping("/readings")
@@ -115,8 +120,10 @@ public class TelemetryController {
             @RequestParam(required = false) Long offlineThresholdHours) {
         UUID resolved = deviceScopeResolver.resolveDeviceId(deviceId, serviceConnectionId);
         long threshold = offlineThresholdHours != null
-                ? Math.min(Math.max(offlineThresholdHours, 1), 720)
-                : TelemetryIngestionSummaryService.DEFAULT_OFFLINE_THRESHOLD_HOURS;
+                ? Math.min(
+                        Math.max(offlineThresholdHours, TenantSettingsQueryApi.MIN_DEVICE_OFFLINE_THRESHOLD_HOURS),
+                        TenantSettingsQueryApi.MAX_DEVICE_OFFLINE_THRESHOLD_HOURS)
+                : tenantSettingsQueryApi.resolveDeviceOfflineThresholdHours(TenantContext.requireTenantId());
         var summary = ingestionSummaryService.summarizeForDevice(resolved, threshold);
         return IngestionSummaryResponse.from(summary);
     }

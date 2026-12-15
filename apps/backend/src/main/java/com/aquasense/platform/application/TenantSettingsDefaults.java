@@ -13,7 +13,13 @@ public final class TenantSettingsDefaults {
 
     public static Map<String, Map<String, Object>> approvedDefaults() {
         Map<String, Map<String, Object>> defaults = new LinkedHashMap<>();
-        defaults.put(KEY_GENERAL, Map.of("billingNotificationsEnabled", true));
+        defaults.put(
+                KEY_GENERAL,
+                Map.of(
+                        "billingNotificationsEnabled",
+                        true,
+                        "deviceOfflineThresholdHours",
+                        72));
         defaults.put(KEY_ORGANIZATION, Map.of("maxHierarchyDepth", 10));
         return defaults;
     }

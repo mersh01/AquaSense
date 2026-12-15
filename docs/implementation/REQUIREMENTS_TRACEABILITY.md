@@ -50,7 +50,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-IOT-005 | The system shall handle delayed, out-of-order and offline uploads without corrupting consumption. | M | IOT | 6 | IN_PROGRESS | Out-of-order `measuredAt` accepted (distinct `message_id`); consumption phase deferred |
 | FR-IOT-006 | The system shall persist accepted messages durably and expose ingestion failures and lag. | M | IOT | 6 | IN_PROGRESS | Failures list + `GET /api/v1/telemetry/ingestion-summary` (lag, counts); platform metrics/TBD |
 | FR-IOT-007 | The system shall support controlled replay of quarantined or failed messages after correction. | F | IOT | 6 | NOT_STARTED | — |
-| FR-IOT-008 | The system shall detect missing communication using configurable device-specific thresholds. | F | IOT | 6 | IN_PROGRESS | Ingestion summary `communicationStatus` + `offlineThresholdHours` query param; per-device model thresholds deferred |
+| FR-IOT-008 | The system shall detect missing communication using configurable device-specific thresholds. | F | IOT | 6 | IN_PROGRESS | Tenant setting `deviceOfflineThresholdHours` + ingestion summary status; per-device model thresholds deferred |
 | FR-MET-001 | The system shall distinguish raw, pending, validated, rejected and corrected readings. | M | MET | 7 | NOT_STARTED | — |
 | FR-MET-002 | The system shall normalize supported units and calculate usage using approved cumulative or interval rules. | M | MET | 7 | IN_PROGRESS | Interval/total APIs; totals by `billingPeriodId`; meter reset/rollover deferred (OQ-01) |
 | FR-MET-003 | The system shall handle meter resets, rollover, replacement and negative deltas through explicit rules or exceptions. | M | MET | 7 | IN_PROGRESS | Interval `classification` + exclude `NEGATIVE_DELTA` from billable totals; reset/rollover policies pending OQ-01 |
@@ -67,7 +67,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-NRW-003 | The system shall separate unbilled authorized consumption, apparent losses and real losses where evidence permits. | F | NRW | 11 | NOT_STARTED | — |
 | FR-NRW-004 | The system shall track water-balance data quality, estimates and revisions. | F | NRW | 11 | NOT_STARTED | — |
 | FR-NRW-005 | The system shall compare NRW by authorized zone and time period and create investigation tasks. | F | NRW | 11 | NOT_STARTED | — |
-| FR-BIL-001 | The system shall configure versioned tariffs with effective dates, customer class and approved calculation rules. | M | BIL | 8 | NOT_STARTED | — |
+| FR-BIL-001 | The system shall configure versioned tariffs with effective dates, customer class and approved calculation rules. | M | BIL | 8 | IN_PROGRESS | `V019` linear `tariff_plans` + rules; create/list/get APIs; customer class / tiers deferred |
 | FR-BIL-002 | The system shall manage billing periods with explicit timezone and close controls. | M | BIL | 8 | IN_PROGRESS | `V018`; list/create/get/close APIs; consumption by period; approval/maker-checker deferred |
 | FR-BIL-003 | The system shall calculate charges from validated consumption using decimal arithmetic and approved rounding. | M | BIL | 8 | NOT_STARTED | — |
 | FR-BIL-004 | The system shall generate invoices with unique numbers, line items and source references. | M | BIL | 8 | NOT_STARTED | — |
