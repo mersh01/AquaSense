@@ -77,7 +77,10 @@
 | Keycloak in Docker Compose | Done | `compose.yaml`, realm import |
 | OAuth2 resource server profile | Done | `application-oidc.yml`, `OidcSecurityConfig` |
 | Web OIDC login | Not started | FR-IAM-001 |
-| Users / roles / permissions APIs | Not started | FR-IAM-002…005 |
+| Users + tenant memberships (`V005`) | Done | `TenantMembershipAccessIntegrationTest` |
+| `GET /api/v1/users/me` | Done | Profile linked to IdP subject |
+| Platform membership grant API | Done | `PlatformTenantMembershipControllerTest` |
+| Roles / permissions APIs | Not started | FR-IAM-003…005 |
 
 ## Stakeholder approval required
 

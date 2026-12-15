@@ -12,7 +12,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 |---|---|---:|---|---|---|---|
 | FR-TEN-001 | The system shall create a tenant with unique code, status, timezone and currency; initialize approved settings. | M | TEN | 2 | VERIFIED | `TenantManagementService`, `TenantSettingsInitializationService`; `PlatformTenantControllerTest`, `TenantSettingsControllerTest` |
 | FR-TEN-002 | The system shall suspend or reactivate a tenant under an authorized workflow; define permitted recovery and billing operations during suspension. | M | TEN | 2 | IN_PROGRESS | Suspend/activate + `audit_logs` entries (`TenantLifecycleAuditIntegrationTest`); maker-checker and billing rules pending |
-| FR-TEN-003 | The system shall resolve tenant context from authenticated membership and explicit selection; deny missing or invalid context. | M | TEN | 2 | IN_PROGRESS | `TenantContextFilter`, `OrganizationTenantAccessVerifier`; dev membership only until Phase 3 OIDC |
+| FR-TEN-003 | The system shall resolve tenant context from authenticated membership and explicit selection; deny missing or invalid context. | M | TEN | 2 | IN_PROGRESS | `TenantContextFilter`; `tenant_memberships` enforced via `OrganizationTenantAccessVerifier` + `TenantMembershipAccessIntegrationTest`; dev authorities retained for local tests |
 | FR-TEN-004 | The system shall provide tenant onboarding, export and offboarding with approved retention and deletion controls. | F | TEN | 2 | NOT_STARTED | — |
 | FR-TEN-005 | The system shall enforce configurable tenant workload quotas and monitor usage. | F | TEN | 2 | NOT_STARTED | — |
 | FR-ORG-001 | The system shall configure organization level types and allowed parent-child relationships without code changes. | M | ORG | 2 | VERIFIED | `OrganizationLevelService`, level rules; `TenantIsolationIntegrationTest` |
@@ -21,7 +21,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-ORG-004 | The system shall move organizational units atomically, preventing cycles and recalculating affected access. | M | ORG | 2 | VERIFIED | `OrganizationHierarchyIntegrationTest`; IAM access recalculation Phase 3 |
 | FR-ORG-005 | The system shall maintain effective-dated organization and service-area assignments for historical reporting. | F | ORG | 2 | NOT_STARTED | — |
 | FR-IAM-001 | The system shall authenticate users through OIDC and enforce active user and membership status. | M | IAM | 3 | IN_PROGRESS | Keycloak Compose + `oidc` profile JWT resource server; login and membership enforcement pending |
-| FR-IAM-002 | The system shall manage application profiles linked to identity-provider subjects without storing user passwords. | M | IAM | 3 | NOT_STARTED | — |
+| FR-IAM-002 | The system shall manage application profiles linked to identity-provider subjects without storing user passwords. | M | IAM | 3 | VERIFIED | `V005__identity_users_and_memberships`, `UserIdentityService`, `GET /api/v1/users/me`, platform membership grant API |
 | FR-IAM-003 | The system shall create configurable roles from implemented permission definitions. | M | IAM | 3 | NOT_STARTED | — |
 | FR-IAM-004 | The system shall assign roles with tenant, unit, subtree, assigned-resource or self scope and optional validity period. | M | IAM | 3 | NOT_STARTED | — |
 | FR-IAM-005 | The system shall enforce resource-level RBAC and ABAC for reads, writes, exports and jobs. | M | IAM | 3 | NOT_STARTED | — |

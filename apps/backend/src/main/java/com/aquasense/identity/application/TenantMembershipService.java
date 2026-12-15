@@ -1,0 +1,56 @@
+package com.aquasense.identity.application;
+
+import com.aquasense.identity.api.TenantMembershipApi;
+import com.aquasense.identity.infrastructure.TenantMembershipEntity;
+import com.aquasense.identity.infrastructure.TenantMembershipRepository;
+import com.aquasense.identity.infrastructure.UserEntity;
+import com.aquasense.identity.infrastructure.UserRepository;
+import com.aquasense.platform.api.TenantQueryApi;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
+
+@Service
+public class TenantMembershipService implements TenantMembershipApi {
+
+    public static final String STATUS_ACTIVE = "ACTIVE";
+
+    private final TenantMembershipRepository membershipRepository;
+    private final UserRepository userRepository;
+    private final TenantQueryApi tenantQueryApi;
+
+    public TenantMembershipService(
+            TenantMembershipRepository membershipRepository,
+            UserRepository userRepository,
+            TenantQueryApi tenantQueryApi) {
+        this.membershipRepository = membershipRepository;
+        this.userRepository = userRepository;
+        this.tenantQueryApi = tenantQueryApi;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasActiveMembership(UUID userId, UUID tenantId) {
+        return membershipRepository.existsByTenantIdAndUserIdAndStatus(tenantId, userId, STATUS_ACTIVE);
+    }
+
+    @Transactional
+    public TenantMembershipEntity grantMembership(UUID tenantId, UUID userId) {
+        tenantQueryApi.getStatus(tenantId);
+        UserEntity user = userRepository
+                .findById(userId)
+                .orElseThrow(() -> new UserNotFoundByIdException(userId));
+        if (!"ACTIVE".equals(user.getStatus())) {
+            throw new InactiveUserException(user.getIdentityProviderId());
+        }
+        if (membershipRepository.existsByTenantIdAndUserIdAndStatus(tenantId, userId, STATUS_ACTIVE)) {
+            throw new MembershipAlreadyExistsException(tenantId, userId);
+        }
+        TenantMembershipEntity entity = new TenantMembershipEntity();
+        entity.setTenantId(tenantId);
+        entity.setUserId(userId);
+        entity.setStatus(STATUS_ACTIVE);
+        return membershipRepository.save(entity);
+    }
+}
