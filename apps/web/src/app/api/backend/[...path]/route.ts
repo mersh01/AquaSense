@@ -1,23 +1,17 @@
+import { resolveBackendAuthorizationHeader } from "@/lib/backend-auth";
 import { NextRequest, NextResponse } from "next/server";
 
 const BACKEND_BASE =
   process.env.AQUASENSE_BACKEND_URL ?? "http://localhost:8080/api/v1";
 
-function basicAuthHeader(): string | null {
-  const username = process.env.AQUASENSE_API_USERNAME;
-  const password = process.env.AQUASENSE_API_PASSWORD;
-  if (!username || !password) {
-    return null;
-  }
-  const token = Buffer.from(`${username}:${password}`).toString("base64");
-  return `Basic ${token}`;
-}
-
 async function proxy(request: NextRequest, pathSegments: string[]) {
-  const auth = basicAuthHeader();
-  if (!auth) {
+  const authorization = await resolveBackendAuthorizationHeader();
+  if (!authorization) {
     return NextResponse.json(
-      { error: "Server missing AQUASENSE_API_USERNAME / AQUASENSE_API_PASSWORD" },
+      {
+        error:
+          "No backend credentials: sign in with Keycloak or set AQUASENSE_API_USERNAME / AQUASENSE_API_PASSWORD",
+      },
       { status: 500 },
     );
   }
@@ -26,7 +20,7 @@ async function proxy(request: NextRequest, pathSegments: string[]) {
   const url = `${BACKEND_BASE}/${targetPath}${request.nextUrl.search}`;
 
   const headers = new Headers();
-  headers.set("Authorization", auth);
+  headers.set("Authorization", authorization);
   const tenantId = request.headers.get("x-tenant-id");
   if (tenantId) {
     headers.set("X-Tenant-ID", tenantId);

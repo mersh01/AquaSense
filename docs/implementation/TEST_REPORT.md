@@ -11,6 +11,7 @@
 | Web | `npm run typecheck` | `apps/web` | **PASS** |
 | Web | `npm run lint` | `apps/web` | **PASS** |
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
+| Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, authorization) |
 
 ### Backend test classes (24 tests)

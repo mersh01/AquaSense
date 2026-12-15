@@ -25,7 +25,7 @@
 
 | Item | Status |
 |---|---|
-| Web OIDC login (Next.js) | Not started |
+| Web OIDC login (Next.js) | **In progress** — Auth.js + Keycloak provider, BFF Bearer token; E2E with `oidc` backend profile pending |
 | JWT user sync filter on all OIDC requests | Partial (`/users/me` syncs JWT) |
 | FR-IAM-004 org subtree / validity periods | Not started |
 | FR-IAM-006 privilege escalation rules | Not started |

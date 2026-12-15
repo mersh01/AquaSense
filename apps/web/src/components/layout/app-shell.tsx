@@ -1,3 +1,4 @@
+import { AuthNav } from "@/components/layout/auth-nav";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -20,7 +21,7 @@ export function AppShell({ children }: AppShellProps) {
             >
               Organization
             </Link>
-            <span className="text-xs text-slate-500">Development shell</span>
+            <AuthNav />
           </nav>
         </div>
       </header>
