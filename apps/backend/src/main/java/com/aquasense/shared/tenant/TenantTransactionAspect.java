@@ -15,6 +15,7 @@ public class TenantTransactionAspect {
     }
 
     @Before("(within(com.aquasense.organization..*) || within(com.aquasense.customer..*) "
+            + "|| within(com.aquasense.device..*) "
             + "|| within(com.aquasense.platform.application.TenantSettingsService)) "
             + "&& @annotation(org.springframework.transaction.annotation.Transactional)")
     public void bindTenantContextForTenantScopedTransactions() {

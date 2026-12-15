@@ -13,10 +13,10 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, V011 connection lifecycle) |
-| Web | `npm run typecheck` + `npm run build` | connections + customer accounts pages | **PASS** |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, V012 devices) |
+| Web | `npm run typecheck` + `npm run build` | devices + customer detail connections | **PASS** |
 
-### Backend test classes (35 tests)
+### Backend test classes (36 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -37,6 +37,7 @@
 | `CurrentUserTenantsIntegrationTest` | Lists active tenant memberships for authenticated user |
 | `CustomerIntegrationTest` | Customer registration, default account, search, tenant isolation |
 | `ServiceConnectionIntegrationTest` | Service connection registration with org unit |
+| `DeviceRegistrationIntegrationTest` | Device registration and tenant isolation |
 
 ## CI
 

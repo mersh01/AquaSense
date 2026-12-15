@@ -63,6 +63,14 @@ export type CustomerAccount = {
   status: string;
 };
 
+export async function getCustomer(tenantId: string, customerId: string): Promise<Customer> {
+  const response = await tenantFetch(tenantId, `customers/${customerId}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load customer (${response.status})`);
+  }
+  return response.json() as Promise<Customer>;
+}
+
 export async function listCustomerAccounts(
   tenantId: string,
   customerId: string,

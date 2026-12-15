@@ -13,6 +13,9 @@ export const Permission = {
   connectionRead: "connection.read",
   connectionCreate: "connection.create",
   connectionUpdate: "connection.update",
+  deviceRead: "device.read",
+  deviceCreate: "device.create",
+  deviceUpdate: "device.update",
 } as const;
 
 export function hasPermission(

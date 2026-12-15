@@ -41,11 +41,14 @@ export async function listConnections(
   tenantId: string,
   page = 0,
   size = 20,
-  status?: string,
+  options?: { status?: string; customerId?: string },
 ): Promise<PagedConnections> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
-  if (status) {
-    params.set("status", status);
+  if (options?.status) {
+    params.set("status", options.status);
+  }
+  if (options?.customerId) {
+    params.set("customerId", options.customerId);
   }
   const response = await tenantFetch(tenantId, `service-connections?${params.toString()}`);
   if (!response.ok) {

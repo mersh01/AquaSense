@@ -15,6 +15,7 @@ export function AdminNav() {
   const [organizationVisible, setOrganizationVisible] = useState(true);
   const [customersVisible, setCustomersVisible] = useState(true);
   const [connectionsVisible, setConnectionsVisible] = useState(true);
+  const [devicesVisible, setDevicesVisible] = useState(true);
 
   useEffect(() => {
     function refresh() {
@@ -23,6 +24,7 @@ export function AdminNav() {
         setOrganizationVisible(true);
         setCustomersVisible(true);
         setConnectionsVisible(true);
+        setDevicesVisible(true);
         return;
       }
       void fetchCurrentUserPermissions(tenantId)
@@ -32,11 +34,13 @@ export function AdminNav() {
           );
           setCustomersVisible(hasPermission(result.permissionCodes, Permission.customerRead));
           setConnectionsVisible(hasPermission(result.permissionCodes, Permission.connectionRead));
+          setDevicesVisible(hasPermission(result.permissionCodes, Permission.deviceRead));
         })
         .catch(() => {
           setOrganizationVisible(true);
           setCustomersVisible(true);
           setConnectionsVisible(true);
+          setDevicesVisible(true);
         });
     }
     refresh();
@@ -44,12 +48,17 @@ export function AdminNav() {
     return () => window.removeEventListener("aquasense-tenant-changed", refresh);
   }, []);
 
-  if (!organizationVisible && !customersVisible && !connectionsVisible) {
+  if (!organizationVisible && !customersVisible && !connectionsVisible && !devicesVisible) {
     return null;
   }
 
   return (
     <>
+      {devicesVisible ? (
+        <Link href="/admin/devices" className="text-slate-600 hover:text-sky-800">
+          Devices
+        </Link>
+      ) : null}
       {connectionsVisible ? (
         <Link href="/admin/connections" className="text-slate-600 hover:text-sky-800">
           Connections
