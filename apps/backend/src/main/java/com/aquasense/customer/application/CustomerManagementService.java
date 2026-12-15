@@ -16,15 +16,25 @@ public class CustomerManagementService {
     public static final String STATUS_ACTIVE = "ACTIVE";
 
     private final CustomerRepository customerRepository;
+    private final CustomerAccountManagementService accountManagementService;
 
-    public CustomerManagementService(CustomerRepository customerRepository) {
+    public CustomerManagementService(
+            CustomerRepository customerRepository, CustomerAccountManagementService accountManagementService) {
         this.customerRepository = customerRepository;
+        this.accountManagementService = accountManagementService;
     }
 
     @Transactional(readOnly = true)
     public Page<CustomerEntity> list(Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
         return customerRepository.findByTenantId(tenantId, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<CustomerEntity> search(
+            String q, String status, String customerType, UUID organizationUnitId, Pageable pageable) {
+        UUID tenantId = TenantContext.requireTenantId();
+        return customerRepository.search(tenantId, q, status, customerType, organizationUnitId, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -56,7 +66,9 @@ public class CustomerManagementService {
         entity.setEmail(email);
         entity.setAddress(address);
         entity.setStatus(STATUS_ACTIVE);
-        return customerRepository.save(entity);
+        CustomerEntity saved = customerRepository.save(entity);
+        accountManagementService.openDefaultAccount(tenantId, saved.getId(), customerNumber);
+        return saved;
     }
 
     @Transactional

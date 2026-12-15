@@ -12,16 +12,17 @@ export default function CustomersAdminPage() {
   const [canCreate, setCanCreate] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [searchQ, setSearchQ] = useState("");
   const [customerNumber, setCustomerNumber] = useState("");
   const [fullName, setFullName] = useState("");
   const [customerType, setCustomerType] = useState("INDIVIDUAL");
 
-  const load = useCallback(async (activeTenantId: string) => {
+  const load = useCallback(async (activeTenantId: string, q?: string) => {
     setLoading(true);
     setError(null);
     try {
       const [page, permissions] = await Promise.all([
-        listCustomers(activeTenantId),
+        listCustomers(activeTenantId, 0, 20, q),
         fetchCurrentUserPermissions(activeTenantId).catch(() => null),
       ]);
       setCustomers(page.content);
@@ -42,13 +43,13 @@ export default function CustomersAdminPage() {
       const id = getDevTenantId();
       setTenantId(id);
       if (id) {
-        void load(id);
+        void load(id, searchQ);
       }
     };
     sync();
     window.addEventListener("aquasense-tenant-changed", sync);
     return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load]);
+  }, [load, searchQ]);
 
   return (
     <div className="space-y-6">
@@ -60,6 +61,23 @@ export default function CustomersAdminPage() {
         <p className="text-sm text-red-700" role="alert">
           {error}
         </p>
+      ) : null}
+      {tenantId ? (
+        <div className="flex flex-wrap gap-2 text-sm">
+          <input
+            className="rounded border border-slate-300 px-2 py-1"
+            placeholder="Search name or number"
+            value={searchQ}
+            onChange={(e) => setSearchQ(e.target.value)}
+          />
+          <button
+            type="button"
+            className="rounded border border-slate-300 px-3 py-1"
+            onClick={() => void load(tenantId, searchQ)}
+          >
+            Search
+          </button>
+        </div>
       ) : null}
       {loading ? <p className="text-sm text-slate-500">Loading…</p> : null}
       {tenantId && canCreate ? (

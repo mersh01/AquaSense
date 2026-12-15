@@ -2,45 +2,46 @@
 
 **Last updated:** 2026-12-15  
 **Repository branch:** `main` (ahead of `origin/main`)  
-**Phase:** 4 started (customers); Phase 3 substantially complete
+**Phase:** 4 in progress (customers & connections)
 
 ## Summary
 
 | Phase | Status |
 |---|---|
-| 0–1 | **Complete** |
-| 2 — Tenancy & organization | **Complete** (async tenant context deferred) |
-| 3 — Identity & authorization | **Substantially complete** (OIDC CI smoke deferred) |
-| 4 — Customers | **In progress** — FR-CUS-001 foundation |
+| 0–3 | **Substantially complete** (deferred: OIDC CI smoke, async tenant jobs) |
+| 4 — Customers & connections | **In progress** |
 
 ## Phase 4 completed (this iteration)
 
-- **`V009__customers`**: `customers` table + RLS + `customer.*` permissions.
-- **Customer** Spring Modulith module: paginated list, get, create, patch with permission checks.
-- **Web**: `/admin/customers`, header tenant picker + permission-aware **Customers** nav link.
-- **Tests**: `CustomerIntegrationTest` (register + tenant isolation).
+- **`V010`**: `customer_accounts`, `service_connections` (text `service_address`; PostGIS `location` deferred).
+- **Default account** on customer registration (`{customerNumber}-A1`, type `WATER`).
+- **APIs**: `GET/POST /customers/{id}/accounts`, `GET/POST /service-connections` with org-unit scope on create.
+- **Customer search**: `q`, `status`, `customerType`, `organizationUnitId` on `GET /customers`.
+- **Permissions**: `connection.read/create/update` on tenant roles.
+- **Tests**: `ServiceConnectionIntegrationTest`, extended `CustomerIntegrationTest`.
 
-## Phase 3 closure notes
+## Previously (Phase 4)
 
-Delivered: Keycloak/OIDC path, memberships, roles/permissions, org scope, delegation, `/users/me/*`, permission-aware UI. Deferred: automated full-stack OIDC CI, async tenant context for jobs.
+- `V009` customers, admin UI, `CustomerIntegrationTest`.
 
 ## Remaining (Phase 4)
 
 | Item | Status |
 |---|---|
-| FR-CUS-002 customer accounts | Not started |
-| FR-CUS-003 service connections | Not started |
-| FR-CUS-004 search/filter by scope | Not started |
+| PostGIS connection location | Deferred until PostGIS in CI/dev DB |
+| Connection lifecycle workflows (FR-CUS-005) | Not started |
+| Service-area filtering UX | Partial (API filter by org unit) |
+| Customer documents | Not started |
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (32 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (35 tests) |
 | Web `typecheck` + `build` | **Passed** |
 
 ## Next tasks
 
-1. `customer_accounts` + default account on registration (FR-CUS-002).
-2. `service_connections` with `organization_unit_id` (FR-CUS-003).
-3. Customer search/filter API (FR-CUS-004).
+1. Connection update/status transitions and history (FR-CUS-005 partial).
+2. Web UI for service connections.
+3. `customer_accounts` detail on customer profile in UI.

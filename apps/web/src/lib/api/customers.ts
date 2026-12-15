@@ -33,11 +33,13 @@ export async function listCustomers(
   tenantId: string,
   page = 0,
   size = 20,
+  q?: string,
 ): Promise<PagedCustomers> {
-  const response = await tenantFetch(
-    tenantId,
-    `customers?page=${page}&size=${size}`,
-  );
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (q?.trim()) {
+    params.set("q", q.trim());
+  }
+  const response = await tenantFetch(tenantId, `customers?${params.toString()}`);
   if (!response.ok) {
     throw new Error(`Failed to load customers (${response.status})`);
   }

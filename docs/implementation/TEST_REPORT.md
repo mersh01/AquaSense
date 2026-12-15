@@ -13,10 +13,10 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, customers V009) |
-| Web | `npm run typecheck` + `npm run build` | customers admin + header tenant picker | **PASS** |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, V010 accounts/connections) |
+| Web | `npm run typecheck` + `npm run build` | customer search UI | **PASS** |
 
-### Backend test classes (32 tests)
+### Backend test classes (35 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -35,7 +35,8 @@
 | `OidcUserProvisioningIntegrationTest` | JWT bearer auth + user profile provisioning (`test` + `oidc` profiles) |
 | `OrganizationScopeIntegrationTest` | Subtree role scope denies sibling organization unit access |
 | `CurrentUserTenantsIntegrationTest` | Lists active tenant memberships for authenticated user |
-| `CustomerIntegrationTest` | Customer registration and cross-tenant access denial |
+| `CustomerIntegrationTest` | Customer registration, default account, search, tenant isolation |
+| `ServiceConnectionIntegrationTest` | Service connection registration with org unit |
 
 ## CI
 

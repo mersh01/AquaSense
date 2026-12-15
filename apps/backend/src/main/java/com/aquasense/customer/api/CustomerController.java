@@ -40,9 +40,17 @@ public class CustomerController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('customer.read')")
     PagedCustomerResponse list(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String customerType,
+            @RequestParam(required = false) UUID organizationUnitId) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-        Page<CustomerEntity> result = customerManagementService.list(
+        Page<CustomerEntity> result = customerManagementService.search(
+                q,
+                status,
+                customerType,
+                organizationUnitId,
                 PageRequest.of(page, safeSize, Sort.by("fullName").ascending()));
         return PagedCustomerResponse.from(result);
     }

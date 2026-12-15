@@ -25,3 +25,45 @@ class InvalidCustomerStatusException extends RuntimeException {
         super("Invalid customer status: " + status);
     }
 }
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class DuplicateAccountNumberException extends RuntimeException {
+    DuplicateAccountNumberException(String accountNumber) {
+        super("Account number already exists: " + accountNumber);
+    }
+}
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class CustomerAccountNotFoundException extends RuntimeException {
+    CustomerAccountNotFoundException(UUID id) {
+        super("Customer account not found: " + id);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class CustomerAccountMismatchException extends RuntimeException {
+    CustomerAccountMismatchException(UUID accountId, UUID customerId) {
+        super("Account " + accountId + " does not belong to customer " + customerId);
+    }
+}
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class ServiceConnectionNotFoundException extends RuntimeException {
+    ServiceConnectionNotFoundException(UUID id) {
+        super("Service connection not found: " + id);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class DuplicateConnectionNumberException extends RuntimeException {
+    DuplicateConnectionNumberException(String connectionNumber) {
+        super("Connection number already exists: " + connectionNumber);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidOrganizationUnitException extends RuntimeException {
+    InvalidOrganizationUnitException(UUID organizationUnitId) {
+        super("Organization unit not found in tenant: " + organizationUnitId);
+    }
+}

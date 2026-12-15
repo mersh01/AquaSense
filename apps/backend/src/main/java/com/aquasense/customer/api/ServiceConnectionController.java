@@ -1,0 +1,114 @@
+package com.aquasense.customer.api;
+
+import com.aquasense.customer.application.ServiceConnectionManagementService;
+import com.aquasense.customer.infrastructure.ServiceConnectionEntity;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/service-connections")
+public class ServiceConnectionController {
+
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final ServiceConnectionManagementService connectionManagementService;
+
+    public ServiceConnectionController(ServiceConnectionManagementService connectionManagementService) {
+        this.connectionManagementService = connectionManagementService;
+    }
+
+    @GetMapping
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.read')")
+    PagedServiceConnectionResponse list(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        Page<ServiceConnectionEntity> result = connectionManagementService.list(
+                PageRequest.of(page, safeSize, Sort.by("connectionNumber").ascending()));
+        return PagedServiceConnectionResponse.from(result);
+    }
+
+    @GetMapping("/{connectionId}")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.read')")
+    ServiceConnectionResponse get(@PathVariable UUID connectionId) {
+        return ServiceConnectionResponse.from(connectionManagementService.get(connectionId));
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.create')")
+    ServiceConnectionResponse create(@Valid @RequestBody CreateServiceConnectionRequest request) {
+        ServiceConnectionEntity created = connectionManagementService.create(
+                request.customerId(),
+                request.accountId(),
+                request.organizationUnitId(),
+                request.connectionNumber(),
+                request.serviceType(),
+                request.serviceAddress());
+        return ServiceConnectionResponse.from(created);
+    }
+
+    public record CreateServiceConnectionRequest(
+            @NotNull UUID customerId,
+            @NotNull UUID accountId,
+            @NotNull UUID organizationUnitId,
+            @NotBlank @Size(max = 100) String connectionNumber,
+            @NotBlank @Pattern(regexp = "POTABLE_WATER|SEWER|COMBINED") String serviceType,
+            @Size(max = 2000) String serviceAddress) {
+    }
+
+    public record ServiceConnectionResponse(
+            UUID id,
+            UUID customerId,
+            UUID accountId,
+            UUID organizationUnitId,
+            String connectionNumber,
+            String serviceType,
+            String status,
+            String serviceAddress) {
+        static ServiceConnectionResponse from(ServiceConnectionEntity entity) {
+            return new ServiceConnectionResponse(
+                    entity.getId(),
+                    entity.getCustomerId(),
+                    entity.getAccountId(),
+                    entity.getOrganizationUnitId(),
+                    entity.getConnectionNumber(),
+                    entity.getServiceType(),
+                    entity.getStatus(),
+                    entity.getServiceAddress());
+        }
+    }
+
+    public record PagedServiceConnectionResponse(
+            java.util.List<ServiceConnectionResponse> content,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages) {
+        static PagedServiceConnectionResponse from(Page<ServiceConnectionEntity> page) {
+            return new PagedServiceConnectionResponse(
+                    page.getContent().stream().map(ServiceConnectionResponse::from).toList(),
+                    page.getNumber(),
+                    page.getSize(),
+                    page.getTotalElements(),
+                    page.getTotalPages());
+        }
+    }
+}

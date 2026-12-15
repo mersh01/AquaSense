@@ -83,6 +83,39 @@ class CustomerIntegrationTest extends PostgresIntegrationTest {
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
                 .andExpect(status().isOk());
+
+        MvcResult accounts = mockMvc.perform(get("/api/v1/customers/{id}/accounts", body.get("id").asText())
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode accountsBody = objectMapper.readTree(accounts.getResponse().getContentAsString());
+        assertThat(accountsBody.isArray()).isTrue();
+        assertThat(accountsBody).hasSize(1);
+        assertThat(accountsBody.get(0).get("accountNumber").asText()).isEqualTo("CUS-1001-A1");
+    }
+
+    @Test
+    void searchesCustomersByNameFragment() throws Exception {
+        mockMvc.perform(post("/api/v1/customers")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerNumber": "CUS-SRCH",
+                                  "customerType": "INDIVIDUAL",
+                                  "fullName": "Searchable Person"
+                                }
+                                """)
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/customers")
+                        .param("q", "searchable")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk());
     }
 
     @Test
