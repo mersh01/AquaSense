@@ -113,5 +113,15 @@ class TelemetryValidationIntegrationTest extends PostgresIntegrationTest {
                         .get("totalElements")
                         .asInt())
                 .isZero();
+
+        MvcResult failures = mockMvc.perform(get("/api/v1/telemetry/ingestion-failures")
+                        .param("deviceId", deviceId.toString())
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        var failurePage = objectMapper.readTree(failures.getResponse().getContentAsString());
+        assertThat(failurePage.get("totalElements").asInt()).isEqualTo(1);
+        assertThat(failurePage.get("content").get(0).get("failureCode").asText()).isEqualTo("NEGATIVE_READING");
     }
 }

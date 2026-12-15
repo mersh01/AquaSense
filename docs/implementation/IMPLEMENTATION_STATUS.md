@@ -20,6 +20,7 @@
 - **Validation (FR-IOT-002)**: units `m3|L|gal`, non-negative readings, `measuredAt` not >15m future; failures recorded in separate transaction.
 - **Web**: device detail shows recent meter readings (`telemetry.read`).
 - **`DeviceQueryApi` / `DeviceTelemetryApi`** for modulith-safe cross-module calls.
+- **`GET /api/v1/telemetry/ingestion-failures`** (tenant-scoped, optional `deviceId` filter).
 - **Tests**: `TelemetryIngestionIntegrationTest`, `TelemetryValidationIntegrationTest`.
 - **`GlobalExceptionHandler`**: maps `@ResponseStatus` domain exceptions to Problem Details (fixes 500 on validation errors).
 
@@ -33,5 +34,5 @@
 ## Next tasks
 
 1. MQTT/EMQX bridge to `telemetry.ingest` (hardware protocol).
-2. Ops API for ingestion failures list/filter (FR-IOT-006).
+2. Ingestion lag metrics / observability (FR-IOT-006 remainder).
 3. Extended protocol validation (schema versioning, sequence rules).

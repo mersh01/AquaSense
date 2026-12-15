@@ -70,4 +70,32 @@ public class TelemetryIngestionFailureEntity {
     public void setFailureDetail(String failureDetail) {
         this.failureDetail = failureDetail;
     }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getDeviceId() {
+        return deviceId;
+    }
+
+    public String getExternalDeviceId() {
+        return externalDeviceId;
+    }
+
+    public String getMessageId() {
+        return messageId;
+    }
+
+    public String getFailureCode() {
+        return failureCode;
+    }
+
+    public String getFailureDetail() {
+        return failureDetail;
+    }
+
+    public Instant getReceivedAt() {
+        return receivedAt;
+    }
 }

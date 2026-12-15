@@ -1,8 +1,10 @@
 package com.aquasense.telemetry.api;
 
+import com.aquasense.telemetry.application.TelemetryIngestionFailureQueryService;
 import com.aquasense.telemetry.application.TelemetryIngestionService;
 import com.aquasense.telemetry.application.TelemetryReadingQueryService;
 import com.aquasense.telemetry.infrastructure.MeterReadingEntity;
+import com.aquasense.telemetry.infrastructure.TelemetryIngestionFailureEntity;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -34,11 +36,15 @@ public class TelemetryController {
 
     private final TelemetryIngestionService ingestionService;
     private final TelemetryReadingQueryService queryService;
+    private final TelemetryIngestionFailureQueryService failureQueryService;
 
     public TelemetryController(
-            TelemetryIngestionService ingestionService, TelemetryReadingQueryService queryService) {
+            TelemetryIngestionService ingestionService,
+            TelemetryReadingQueryService queryService,
+            TelemetryIngestionFailureQueryService failureQueryService) {
         this.ingestionService = ingestionService;
         this.queryService = queryService;
+        this.failureQueryService = failureQueryService;
     }
 
     @PostMapping("/readings")
@@ -56,6 +62,18 @@ public class TelemetryController {
             return ResponseEntity.ok(body);
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(body);
+    }
+
+    @GetMapping("/ingestion-failures")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
+    PagedIngestionFailureResponse listIngestionFailures(
+            @RequestParam(required = false) UUID deviceId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        Page<TelemetryIngestionFailureEntity> result = failureQueryService.list(
+                deviceId, PageRequest.of(page, safeSize, Sort.by("receivedAt").descending()));
+        return PagedIngestionFailureResponse.from(result);
     }
 
     @GetMapping("/readings")
@@ -98,6 +116,42 @@ public class TelemetryController {
                     entity.getMeasuredAt(),
                     entity.getReceivedAt(),
                     entity.getValidationStatus());
+        }
+    }
+
+    public record IngestionFailureResponse(
+            UUID id,
+            UUID deviceId,
+            String externalDeviceId,
+            String messageId,
+            String failureCode,
+            String failureDetail,
+            Instant receivedAt) {
+        static IngestionFailureResponse from(TelemetryIngestionFailureEntity entity) {
+            return new IngestionFailureResponse(
+                    entity.getId(),
+                    entity.getDeviceId(),
+                    entity.getExternalDeviceId(),
+                    entity.getMessageId(),
+                    entity.getFailureCode(),
+                    entity.getFailureDetail(),
+                    entity.getReceivedAt());
+        }
+    }
+
+    public record PagedIngestionFailureResponse(
+            java.util.List<IngestionFailureResponse> content,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages) {
+        static PagedIngestionFailureResponse from(Page<TelemetryIngestionFailureEntity> page) {
+            return new PagedIngestionFailureResponse(
+                    page.getContent().stream().map(IngestionFailureResponse::from).toList(),
+                    page.getNumber(),
+                    page.getSize(),
+                    page.getTotalElements(),
+                    page.getTotalPages());
         }
     }
 
