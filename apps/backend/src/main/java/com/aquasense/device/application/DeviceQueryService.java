@@ -62,6 +62,6 @@ public class DeviceQueryService implements DeviceQueryApi {
     }
 
     private DeviceRef toRef(com.aquasense.device.infrastructure.DeviceEntity d) {
-        return new DeviceRef(d.getId(), d.getExternalDeviceId(), d.getStatus());
+        return new DeviceRef(d.getId(), d.getExternalDeviceId(), d.getStatus(), d.getLastSeenAt());
     }
 }

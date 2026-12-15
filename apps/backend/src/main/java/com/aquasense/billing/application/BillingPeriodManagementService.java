@@ -4,6 +4,8 @@ import com.aquasense.billing.api.UnknownBillingPeriodException;
 import com.aquasense.billing.infrastructure.BillingPeriodEntity;
 import com.aquasense.billing.infrastructure.BillingPeriodRepository;
 import com.aquasense.shared.tenant.TenantContext;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +22,12 @@ public class BillingPeriodManagementService {
 
     public BillingPeriodManagementService(BillingPeriodRepository billingPeriodRepository) {
         this.billingPeriodRepository = billingPeriodRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<BillingPeriodEntity> list(Pageable pageable) {
+        UUID tenantId = TenantContext.requireTenantId();
+        return billingPeriodRepository.findByTenantIdOrderByStartDateDesc(tenantId, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -42,6 +50,16 @@ public class BillingPeriodManagementService {
         entity.setStartDate(startDate);
         entity.setEndDate(endDate);
         entity.setStatus(STATUS_OPEN);
+        return billingPeriodRepository.save(entity);
+    }
+
+    @Transactional
+    public BillingPeriodEntity close(UUID billingPeriodId) {
+        BillingPeriodEntity entity = get(billingPeriodId);
+        if (STATUS_CLOSED.equals(entity.getStatus())) {
+            throw new BillingPeriodAlreadyClosedException(billingPeriodId);
+        }
+        entity.setStatus(STATUS_CLOSED);
         return billingPeriodRepository.save(entity);
     }
 }

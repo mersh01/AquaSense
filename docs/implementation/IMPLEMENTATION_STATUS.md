@@ -37,16 +37,18 @@
 - **Monotonic sequence (FR-IOT-002)**: rejects non-increasing `sequenceNumber` when provided (`NON_MONOTONIC_SEQUENCE`).
 - **Billing periods (FR-BIL-002 partial)**: `V018` `billing_periods`, `POST/GET /api/v1/billing-periods`; consumption intervals/totals accept `billingPeriodId` (tenant timezone window).
 - **`TenantContextFilter`**: applies tenant context to `/api/v1/billing-periods`.
+- **Billing period controls**: `GET /api/v1/billing-periods` (list), `POST .../close` (idempotent 409 if already closed); `BillingPeriodTenantIsolationIntegrationTest`.
+- **Communication status (FR-IOT-008 partial)**: ingestion summary exposes `communicationStatus`, `lastSeenAt`, configurable `offlineThresholdHours` (default 72h).
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (51 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (53 tests) |
 | Web `typecheck` | **Passed** (prior; API additive field only) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
-2. Hardware-specific meter reset/rollover policies (OQ-01); billing period close controls and invoicing (Phase 8).
-3. Extended protocol validation (schema versioning, sequence gap / rollover rules).
+2. Hardware-specific meter reset/rollover policies (OQ-01); invoicing and tariff engine (Phase 8).
+3. Extended protocol validation (schema versioning, sequence gap / rollover rules); tenant-default offline thresholds in settings.

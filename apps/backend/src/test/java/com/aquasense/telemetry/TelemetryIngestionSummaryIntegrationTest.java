@@ -132,6 +132,8 @@ class TelemetryIngestionSummaryIntegrationTest extends PostgresIntegrationTest {
         assertThat(body.get("totalFailureCount").asInt()).isGreaterThanOrEqualTo(1);
         assertThat(body.get("lastReadingReceivedAt").asText()).isNotBlank();
         assertThat(body.get("latestIngestLagSeconds").isNumber()).isTrue();
+        assertThat(body.get("communicationStatus").asText()).isEqualTo("ONLINE");
+        assertThat(body.get("lastSeenAt").asText()).isNotBlank();
     }
 
     @Test

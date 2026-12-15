@@ -105,6 +105,63 @@ class TelemetryValidationIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void rejectsNonMonotonicSequenceNumber() throws Exception {
+        String measuredAt1 = Instant.parse("2026-01-04T10:00:00Z").toString();
+        String measuredAt2 = Instant.parse("2026-01-04T11:00:00Z").toString();
+        mockMvc.perform(post("/api/v1/telemetry/readings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "externalDeviceId": "%s",
+                                  "messageId": "msg-seq-10",
+                                  "readingValue": 10,
+                                  "readingUnit": "m3",
+                                  "measuredAt": "%s",
+                                  "sequenceNumber": 10
+                                }
+                                """
+                                        .formatted(externalDeviceId, measuredAt1))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/telemetry/readings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "externalDeviceId": "%s",
+                                  "messageId": "msg-seq-8",
+                                  "readingValue": 11,
+                                  "readingUnit": "m3",
+                                  "measuredAt": "%s",
+                                  "sequenceNumber": 8
+                                }
+                                """
+                                        .formatted(externalDeviceId, measuredAt2))
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
+
+        MvcResult failures = mockMvc.perform(get("/api/v1/telemetry/ingestion-failures")
+                        .param("deviceId", deviceId.toString())
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper
+                        .readTree(failures.getResponse().getContentAsString())
+                        .get("content")
+                        .get(0)
+                        .get("failureCode")
+                        .asText())
+                .isEqualTo("NON_MONOTONIC_SEQUENCE");
+    }
+
+    @Test
     void rejectsNegativeReadingWithoutPersistingMeterReading() throws Exception {
         String measuredAt = Instant.parse("2026-01-02T10:00:00Z").toString();
         mockMvc.perform(post("/api/v1/telemetry/readings")

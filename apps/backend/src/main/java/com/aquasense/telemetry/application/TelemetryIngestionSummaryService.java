@@ -30,10 +30,17 @@ public class TelemetryIngestionSummaryService {
         this.deviceQueryApi = deviceQueryApi;
     }
 
+    public static final long DEFAULT_OFFLINE_THRESHOLD_HOURS = 72;
+
     @Transactional(readOnly = true)
     public TelemetryIngestionSummary summarizeForDevice(UUID deviceId) {
+        return summarizeForDevice(deviceId, DEFAULT_OFFLINE_THRESHOLD_HOURS);
+    }
+
+    @Transactional(readOnly = true)
+    public TelemetryIngestionSummary summarizeForDevice(UUID deviceId, long offlineThresholdHours) {
         UUID tenantId = TenantContext.requireTenantId();
-        deviceQueryApi
+        var device = deviceQueryApi
                 .findById(tenantId, deviceId)
                 .orElseThrow(() -> new UnknownDeviceException(deviceId.toString()));
 
@@ -56,6 +63,12 @@ public class TelemetryIngestionSummaryService {
         Instant lastFailureAt =
                 latestFailure.map(f -> f.getReceivedAt()).orElse(null);
 
+        Instant lastSeenAt = device.lastSeenAt();
+        Long secondsSinceLastCommunication = lastSeenAt != null
+                ? Duration.between(lastSeenAt, Instant.now()).getSeconds()
+                : null;
+        DeviceCommunicationStatus communicationStatus = resolveCommunicationStatus(lastSeenAt, offlineThresholdHours);
+
         return new TelemetryIngestionSummary(
                 deviceId,
                 acceptedReadingCount,
@@ -64,7 +77,22 @@ public class TelemetryIngestionSummaryService {
                 lastReadingReceivedAt,
                 lastMeasuredAt,
                 latestIngestLagSeconds,
-                lastFailureAt);
+                lastFailureAt,
+                lastSeenAt,
+                secondsSinceLastCommunication,
+                offlineThresholdHours,
+                communicationStatus);
+    }
+
+    static DeviceCommunicationStatus resolveCommunicationStatus(Instant lastSeenAt, long offlineThresholdHours) {
+        if (lastSeenAt == null) {
+            return DeviceCommunicationStatus.NEVER_SEEN;
+        }
+        long thresholdSeconds = Math.max(1, offlineThresholdHours) * 3600L;
+        if (Duration.between(lastSeenAt, Instant.now()).getSeconds() > thresholdSeconds) {
+            return DeviceCommunicationStatus.OFFLINE;
+        }
+        return DeviceCommunicationStatus.ONLINE;
     }
 
     public record TelemetryIngestionSummary(
@@ -75,5 +103,9 @@ public class TelemetryIngestionSummaryService {
             Instant lastReadingReceivedAt,
             Instant lastMeasuredAt,
             Long latestIngestLagSeconds,
-            Instant lastFailureAt) {}
+            Instant lastFailureAt,
+            Instant lastSeenAt,
+            Long secondsSinceLastCommunication,
+            long offlineThresholdHours,
+            DeviceCommunicationStatus communicationStatus) {}
 }

@@ -111,9 +111,13 @@ public class TelemetryController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
     IngestionSummaryResponse ingestionSummary(
             @RequestParam(required = false) UUID deviceId,
-            @RequestParam(required = false) UUID serviceConnectionId) {
+            @RequestParam(required = false) UUID serviceConnectionId,
+            @RequestParam(required = false) Long offlineThresholdHours) {
         UUID resolved = deviceScopeResolver.resolveDeviceId(deviceId, serviceConnectionId);
-        var summary = ingestionSummaryService.summarizeForDevice(resolved);
+        long threshold = offlineThresholdHours != null
+                ? Math.min(Math.max(offlineThresholdHours, 1), 720)
+                : TelemetryIngestionSummaryService.DEFAULT_OFFLINE_THRESHOLD_HOURS;
+        var summary = ingestionSummaryService.summarizeForDevice(resolved, threshold);
         return IngestionSummaryResponse.from(summary);
     }
 
@@ -267,7 +271,11 @@ public class TelemetryController {
             Instant lastReadingReceivedAt,
             Instant lastMeasuredAt,
             Long latestIngestLagSeconds,
-            Instant lastFailureAt) {
+            Instant lastFailureAt,
+            Instant lastSeenAt,
+            Long secondsSinceLastCommunication,
+            long offlineThresholdHours,
+            String communicationStatus) {
         static IngestionSummaryResponse from(TelemetryIngestionSummaryService.TelemetryIngestionSummary summary) {
             return new IngestionSummaryResponse(
                     summary.deviceId(),
@@ -277,7 +285,11 @@ public class TelemetryController {
                     summary.lastReadingReceivedAt(),
                     summary.lastMeasuredAt(),
                     summary.latestIngestLagSeconds(),
-                    summary.lastFailureAt());
+                    summary.lastFailureAt(),
+                    summary.lastSeenAt(),
+                    summary.secondsSinceLastCommunication(),
+                    summary.offlineThresholdHours(),
+                    summary.communicationStatus().name());
         }
     }
 

@@ -84,5 +84,25 @@ class BillingPeriodIntegrationTest extends PostgresIntegrationTest {
                 .andReturn();
         assertThat(objectMapper.readTree(get.getResponse().getContentAsString()).get("name").asText())
                 .isEqualTo("Jan 2026");
+
+        mockMvc.perform(post("/api/v1/billing-periods/{id}/close", periodId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/billing-periods/{id}/close", periodId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()))
+                .andExpect(status().isConflict());
+
+        var list = mockMvc.perform(get("/api/v1/billing-periods")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(list.getResponse().getContentAsString()).get("totalElements").asInt())
+                .isEqualTo(1);
     }
 }

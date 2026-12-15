@@ -1,5 +1,6 @@
 package com.aquasense.device.api;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,5 +15,5 @@ public interface DeviceQueryApi {
      */
     DeviceRef requireActiveDeviceForServiceConnection(UUID tenantId, UUID serviceConnectionId);
 
-    record DeviceRef(UUID id, String externalDeviceId, String status) {}
+    record DeviceRef(UUID id, String externalDeviceId, String status, Instant lastSeenAt) {}
 }
