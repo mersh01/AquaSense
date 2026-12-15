@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: aquasense-postgres
+    environment:
+      POSTGRES_DB: ${AQUASENSE_DB_NAME:-aquasense}
+      POSTGRES_USER: ${AQUASENSE_DB_SUPERUSER:-aquasense}
+      POSTGRES_PASSWORD: ${AQUASENSE_DB_SUPERUSER_PASSWORD:-aquasense_dev_superuser}
+    ports:
+      - "${AQUASENSE_DB_PORT:-5432}:5432"
+    volumes:
+      - aquasense_pg_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AQUASENSE_DB_SUPERUSER:-aquasense} -d ${AQUASENSE_DB_NAME:-aquasense}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: aquasense-redis
+    ports:
+      - "${AQUASENSE_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  aquasense_pg_data:

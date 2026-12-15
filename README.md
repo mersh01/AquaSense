@@ -2,7 +2,7 @@
 
 ### Smart Water Management ERP & IoT Platform
 
-![Status](https://img.shields.io/badge/Status-Planning-blue)
+![Status](https://img.shields.io/badge/Status-Foundation%20In%20Progress-yellow)
 ![Architecture](https://img.shields.io/badge/Architecture-Modular%20Monolith-blue)
 ![Deployment](https://img.shields.io/badge/Deployment-Multi--Tenant%20SaaS-teal)
 ![Target](https://img.shields.io/badge/Target-National%20Scale-green)
@@ -17,9 +17,9 @@ AquaSense is designed for national-scale deployment, supporting independent wate
 
 ## Project Status
 
-**Current phase: Requirements, architecture and technical planning.**
+**Current phase: Phase 0 (discovery) completing — Phase 1 (project foundation) in progress.**
 
-The repository currently contains project documentation. Application implementation, infrastructure setup, integration testing and production deployment are planned. An existing physical smart water meter is intended for integration; its communication protocol and capabilities must be validated before software integration.
+The repository contains authoritative specifications plus an initial monorepo foundation (Spring Boot backend, Next.js web shell, Docker Compose for PostgreSQL/Redis, CI). Business modules, Keycloak integration, and IoT hardware adapters are not yet implemented. Physical meter protocol remains unverified — see `docs/integration/IOT_PROTOCOL.md`.
 
 ## Project Objectives
 
@@ -137,18 +137,22 @@ The repository is documentation-first. Read the specifications before implementi
 
 ```text
 AquaSense/
-├── AGENTS.md
-├── API_STANDARDS.md
-├── ARCHITECTURE.md
-├── DATABASE_DESIGN.md
-├── IMPLEMENTATION_ROADMAP.md
-├── README.md
-├── SECURITY.md
-├── dev-guide.md
-└── srs.md
+├── apps/
+│   ├── backend/                 # Spring Modulith ERP API
+│   └── web/                     # Next.js operations portal (foundation)
+├── infrastructure/docker/       # Postgres init scripts
+├── docs/
+│   ├── adr/                     # Architecture decision records
+│   ├── implementation/        # Status, RTM, test reports
+│   ├── integration/             # IoT protocol (pending hardware)
+│   └── operations/              # Local development guide
+├── scripts/                     # RTM generator
+├── compose.yaml
+├── .env.example
+└── (root specification *.md)
 ```
 
-Application directories will be introduced incrementally as implementation progresses.
+See `docs/operations/LOCAL_DEVELOPMENT.md` for build and run instructions.
 
 ## Getting Started
 
@@ -161,7 +165,11 @@ cd AquaSense
 
 Start by reviewing `srs.md`, `ARCHITECTURE.md`, `SECURITY.md`, `dev-guide.md` and `IMPLEMENTATION_ROADMAP.md`. AI coding agents must also follow `AGENTS.md`.
 
-There are currently no verified application build or startup commands. Runtime prerequisites, environment variables, database initialization and deployment instructions will be documented when the corresponding components are implemented.
+**Backend:** `cd apps/backend && ./mvnw test` (Java 21)  
+**Web:** `cd apps/web && npm run build`  
+**Infrastructure:** `docker compose up -d postgres redis`
+
+Full steps: `docs/operations/LOCAL_DEVELOPMENT.md`.
 
 ## Implementation Roadmap
 
