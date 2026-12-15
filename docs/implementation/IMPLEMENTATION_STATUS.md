@@ -38,7 +38,7 @@
 - **Billing periods (FR-BIL-002 partial)**: `V018` `billing_periods`, `POST/GET /api/v1/billing-periods`; consumption intervals/totals accept `billingPeriodId` (tenant timezone window).
 - **`TenantContextFilter`**: applies tenant context to `/api/v1/billing-periods`.
 - **Billing period controls**: `GET /api/v1/billing-periods` (list), `POST .../close` (idempotent 409 if already closed); `BillingPeriodTenantIsolationIntegrationTest`.
-- **Communication status (FR-IOT-008 partial)**: ingestion summary exposes `communicationStatus`, `lastSeenAt`, configurable `offlineThresholdHours` (default 72h).
+- **Communication status (FR-IOT-008 partial)**: ingestion summary exposes `communicationStatus`, `lastSeenAt`, configurable `offlineThresholdHours` (default 72h); device detail UI shows status.
 
 ## Evidence
 
