@@ -1,0 +1,110 @@
+const TENANT_HEADER = "x-tenant-id";
+
+export type ServiceConnection = {
+  id: string;
+  customerId: string;
+  accountId: string;
+  organizationUnitId: string;
+  connectionNumber: string;
+  serviceType: string;
+  status: string;
+  serviceAddress: string | null;
+};
+
+export type PagedConnections = {
+  content: ServiceConnection[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type ConnectionStatusHistory = {
+  id: string;
+  fromStatus: string | null;
+  toStatus: string;
+  changedAt: string;
+  notes: string | null;
+};
+
+async function tenantFetch(
+  tenantId: string,
+  path: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  headers.set(TENANT_HEADER, tenantId);
+  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
+}
+
+export async function listConnections(
+  tenantId: string,
+  page = 0,
+  size = 20,
+  status?: string,
+): Promise<PagedConnections> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (status) {
+    params.set("status", status);
+  }
+  const response = await tenantFetch(tenantId, `service-connections?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load connections (${response.status})`);
+  }
+  return response.json() as Promise<PagedConnections>;
+}
+
+export type CreateConnectionInput = {
+  customerId: string;
+  accountId: string;
+  organizationUnitId: string;
+  connectionNumber: string;
+  serviceType: string;
+  serviceAddress?: string;
+};
+
+export async function createConnection(
+  tenantId: string,
+  input: CreateConnectionInput,
+): Promise<ServiceConnection> {
+  const response = await tenantFetch(tenantId, "service-connections", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create connection (${response.status})`);
+  }
+  return response.json() as Promise<ServiceConnection>;
+}
+
+export async function updateConnectionStatus(
+  tenantId: string,
+  connectionId: string,
+  status: string,
+  notes?: string,
+): Promise<ServiceConnection> {
+  const response = await tenantFetch(tenantId, `service-connections/${connectionId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status, notes }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update connection (${response.status})`);
+  }
+  return response.json() as Promise<ServiceConnection>;
+}
+
+export async function fetchConnectionStatusHistory(
+  tenantId: string,
+  connectionId: string,
+): Promise<ConnectionStatusHistory[]> {
+  const response = await tenantFetch(
+    tenantId,
+    `service-connections/${connectionId}/status-history`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load status history (${response.status})`);
+  }
+  return response.json() as Promise<ConnectionStatusHistory[]>;
+}

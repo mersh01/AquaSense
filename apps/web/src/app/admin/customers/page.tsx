@@ -4,6 +4,7 @@ import { createCustomer, listCustomers, type Customer } from "@/lib/api/customer
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 export default function CustomersAdminPage() {
@@ -149,7 +150,14 @@ export default function CustomersAdminPage() {
             {customers.map((row) => (
               <tr key={row.id} className="border-b border-slate-100">
                 <td className="py-2">{row.customerNumber}</td>
-                <td className="py-2">{row.fullName}</td>
+                <td className="py-2">
+                  <Link
+                    href={`/admin/customers/${row.id}`}
+                    className="text-sky-800 hover:underline"
+                  >
+                    {row.fullName}
+                  </Link>
+                </td>
                 <td className="py-2">{row.customerType}</td>
                 <td className="py-2">{row.status}</td>
               </tr>

@@ -144,5 +144,30 @@ class ServiceConnectionIntegrationTest extends PostgresIntegrationTest {
         JsonNode body = objectMapper.readTree(connection.getResponse().getContentAsString());
         assertThat(body.get("connectionNumber").asText()).isEqualTo("SC-001");
         assertThat(body.get("organizationUnitId").asText()).isEqualTo(orgUnitId.toString());
+
+        UUID connectionId = UUID.fromString(body.get("id").asText());
+
+        mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                                        "/api/v1/service-connections/{id}", connectionId)
+                                .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                                .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"status":"SUSPENDED","notes":"Non-payment"}
+                                        """)
+                                .with(csrf()))
+                .andExpect(status().isOk());
+
+        MvcResult history = mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                                        "/api/v1/service-connections/{id}/status-history", connectionId)
+                                .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                                .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode historyBody = objectMapper.readTree(history.getResponse().getContentAsString());
+        assertThat(historyBody.isArray()).isTrue();
+        assertThat(historyBody.size()).isGreaterThanOrEqualTo(2);
     }
 }

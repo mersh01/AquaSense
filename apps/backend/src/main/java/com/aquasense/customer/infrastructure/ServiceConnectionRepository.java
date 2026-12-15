@@ -11,6 +11,10 @@ public interface ServiceConnectionRepository extends JpaRepository<ServiceConnec
 
     Page<ServiceConnectionEntity> findByTenantId(UUID tenantId, Pageable pageable);
 
+    Page<ServiceConnectionEntity> findByTenantIdAndStatus(UUID tenantId, String status, Pageable pageable);
+
+    Page<ServiceConnectionEntity> findByTenantIdAndCustomerId(UUID tenantId, UUID customerId, Pageable pageable);
+
     Optional<ServiceConnectionEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
     boolean existsByTenantIdAndConnectionNumber(UUID tenantId, String connectionNumber);

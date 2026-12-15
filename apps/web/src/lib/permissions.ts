@@ -10,6 +10,9 @@ export const Permission = {
   customerRead: "customer.read",
   customerCreate: "customer.create",
   customerUpdate: "customer.update",
+  connectionRead: "connection.read",
+  connectionCreate: "connection.create",
+  connectionUpdate: "connection.update",
 } as const;
 
 export function hasPermission(

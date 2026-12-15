@@ -8,30 +8,28 @@
 
 | Phase | Status |
 |---|---|
-| 0–3 | **Substantially complete** (deferred: OIDC CI smoke, async tenant jobs) |
-| 4 — Customers & connections | **In progress** |
+| 0–3 | **Substantially complete** |
+| 4 — Customers & connections | **In progress** — near Phase 4 exit criteria for core CRUD |
 
 ## Phase 4 completed (this iteration)
 
-- **`V010`**: `customer_accounts`, `service_connections` (text `service_address`; PostGIS `location` deferred).
-- **Default account** on customer registration (`{customerNumber}-A1`, type `WATER`).
-- **APIs**: `GET/POST /customers/{id}/accounts`, `GET/POST /service-connections` with org-unit scope on create.
-- **Customer search**: `q`, `status`, `customerType`, `organizationUnitId` on `GET /customers`.
-- **Permissions**: `connection.read/create/update` on tenant roles.
-- **Tests**: `ServiceConnectionIntegrationTest`, extended `CustomerIntegrationTest`.
+- **`V011`**: `service_connection_status_history` with RLS.
+- **Connection lifecycle (partial FR-CUS-005)**: validated status transitions, `PATCH /service-connections/{id}`, `GET .../status-history`; org scope on updates.
+- **Connection list filters**: `status`, `customerId`.
+- **Web**: `/admin/connections` (list, create, suspend/reconnect, history); `/admin/customers/[id]` accounts view; **Connections** nav link.
 
 ## Previously (Phase 4)
 
-- `V009` customers, admin UI, `CustomerIntegrationTest`.
+- `V009`/`V010`, customer search, accounts, connection create APIs, customer admin UI.
 
 ## Remaining (Phase 4)
 
 | Item | Status |
 |---|---|
-| PostGIS connection location | Deferred until PostGIS in CI/dev DB |
-| Connection lifecycle workflows (FR-CUS-005) | Not started |
-| Service-area filtering UX | Partial (API filter by org unit) |
+| PostGIS `location` on connections | Deferred |
+| Formal approval workflows for status changes | Future (workflow module) |
 | Customer documents | Not started |
+| Import (FR-CUS-007) | Not started |
 
 ## Evidence
 
@@ -42,6 +40,6 @@
 
 ## Next tasks
 
-1. Connection update/status transitions and history (FR-CUS-005 partial).
-2. Web UI for service connections.
-3. `customer_accounts` detail on customer profile in UI.
+1. Close FR-CUS-002/003/004 in RTM after final acceptance review.
+2. Customer–connection association UI on customer detail.
+3. Phase 5 device registry (per roadmap) when Phase 4 exit criteria signed off.

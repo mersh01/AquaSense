@@ -5,6 +5,8 @@ import com.aquasense.customer.infrastructure.CustomerAccountRepository;
 import com.aquasense.customer.infrastructure.CustomerRepository;
 import com.aquasense.customer.infrastructure.ServiceConnectionEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionRepository;
+import com.aquasense.customer.infrastructure.ServiceConnectionStatusHistoryEntity;
+import com.aquasense.customer.infrastructure.ServiceConnectionStatusHistoryRepository;
 import com.aquasense.organization.api.OrganizationHierarchyApi;
 import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
 import com.aquasense.shared.tenant.TenantContext;
@@ -21,6 +23,7 @@ public class ServiceConnectionManagementService {
     public static final String STATUS_ACTIVE = "ACTIVE";
 
     private final ServiceConnectionRepository connectionRepository;
+    private final ServiceConnectionStatusHistoryRepository statusHistoryRepository;
     private final CustomerAccountRepository accountRepository;
     private final CustomerRepository customerRepository;
     private final OrganizationHierarchyApi organizationHierarchyApi;
@@ -29,12 +32,14 @@ public class ServiceConnectionManagementService {
 
     public ServiceConnectionManagementService(
             ServiceConnectionRepository connectionRepository,
+            ServiceConnectionStatusHistoryRepository statusHistoryRepository,
             CustomerAccountRepository accountRepository,
             CustomerRepository customerRepository,
             OrganizationHierarchyApi organizationHierarchyApi,
             OrganizationUnitAccessEvaluator unitAccessEvaluator,
             CustomerAccessContext accessContext) {
         this.connectionRepository = connectionRepository;
+        this.statusHistoryRepository = statusHistoryRepository;
         this.accountRepository = accountRepository;
         this.customerRepository = customerRepository;
         this.organizationHierarchyApi = organizationHierarchyApi;
@@ -43,9 +48,25 @@ public class ServiceConnectionManagementService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ServiceConnectionEntity> list(Pageable pageable) {
+    public Page<ServiceConnectionEntity> list(String status, UUID customerId, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
+        if (status != null && !status.isBlank() && customerId != null) {
+            throw new IllegalArgumentException("Use either status or customerId filter, not both");
+        }
+        if (status != null && !status.isBlank()) {
+            return connectionRepository.findByTenantIdAndStatus(tenantId, status, pageable);
+        }
+        if (customerId != null) {
+            return connectionRepository.findByTenantIdAndCustomerId(tenantId, customerId, pageable);
+        }
         return connectionRepository.findByTenantId(tenantId, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<ServiceConnectionStatusHistoryEntity> statusHistory(UUID connectionId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        get(connectionId);
+        return statusHistoryRepository.findByTenantIdAndConnectionIdOrderByChangedAtDesc(tenantId, connectionId);
     }
 
     @Transactional(readOnly = true)
@@ -95,6 +116,48 @@ public class ServiceConnectionManagementService {
         entity.setStatus(STATUS_ACTIVE);
         entity.setServiceAddress(serviceAddress);
         entity.setInstalledAt(java.time.Instant.now());
-        return connectionRepository.save(entity);
+        ServiceConnectionEntity saved = connectionRepository.save(entity);
+        recordStatusChange(tenantId, saved.getId(), null, STATUS_ACTIVE, userId, "Connection registered");
+        return saved;
+    }
+
+    @Transactional
+    public ServiceConnectionEntity update(
+            UUID connectionId, String status, String serviceAddress, String notes) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = accessContext.requireUserId(tenantId);
+        ServiceConnectionEntity entity = get(connectionId);
+
+        unitAccessEvaluator.assertCanManage(userId, tenantId, entity.getOrganizationUnitId());
+
+        if (status != null) {
+            ServiceConnectionStatusTransitions.validateTransition(entity.getStatus(), status);
+            if (!status.equals(entity.getStatus())) {
+                String from = entity.getStatus();
+                entity.setStatus(status);
+                recordStatusChange(tenantId, connectionId, from, status, userId, notes);
+            }
+        }
+        if (serviceAddress != null) {
+            entity.setServiceAddress(serviceAddress);
+        }
+        return entity;
+    }
+
+    private void recordStatusChange(
+            UUID tenantId,
+            UUID connectionId,
+            String fromStatus,
+            String toStatus,
+            UUID userId,
+            String notes) {
+        ServiceConnectionStatusHistoryEntity history = new ServiceConnectionStatusHistoryEntity();
+        history.setTenantId(tenantId);
+        history.setConnectionId(connectionId);
+        history.setFromStatus(fromStatus);
+        history.setToStatus(toStatus);
+        history.setChangedByUserId(userId);
+        history.setNotes(notes);
+        statusHistoryRepository.save(history);
     }
 }

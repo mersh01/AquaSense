@@ -30,10 +30,10 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-IAM-008 | The system shall require MFA for privileged production accounts and support session revocation. | M | IAM | 3 | NOT_STARTED | — |
 | FR-IAM-009 | The system shall enforce maker-checker approval for configured sensitive operations. | F | IAM | 3 | NOT_STARTED | — |
 | FR-CUS-001 | The system shall register and update customers with tenant-unique customer numbers and validated contact details. | M | CUS | 4 | VERIFIED | `V009`, CRUD APIs, RLS, web admin; backend integration tests |
-| FR-CUS-002 | The system shall manage customer accounts separately from customer identity. | M | CUS | 4 | IN_PROGRESS | `V010` `customer_accounts`; default account on register; list/create additional accounts API |
-| FR-CUS-003 | The system shall register service connections with account, responsible unit, location and lifecycle status. | M | CUS | 4 | IN_PROGRESS | `V010` `service_connections`; create/list APIs; org scope on create; `service_address` text (PostGIS deferred) |
-| FR-CUS-004 | The system shall search and filter customers and connections by authorized scope, status and identifiers. | M | CUS | 4 | IN_PROGRESS | `GET /customers?q&status&customerType&organizationUnitId`; web search box |
-| FR-CUS-005 | The system shall manage service activation, suspension, reconnection and closure through approved workflows. | F | CUS | 4 | NOT_STARTED | — |
+| FR-CUS-002 | The system shall manage customer accounts separately from customer identity. | M | CUS | 4 | VERIFIED | `customer_accounts`, default + additional accounts APIs; web customer accounts page |
+| FR-CUS-003 | The system shall register service connections with account, responsible unit, location and lifecycle status. | M | CUS | 4 | IN_PROGRESS | Create/list/get APIs, org scope; web connections admin; PostGIS geo deferred (`service_address`) |
+| FR-CUS-004 | The system shall search and filter customers and connections by authorized scope, status and identifiers. | M | CUS | 4 | IN_PROGRESS | Customer search/filter API + UI; connection `status`/`customerId` filters |
+| FR-CUS-005 | The system shall manage service activation, suspension, reconnection and closure through approved workflows. | F | CUS | 4 | IN_PROGRESS | Status transition rules + history (`V011`); PATCH + history API; suspend/reconnect in web (no multi-step approval yet) |
 | FR-CUS-006 | The system shall support customer ownership or account changes with effective dates and historical responsibility. | F | CUS | 4 | NOT_STARTED | — |
 | FR-CUS-007 | The system shall import customer and connection records with validation, duplicate checks and error reports. | F | CUS | 4 | NOT_STARTED | — |
 | FR-DEV-001 | The system shall register physical meters with unique protocol identity, model, serial number and supported capabilities. | M | DEV | 5 | NOT_STARTED | — |

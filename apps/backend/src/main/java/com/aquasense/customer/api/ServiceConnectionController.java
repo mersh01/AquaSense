@@ -2,6 +2,7 @@ package com.aquasense.customer.api;
 
 import com.aquasense.customer.application.ServiceConnectionManagementService;
 import com.aquasense.customer.infrastructure.ServiceConnectionEntity;
+import com.aquasense.customer.infrastructure.ServiceConnectionStatusHistoryEntity;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -13,6 +14,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -38,9 +40,14 @@ public class ServiceConnectionController {
     @GetMapping
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.read')")
     PagedServiceConnectionResponse list(
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) UUID customerId) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<ServiceConnectionEntity> result = connectionManagementService.list(
+                status,
+                customerId,
                 PageRequest.of(page, safeSize, Sort.by("connectionNumber").ascending()));
         return PagedServiceConnectionResponse.from(result);
     }
@@ -63,6 +70,45 @@ public class ServiceConnectionController {
                 request.serviceType(),
                 request.serviceAddress());
         return ServiceConnectionResponse.from(created);
+    }
+
+    @PatchMapping("/{connectionId}")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.update')")
+    ServiceConnectionResponse update(
+            @PathVariable UUID connectionId, @Valid @RequestBody UpdateServiceConnectionRequest request) {
+        ServiceConnectionEntity updated = connectionManagementService.update(
+                connectionId, request.status(), request.serviceAddress(), request.notes());
+        return ServiceConnectionResponse.from(updated);
+    }
+
+    @GetMapping("/{connectionId}/status-history")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.read')")
+    java.util.List<ConnectionStatusHistoryResponse> statusHistory(@PathVariable UUID connectionId) {
+        return connectionManagementService.statusHistory(connectionId).stream()
+                .map(ConnectionStatusHistoryResponse::from)
+                .toList();
+    }
+
+    public record UpdateServiceConnectionRequest(
+            @Pattern(regexp = "PENDING|ACTIVE|SUSPENDED|DISCONNECTED|CLOSED") String status,
+            @Size(max = 2000) String serviceAddress,
+            @Size(max = 500) String notes) {
+    }
+
+    public record ConnectionStatusHistoryResponse(
+            UUID id,
+            String fromStatus,
+            String toStatus,
+            java.time.Instant changedAt,
+            String notes) {
+        static ConnectionStatusHistoryResponse from(ServiceConnectionStatusHistoryEntity entity) {
+            return new ConnectionStatusHistoryResponse(
+                    entity.getId(),
+                    entity.getFromStatus(),
+                    entity.getToStatus(),
+                    entity.getChangedAt(),
+                    entity.getNotes());
+        }
     }
 
     public record CreateServiceConnectionRequest(

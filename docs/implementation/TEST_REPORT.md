@@ -13,8 +13,8 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, V010 accounts/connections) |
-| Web | `npm run typecheck` + `npm run build` | customer search UI | **PASS** |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-15, V011 connection lifecycle) |
+| Web | `npm run typecheck` + `npm run build` | connections + customer accounts pages | **PASS** |
 
 ### Backend test classes (35 tests)
 

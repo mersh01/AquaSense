@@ -55,6 +55,25 @@ export type CreateCustomerInput = {
   address?: string;
 };
 
+export type CustomerAccount = {
+  id: string;
+  customerId: string;
+  accountNumber: string;
+  accountType: string;
+  status: string;
+};
+
+export async function listCustomerAccounts(
+  tenantId: string,
+  customerId: string,
+): Promise<CustomerAccount[]> {
+  const response = await tenantFetch(tenantId, `customers/${customerId}/accounts`);
+  if (!response.ok) {
+    throw new Error(`Failed to load accounts (${response.status})`);
+  }
+  return response.json() as Promise<CustomerAccount[]>;
+}
+
 export async function createCustomer(
   tenantId: string,
   input: CreateCustomerInput,

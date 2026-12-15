@@ -67,3 +67,10 @@ class InvalidOrganizationUnitException extends RuntimeException {
         super("Organization unit not found in tenant: " + organizationUnitId);
     }
 }
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidConnectionStatusTransitionException extends RuntimeException {
+    InvalidConnectionStatusTransitionException(String fromStatus, String toStatus) {
+        super("Invalid connection status transition: " + fromStatus + " -> " + toStatus);
+    }
+}
