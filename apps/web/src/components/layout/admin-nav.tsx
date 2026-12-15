@@ -16,6 +16,7 @@ export function AdminNav() {
   const [customersVisible, setCustomersVisible] = useState(true);
   const [connectionsVisible, setConnectionsVisible] = useState(true);
   const [devicesVisible, setDevicesVisible] = useState(true);
+  const [billingVisible, setBillingVisible] = useState(true);
 
   useEffect(() => {
     function refresh() {
@@ -25,6 +26,7 @@ export function AdminNav() {
         setCustomersVisible(true);
         setConnectionsVisible(true);
         setDevicesVisible(true);
+        setBillingVisible(true);
         return;
       }
       void fetchCurrentUserPermissions(tenantId)
@@ -35,12 +37,18 @@ export function AdminNav() {
           setCustomersVisible(hasPermission(result.permissionCodes, Permission.customerRead));
           setConnectionsVisible(hasPermission(result.permissionCodes, Permission.connectionRead));
           setDevicesVisible(hasPermission(result.permissionCodes, Permission.deviceRead));
+          setBillingVisible(
+            hasPermission(result.permissionCodes, Permission.billingInvoiceRead) ||
+              hasPermission(result.permissionCodes, Permission.billingPreviewRead) ||
+              hasPermission(result.permissionCodes, Permission.billingPeriodRead),
+          );
         })
         .catch(() => {
           setOrganizationVisible(true);
           setCustomersVisible(true);
           setConnectionsVisible(true);
           setDevicesVisible(true);
+          setBillingVisible(true);
         });
     }
     refresh();
@@ -48,12 +56,23 @@ export function AdminNav() {
     return () => window.removeEventListener("aquasense-tenant-changed", refresh);
   }, []);
 
-  if (!organizationVisible && !customersVisible && !connectionsVisible && !devicesVisible) {
+  if (
+    !organizationVisible &&
+    !customersVisible &&
+    !connectionsVisible &&
+    !devicesVisible &&
+    !billingVisible
+  ) {
     return null;
   }
 
   return (
     <>
+      {billingVisible ? (
+        <Link href="/admin/billing" className="text-slate-600 hover:text-sky-800">
+          Billing
+        </Link>
+      ) : null}
       {devicesVisible ? (
         <Link href="/admin/devices" className="text-slate-600 hover:text-sky-800">
           Devices

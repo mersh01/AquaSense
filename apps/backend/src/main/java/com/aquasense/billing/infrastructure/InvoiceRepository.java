@@ -3,8 +3,11 @@ package com.aquasense.billing.infrastructure;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface InvoiceRepository extends JpaRepository<InvoiceEntity, UUID> {
@@ -15,4 +18,15 @@ public interface InvoiceRepository extends JpaRepository<InvoiceEntity, UUID> {
             UUID tenantId, UUID billingPeriodId, UUID serviceConnectionId);
 
     Page<InvoiceEntity> findByTenantIdOrderByCreatedAtDesc(UUID tenantId, Pageable pageable);
+
+    Page<InvoiceEntity> findByTenantIdAndBillingPeriodIdOrderByCreatedAtDesc(
+            UUID tenantId, UUID billingPeriodId, Pageable pageable);
+
+    @Query(
+            """
+            SELECT i.serviceConnectionId FROM InvoiceEntity i
+            WHERE i.tenantId = :tenantId AND i.billingPeriodId = :billingPeriodId
+            """)
+    Set<UUID> findServiceConnectionIdsByTenantIdAndBillingPeriodId(
+            @Param("tenantId") UUID tenantId, @Param("billingPeriodId") UUID billingPeriodId);
 }

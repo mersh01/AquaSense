@@ -24,6 +24,7 @@ import java.net.URI;
             BillingPeriodController.class,
             TariffPlanController.class,
             BillingChargePreviewController.class,
+            BillingIssuanceExceptionController.class,
             InvoiceController.class
         })
 public class BillingApiExceptionHandler {

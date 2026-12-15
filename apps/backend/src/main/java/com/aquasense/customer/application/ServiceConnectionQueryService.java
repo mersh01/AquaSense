@@ -3,6 +3,8 @@ package com.aquasense.customer.application;
 import com.aquasense.customer.api.ServiceConnectionQueryApi;
 import com.aquasense.customer.infrastructure.ServiceConnectionEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,5 +27,18 @@ public class ServiceConnectionQueryService implements ServiceConnectionQueryApi 
                 connectionRepository.findByTenantIdAndId(tenantId, serviceConnectionId);
         return entity.map(e -> new ServiceConnectionRef(
                 e.getId(), e.getCustomerId(), e.getAccountId(), e.getOrganizationUnitId(), e.getStatus()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ServiceConnectionRef> listConnections(UUID tenantId, Pageable pageable, String status) {
+        return connectionRepository
+                .search(tenantId, status, null, null, pageable)
+                .map(e -> new ServiceConnectionRef(
+                        e.getId(),
+                        e.getCustomerId(),
+                        e.getAccountId(),
+                        e.getOrganizationUnitId(),
+                        e.getStatus()));
     }
 }

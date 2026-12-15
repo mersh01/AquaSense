@@ -43,17 +43,19 @@
 - **Tariff plans (FR-BIL-001 partial)**: `V019` `tariff_plans` / `tariff_rules`; `GET/POST /api/v1/tariff-plans` with linear rule; tenant isolation tests.
 - **Charge preview (FR-BIL-003 partial)**: `GET /api/v1/billing/charge-preview` (linear tariff × billable consumption + fixed charge); `TelemetryConsumptionQueryApi`; `billing.preview.read`; modulith-safe `BillingPeriodQueryApi` on `platform :: api`.
 - **Invoice issuance (FR-BIL-004 partial)**: `V021` `invoices`, `invoice_items`, `billing_invoice_sequences`; `POST/GET /api/v1/billing/invoices`; per-tenant sequential numbers; duplicate period+connection guard (409); rejects closed periods (422); line items + consumption/tariff snapshot on header; `billing.invoice.read` / `billing.invoice.issue`; shared `BillingChargeCalculationService` with preview; `ServiceConnectionQueryApi` for customer linkage.
+- **Issuance exceptions (FR-BIL-005 partial)**: `GET /api/v1/billing/issuance-exceptions` for open periods lists active connections missing invoices (`MISSING_INVOICE`, `NO_ACTIVE_METER`); invoice list filter `billingPeriodId`; `ServiceConnectionQueryApi.listConnections`; `DeviceQueryApi.findActiveDeviceForServiceConnection`.
+- **Web billing (Phase 8 UI partial)**: `/admin/billing` period selector, issuance exceptions, invoice list, issue form; `/admin/billing/invoices/[id]` detail; nav gated by billing permissions.
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (60 tests) |
-| Web `typecheck` | **Passed** (prior; API additive field only) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (61 tests) |
+| Web `typecheck` | **Passed** (billing admin pages) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
-3. Billing exception reporting and bulk/async issuance (FR-BIL-005, FR-BIL-008); invoice list UI; tax/subsidy policy (FR-BIL-009 / OQ-04).
+3. Bulk/async invoice issuance (FR-BIL-008); richer exception scan/pagination; tax/subsidy policy (FR-BIL-009 / OQ-04).
 4. Extended protocol validation (schema versioning, sequence gap / rollover rules); tiered tariff rules and tariff versioning workflows.

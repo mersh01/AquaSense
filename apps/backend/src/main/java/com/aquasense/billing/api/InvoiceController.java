@@ -55,10 +55,13 @@ public class InvoiceController {
 
     @GetMapping
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.read')")
-    PagedInvoiceResponse list(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+    PagedInvoiceResponse list(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) UUID billingPeriodId) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-        Page<InvoiceEntity> result =
-                queryService.list(PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
+        Page<InvoiceEntity> result = queryService.list(
+                billingPeriodId, PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
         return PagedInvoiceResponse.from(result);
     }
 

@@ -10,6 +10,8 @@ public interface DeviceQueryApi {
 
     Optional<DeviceRef> findById(UUID tenantId, UUID deviceId);
 
+    Optional<DeviceRef> findActiveDeviceForServiceConnection(UUID tenantId, UUID serviceConnectionId);
+
     /**
      * Resolves the device with an ACTIVE installation on the given connection within the tenant.
      */

@@ -45,19 +45,27 @@ public class DeviceQueryService implements DeviceQueryApi {
 
     @Override
     @Transactional(readOnly = true)
-    public DeviceRef requireActiveDeviceForServiceConnection(UUID tenantId, UUID serviceConnectionId) {
+    public Optional<DeviceRef> findActiveDeviceForServiceConnection(UUID tenantId, UUID serviceConnectionId) {
         if (serviceConnectionQueryApi.findConnection(tenantId, serviceConnectionId).isEmpty()) {
-            throw new UnknownServiceConnectionException(serviceConnectionId);
+            return Optional.empty();
         }
         var activeInstallation = installationRepository
                 .findByTenantIdAndServiceConnectionIdOrderByInstalledAtDesc(tenantId, serviceConnectionId)
                 .stream()
                 .filter(i -> DeviceInstallationManagementService.STATUS_ACTIVE.equals(i.getInstallationStatus()))
-                .findFirst()
-                .orElseThrow(() -> new NoActiveMeterOnConnectionException(serviceConnectionId));
+                .findFirst();
+        if (activeInstallation.isEmpty()) {
+            return Optional.empty();
+        }
         return deviceRepository
-                .findByTenantIdAndId(tenantId, activeInstallation.getDeviceId())
-                .map(this::toRef)
+                .findByTenantIdAndId(tenantId, activeInstallation.get().getDeviceId())
+                .map(this::toRef);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DeviceRef requireActiveDeviceForServiceConnection(UUID tenantId, UUID serviceConnectionId) {
+        return findActiveDeviceForServiceConnection(tenantId, serviceConnectionId)
                 .orElseThrow(() -> new NoActiveMeterOnConnectionException(serviceConnectionId));
     }
 

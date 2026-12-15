@@ -1,0 +1,209 @@
+const TENANT_HEADER = "x-tenant-id";
+
+export type BillingPeriod = {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  status: string;
+  createdAt: string;
+};
+
+export type PagedBillingPeriods = {
+  content: BillingPeriod[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type TariffPlanSummary = {
+  id: string;
+  name: string;
+  code: string;
+  status: string;
+  effectiveFrom: string;
+  effectiveUntil: string | null;
+  createdAt: string;
+};
+
+export type PagedTariffPlans = {
+  content: TariffPlanSummary[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type InvoiceSummary = {
+  id: string;
+  invoiceNumber: string;
+  billingPeriodId: string;
+  serviceConnectionId: string;
+  issueDate: string;
+  dueDate: string;
+  totalAmount: string;
+  currencyCode: string;
+  status: string;
+  createdAt: string;
+};
+
+export type PagedInvoices = {
+  content: InvoiceSummary[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type InvoiceItem = {
+  id: string;
+  lineNumber: number;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  amount: string;
+  itemType: string;
+};
+
+export type InvoiceDetail = InvoiceSummary & {
+  customerId: string;
+  customerAccountId: string;
+  deviceId: string;
+  tariffPlanId: string;
+  subtotal: string;
+  taxAmount: string;
+  paidAmount: string;
+  tariffCode: string;
+  tariffName: string;
+  consumptionUnit: string | null;
+  billableConsumption: string;
+  unitPrice: string;
+  fixedCharge: string;
+  measuredFrom: string;
+  measuredTo: string;
+  items: InvoiceItem[];
+};
+
+export type IssuanceException = {
+  serviceConnectionId: string;
+  customerId: string;
+  customerAccountId: string;
+  organizationUnitId: string;
+  connectionStatus: string;
+  exceptionCodes: string[];
+};
+
+export type IssuanceExceptionReport = {
+  billingPeriodId: string;
+  billingPeriodName: string;
+  page: number;
+  size: number;
+  scannedConnections: number;
+  totalPages: number;
+  exceptions: IssuanceException[];
+};
+
+export type IssueInvoiceInput = {
+  tariffPlanId: string;
+  billingPeriodId: string;
+  serviceConnectionId: string;
+  issueDate?: string;
+  dueDate?: string;
+};
+
+async function tenantFetch(
+  tenantId: string,
+  path: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  headers.set(TENANT_HEADER, tenantId);
+  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
+}
+
+export async function listBillingPeriods(
+  tenantId: string,
+  page = 0,
+  size = 20,
+): Promise<PagedBillingPeriods> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  const response = await tenantFetch(tenantId, `billing-periods?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load billing periods (${response.status})`);
+  }
+  return response.json() as Promise<PagedBillingPeriods>;
+}
+
+export async function listTariffPlans(
+  tenantId: string,
+  page = 0,
+  size = 20,
+): Promise<PagedTariffPlans> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  const response = await tenantFetch(tenantId, `tariff-plans?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load tariff plans (${response.status})`);
+  }
+  return response.json() as Promise<PagedTariffPlans>;
+}
+
+export async function listInvoices(
+  tenantId: string,
+  options?: { page?: number; size?: number; billingPeriodId?: string },
+): Promise<PagedInvoices> {
+  const params = new URLSearchParams({
+    page: String(options?.page ?? 0),
+    size: String(options?.size ?? 20),
+  });
+  if (options?.billingPeriodId) {
+    params.set("billingPeriodId", options.billingPeriodId);
+  }
+  const response = await tenantFetch(tenantId, `billing/invoices?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load invoices (${response.status})`);
+  }
+  return response.json() as Promise<PagedInvoices>;
+}
+
+export async function getInvoice(tenantId: string, invoiceId: string): Promise<InvoiceDetail> {
+  const response = await tenantFetch(tenantId, `billing/invoices/${invoiceId}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load invoice (${response.status})`);
+  }
+  return response.json() as Promise<InvoiceDetail>;
+}
+
+export async function issueInvoice(
+  tenantId: string,
+  input: IssueInvoiceInput,
+): Promise<InvoiceDetail> {
+  const response = await tenantFetch(tenantId, "billing/invoices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Issue invoice failed (${response.status})`);
+  }
+  return response.json() as Promise<InvoiceDetail>;
+}
+
+export async function fetchIssuanceExceptions(
+  tenantId: string,
+  billingPeriodId: string,
+  page = 0,
+  size = 50,
+): Promise<IssuanceExceptionReport> {
+  const params = new URLSearchParams({
+    billingPeriodId,
+    page: String(page),
+    size: String(size),
+  });
+  const response = await tenantFetch(tenantId, `billing/issuance-exceptions?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load issuance exceptions (${response.status})`);
+  }
+  return response.json() as Promise<IssuanceExceptionReport>;
+}

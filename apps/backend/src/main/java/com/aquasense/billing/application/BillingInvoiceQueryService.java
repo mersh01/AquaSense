@@ -18,15 +18,25 @@ public class BillingInvoiceQueryService {
 
     private final InvoiceRepository invoiceRepository;
     private final InvoiceItemRepository invoiceItemRepository;
+    private final BillingPeriodManagementService billingPeriodManagementService;
 
-    public BillingInvoiceQueryService(InvoiceRepository invoiceRepository, InvoiceItemRepository invoiceItemRepository) {
+    public BillingInvoiceQueryService(
+            InvoiceRepository invoiceRepository,
+            InvoiceItemRepository invoiceItemRepository,
+            BillingPeriodManagementService billingPeriodManagementService) {
         this.invoiceRepository = invoiceRepository;
         this.invoiceItemRepository = invoiceItemRepository;
+        this.billingPeriodManagementService = billingPeriodManagementService;
     }
 
     @Transactional(readOnly = true)
-    public Page<InvoiceEntity> list(Pageable pageable) {
+    public Page<InvoiceEntity> list(UUID billingPeriodId, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
+        if (billingPeriodId != null) {
+            billingPeriodManagementService.get(billingPeriodId);
+            return invoiceRepository.findByTenantIdAndBillingPeriodIdOrderByCreatedAtDesc(
+                    tenantId, billingPeriodId, pageable);
+        }
         return invoiceRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable);
     }
 
