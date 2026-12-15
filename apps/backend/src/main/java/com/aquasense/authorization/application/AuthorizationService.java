@@ -28,8 +28,11 @@ public class AuthorizationService implements AuthorizationApi {
     public static final String ROLE_TENANT_MEMBER = "TENANT_MEMBER";
     public static final String ROLE_TENANT_ADMIN = "TENANT_ADMIN";
 
-    private static final List<String> TENANT_MEMBER_PERMISSIONS =
-            List.of("organization.read", "tenant.settings.read", "role.read");
+    private static final List<String> TENANT_MEMBER_PERMISSIONS = List.of(
+            "organization.read",
+            "tenant.settings.read",
+            "role.read",
+            "customer.read");
 
     private static final List<String> TENANT_ADMIN_PERMISSIONS = List.of(
             "organization.read",
@@ -38,7 +41,10 @@ public class AuthorizationService implements AuthorizationApi {
             "tenant.settings.manage",
             "role.read",
             "role.manage",
-            "tenant.membership.manage");
+            "tenant.membership.manage",
+            "customer.read",
+            "customer.create",
+            "customer.update");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;

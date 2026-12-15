@@ -4,11 +4,7 @@ import { fetchMyTenants, type MyTenantMembership } from "@/lib/api/tenants";
 import { getDevTenantId, setDevTenantId } from "@/lib/dev/tenant-session";
 import { useEffect, useState } from "react";
 
-type ActiveTenantPickerProps = {
-  onTenantSelected?: (tenantId: string) => void;
-};
-
-export function ActiveTenantPicker({ onTenantSelected }: ActiveTenantPickerProps) {
+export function ActiveTenantPicker() {
   const [memberships, setMemberships] = useState<MyTenantMembership[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -25,7 +21,6 @@ export function ActiveTenantPicker({ onTenantSelected }: ActiveTenantPickerProps
         if (initial) {
           setSelectedId(initial);
           setDevTenantId(initial);
-          onTenantSelected?.(initial);
         }
       })
       .catch((error: unknown) => {
@@ -34,8 +29,6 @@ export function ActiveTenantPicker({ onTenantSelected }: ActiveTenantPickerProps
           error instanceof Error ? error.message : "Could not load memberships",
         );
       });
-    // Initial load only; parent supplies stable callback via ref pattern if needed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (loadError) {
@@ -55,10 +48,9 @@ export function ActiveTenantPicker({ onTenantSelected }: ActiveTenantPickerProps
     <MembershipSelect
       memberships={memberships}
       selectedId={selectedId}
-      onChange={(tenantId) => {
+        onChange={(tenantId) => {
         setSelectedId(tenantId);
         setDevTenantId(tenantId);
-        onTenantSelected?.(tenantId);
       }}
     />
   );

@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-15  
 **Repository branch:** `main` (ahead of `origin/main`)  
-**Phase:** 3 in progress
+**Phase:** 4 started (customers); Phase 3 substantially complete
 
 ## Summary
 
@@ -10,35 +10,37 @@
 |---|---|
 | 0–1 | **Complete** |
 | 2 — Tenancy & organization | **Complete** (async tenant context deferred) |
-| 3 — Identity & authorization | **In progress** |
+| 3 — Identity & authorization | **Substantially complete** (OIDC CI smoke deferred) |
+| 4 — Customers | **In progress** — FR-CUS-001 foundation |
 
-## Phase 3 completed (this iteration)
+## Phase 4 completed (this iteration)
 
-- **`GET /api/v1/users/me/tenants`**: active memberships with tenant name/code (active tenants only).
-- **`V008`**: `SELF` and `ASSIGNED_RESOURCE` scopes; `resource_type` / `resource_id` on `user_roles`.
-- **Web `ActiveTenantPicker`**: loads memberships via BFF; syncs session tenant + refreshes permission-aware nav.
+- **`V009__customers`**: `customers` table + RLS + `customer.*` permissions.
+- **Customer** Spring Modulith module: paginated list, get, create, patch with permission checks.
+- **Web**: `/admin/customers`, header tenant picker + permission-aware **Customers** nav link.
+- **Tests**: `CustomerIntegrationTest` (register + tenant isolation).
 
-## Previously delivered (Phase 3)
+## Phase 3 closure notes
 
-- Roles, org scope, OIDC, delegation, permission-aware UI, `V006`/`V007`, platform `initialRoleCode`.
+Delivered: Keycloak/OIDC path, memberships, roles/permissions, org scope, delegation, `/users/me/*`, permission-aware UI. Deferred: automated full-stack OIDC CI, async tenant context for jobs.
 
-## Remaining (Phase 3)
+## Remaining (Phase 4)
 
 | Item | Status |
 |---|---|
-| Per-resource `ASSIGNED_RESOURCE` enforcement (customers, meters, etc.) | Blocked on Phase 4 modules |
-| Full-stack OIDC E2E in CI | Manual verification only |
-| Async tenant context for jobs/events | Backlog |
+| FR-CUS-002 customer accounts | Not started |
+| FR-CUS-003 service connections | Not started |
+| FR-CUS-004 search/filter by scope | Not started |
 
 ## Evidence
 
 | Check | Result (2026-12-15) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (30 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (32 tests) |
 | Web `typecheck` + `build` | **Passed** |
 
 ## Next tasks
 
-1. Permission-aware navigation tied to selected tenant across admin shell (not only org page).
-2. Phase 4 customer module groundwork when roadmap advances.
-3. Optional: CI job with Keycloak + `oidc` profile smoke test.
+1. `customer_accounts` + default account on registration (FR-CUS-002).
+2. `service_connections` with `organization_unit_id` (FR-CUS-003).
+3. Customer search/filter API (FR-CUS-004).

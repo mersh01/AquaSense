@@ -1,0 +1,69 @@
+const TENANT_HEADER = "x-tenant-id";
+
+export type Customer = {
+  id: string;
+  customerNumber: string;
+  customerType: string;
+  fullName: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  status: string;
+};
+
+export type PagedCustomers = {
+  content: Customer[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+async function tenantFetch(
+  tenantId: string,
+  path: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  headers.set(TENANT_HEADER, tenantId);
+  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
+}
+
+export async function listCustomers(
+  tenantId: string,
+  page = 0,
+  size = 20,
+): Promise<PagedCustomers> {
+  const response = await tenantFetch(
+    tenantId,
+    `customers?page=${page}&size=${size}`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load customers (${response.status})`);
+  }
+  return response.json() as Promise<PagedCustomers>;
+}
+
+export type CreateCustomerInput = {
+  customerNumber: string;
+  customerType: string;
+  fullName: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+};
+
+export async function createCustomer(
+  tenantId: string,
+  input: CreateCustomerInput,
+): Promise<Customer> {
+  const response = await tenantFetch(tenantId, "customers", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create customer (${response.status})`);
+  }
+  return response.json() as Promise<Customer>;
+}

@@ -7,6 +7,9 @@ export const Permission = {
   tenantSettingsManage: "tenant.settings.manage",
   roleRead: "role.read",
   roleManage: "role.manage",
+  customerRead: "customer.read",
+  customerCreate: "customer.create",
+  customerUpdate: "customer.update",
 } as const;
 
 export function hasPermission(

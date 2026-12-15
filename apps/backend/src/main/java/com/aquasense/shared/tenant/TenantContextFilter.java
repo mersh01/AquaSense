@@ -30,6 +30,7 @@ public class TenantContextFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
         return !path.startsWith("/api/v1/organization-")
                 && !path.startsWith("/api/v1/tenant/")
+                && !path.startsWith("/api/v1/customers")
                 && !path.startsWith("/api/v1/roles")
                 && !path.startsWith("/api/v1/user-roles")
                 && !path.equals("/api/v1/users/me/permissions");

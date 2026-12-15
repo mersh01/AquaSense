@@ -29,7 +29,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-IAM-007 | The system shall revoke memberships and roles and invalidate authorization caches within an approved interval. | M | IAM | 3 | NOT_STARTED | — |
 | FR-IAM-008 | The system shall require MFA for privileged production accounts and support session revocation. | M | IAM | 3 | NOT_STARTED | — |
 | FR-IAM-009 | The system shall enforce maker-checker approval for configured sensitive operations. | F | IAM | 3 | NOT_STARTED | — |
-| FR-CUS-001 | The system shall register and update customers with tenant-unique customer numbers and validated contact details. | M | CUS | 4 | NOT_STARTED | — |
+| FR-CUS-001 | The system shall register and update customers with tenant-unique customer numbers and validated contact details. | M | CUS | 4 | IN_PROGRESS | `V009__customers`, customer module APIs (`GET/POST/PATCH /api/v1/customers`), RLS, `customer.*` permissions; web admin list/register |
 | FR-CUS-002 | The system shall manage customer accounts separately from customer identity. | M | CUS | 4 | NOT_STARTED | — |
 | FR-CUS-003 | The system shall register service connections with account, responsible unit, location and lifecycle status. | M | CUS | 4 | NOT_STARTED | — |
 | FR-CUS-004 | The system shall search and filter customers and connections by authorized scope, status and identifiers. | M | CUS | 4 | NOT_STARTED | — |

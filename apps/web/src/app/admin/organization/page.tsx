@@ -11,7 +11,6 @@ import {
 } from "@/lib/api/organization";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId, setDevTenantId } from "@/lib/dev/tenant-session";
-import { ActiveTenantPicker } from "@/components/tenant/active-tenant-picker";
 import { hasPermission, Permission } from "@/lib/permissions";
 import { useCallback, useEffect, useState } from "react";
 
@@ -100,13 +99,6 @@ export default function OrganizationAdminPage() {
       </div>
 
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-4">
-        <ActiveTenantPicker
-          onTenantSelected={(id) => {
-            setTenantInput(id);
-            setTenantId(id);
-            void loadData(id);
-          }}
-        />
         <label
           htmlFor="tenant-id"
           className="text-sm font-medium text-slate-800"
