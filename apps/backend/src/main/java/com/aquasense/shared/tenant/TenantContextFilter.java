@@ -1,0 +1,65 @@
+package com.aquasense.shared.tenant;
+
+import com.aquasense.shared.security.TenantAccessVerifier;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.lang.NonNull;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.util.UUID;
+
+@Component
+public class TenantContextFilter extends OncePerRequestFilter {
+
+    public static final String TENANT_HEADER = "X-Tenant-ID";
+
+    private final TenantAccessVerifier tenantAccessVerifier;
+
+    public TenantContextFilter(TenantAccessVerifier tenantAccessVerifier) {
+        this.tenantAccessVerifier = tenantAccessVerifier;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return !path.startsWith("/api/v1/organization-")
+                && !path.startsWith("/api/v1/tenant/");
+    }
+
+    @Override
+    protected void doFilterInternal(
+            @NonNull HttpServletRequest request,
+            @NonNull HttpServletResponse response,
+            @NonNull FilterChain filterChain) throws ServletException, IOException {
+        try {
+            String raw = request.getHeader(TENANT_HEADER);
+            if (raw == null || raw.isBlank()) {
+                response.sendError(HttpStatus.BAD_REQUEST.value(), "Missing " + TENANT_HEADER);
+                return;
+            }
+            UUID tenantId;
+            try {
+                tenantId = UUID.fromString(raw.trim());
+            } catch (IllegalArgumentException ex) {
+                response.sendError(HttpStatus.BAD_REQUEST.value(), "Invalid " + TENANT_HEADER);
+                return;
+            }
+            try {
+                tenantAccessVerifier.verifyTenantAccess(tenantId);
+            } catch (AccessDeniedException ex) {
+                response.sendError(HttpStatus.FORBIDDEN.value(), ex.getMessage());
+                return;
+            }
+            TenantContext.setTenantId(tenantId);
+            filterChain.doFilter(request, response);
+        } finally {
+            TenantContext.clear();
+        }
+    }
+}

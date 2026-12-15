@@ -10,15 +10,15 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 
 | Requirement ID | Description | Priority (M/F/C) | Module tag | Implementation phase | Status | Evidence |
 |---|---|---:|---|---|---|---|
-| FR-TEN-001 | The system shall create a tenant with unique code, status, timezone and currency; initialize approved settings. | M | TEN | 2 | NOT_STARTED | — |
-| FR-TEN-002 | The system shall suspend or reactivate a tenant under an authorized workflow; define permitted recovery and billing operations during suspension. | M | TEN | 2 | NOT_STARTED | — |
-| FR-TEN-003 | The system shall resolve tenant context from authenticated membership and explicit selection; deny missing or invalid context. | M | TEN | 2 | NOT_STARTED | — |
+| FR-TEN-001 | The system shall create a tenant with unique code, status, timezone and currency; initialize approved settings. | M | TEN | 2 | VERIFIED | `TenantManagementService`, `TenantSettingsInitializationService`; `PlatformTenantControllerTest`, `TenantSettingsControllerTest` |
+| FR-TEN-002 | The system shall suspend or reactivate a tenant under an authorized workflow; define permitted recovery and billing operations during suspension. | M | TEN | 2 | IN_PROGRESS | Suspend/activate APIs exist; audit workflow and billing rules not implemented |
+| FR-TEN-003 | The system shall resolve tenant context from authenticated membership and explicit selection; deny missing or invalid context. | M | TEN | 2 | IN_PROGRESS | `TenantContextFilter`, `OrganizationTenantAccessVerifier`; dev membership only until Phase 3 OIDC |
 | FR-TEN-004 | The system shall provide tenant onboarding, export and offboarding with approved retention and deletion controls. | F | TEN | 2 | NOT_STARTED | — |
 | FR-TEN-005 | The system shall enforce configurable tenant workload quotas and monitor usage. | F | TEN | 2 | NOT_STARTED | — |
-| FR-ORG-001 | The system shall configure organization level types and allowed parent-child relationships without code changes. | M | ORG | 2 | NOT_STARTED | — |
-| FR-ORG-002 | The system shall create, search, update and deactivate organizational units with unique scoped codes. | M | ORG | 2 | NOT_STARTED | — |
-| FR-ORG-003 | The system shall retrieve ancestors, children and descendants for authorized units. | M | ORG | 2 | NOT_STARTED | — |
-| FR-ORG-004 | The system shall move organizational units atomically, preventing cycles and recalculating affected access. | M | ORG | 2 | NOT_STARTED | — |
+| FR-ORG-001 | The system shall configure organization level types and allowed parent-child relationships without code changes. | M | ORG | 2 | VERIFIED | `OrganizationLevelService`, level rules; `TenantIsolationIntegrationTest` |
+| FR-ORG-002 | The system shall create, search, update and deactivate organizational units with unique scoped codes. | M | ORG | 2 | IMPLEMENTED | `OrganizationUnitService`; dedicated unit tests pending |
+| FR-ORG-003 | The system shall retrieve ancestors, children and descendants for authorized units. | M | ORG | 2 | IMPLEMENTED | `OrganizationHierarchyQueries` + unit controller endpoints |
+| FR-ORG-004 | The system shall move organizational units atomically, preventing cycles and recalculating affected access. | M | ORG | 2 | IMPLEMENTED | `OrganizationUnitService.move`; access recalculation deferred to IAM (Phase 3) |
 | FR-ORG-005 | The system shall maintain effective-dated organization and service-area assignments for historical reporting. | F | ORG | 2 | NOT_STARTED | — |
 | FR-IAM-001 | The system shall authenticate users through OIDC and enforce active user and membership status. | M | IAM | 3 | NOT_STARTED | — |
 | FR-IAM-002 | The system shall manage application profiles linked to identity-provider subjects without storing user passwords. | M | IAM | 3 | NOT_STARTED | — |

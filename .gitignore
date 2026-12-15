@@ -15,6 +15,9 @@ Thumbs.db
 *.pem
 *.key
 
+# Local JDK (developer bootstrap)
+.jdk/
+
 # Java / Maven
 target/
 *.class

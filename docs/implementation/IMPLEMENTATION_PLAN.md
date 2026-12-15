@@ -6,8 +6,9 @@
 
 | Phase | Status | Notes |
 |---|---|---|
-| 0 — Discovery | In progress | Documentation read; RTM and ADRs created; hardware still unverified |
-| 1 — Foundation | In progress | Backend, web, Compose, CI scaffolding |
+| 0 — Discovery | Complete | RTM, ADRs, open questions; hardware still unverified (OQ-01) |
+| 1 — Foundation | Complete | Backend, web, Compose, CI |
+| 2 — Tenancy & organization | In progress | Backend APIs and isolation tests done; web hierarchy UI next |
 
 ## Phase 1 — Architecture and project foundation
 
@@ -51,12 +52,19 @@
 | Web lint, typecheck, build | Done | Workflow defined |
 | Flyway migration validation | Deferred | Add against ephemeral Postgres service |
 
-## Phase 2 preview (next)
+## Phase 2 — Multi-tenancy and organization
 
-1. Flyway migrations: `tenants`, `tenant_settings`, organization tables per `DATABASE_DESIGN.md`.
-2. Tenant context + RLS per ADR-0003.
-3. Organization module APIs and hierarchy validation.
-4. Tenant isolation integration tests (NFR-04).
+| Task | Status | Acceptance |
+|---|---|---|
+| Flyway `V002` tenants / settings / organization schema | Done | Hibernate validate; migrations apply on embedded PG |
+| Flyway `V003` RLS policies | Done | Policies on tenant-owned tables |
+| Platform tenant APIs | Done | `PlatformTenantControllerTest` |
+| Tenant settings APIs + defaults on create | Done | `TenantSettingsControllerTest` |
+| Organization level/unit APIs + move/hierarchy | Done | Manual + isolation tests |
+| Tenant context filter + DB `app.tenant_id` | Done | `TenantIsolationIntegrationTest` |
+| Tenant isolation negative tests (NFR-04 partial) | Done | Two-tenant cross-access denied |
+| Web organization selector / admin UI | Not started | Phase 2 exit deliverable |
+| FR-TEN-002 suspend audit workflow | Not started | Depends on audit/IAM |
 
 ## Stakeholder approval required
 

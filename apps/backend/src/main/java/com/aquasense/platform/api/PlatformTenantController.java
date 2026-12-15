@@ -1,0 +1,108 @@
+package com.aquasense.platform.api;
+
+import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.platform.infrastructure.TenantEntity;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/platform/tenants")
+@PreAuthorize("hasRole('PLATFORM_OPERATOR')")
+public class PlatformTenantController {
+
+    private final TenantManagementService tenantManagementService;
+
+    public PlatformTenantController(TenantManagementService tenantManagementService) {
+        this.tenantManagementService = tenantManagementService;
+    }
+
+    @GetMapping
+    List<TenantResponse> list() {
+        return tenantManagementService.list().stream().map(TenantResponse::from).toList();
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    TenantResponse create(@Valid @RequestBody CreateTenantRequest request) {
+        TenantEntity entity = tenantManagementService.create(
+                request.name(),
+                request.code(),
+                request.timezone(),
+                request.currencyCode());
+        return TenantResponse.from(entity);
+    }
+
+    @GetMapping("/{id}")
+    TenantResponse get(@PathVariable UUID id) {
+        return TenantResponse.from(tenantManagementService.get(id));
+    }
+
+    @PatchMapping("/{id}")
+    TenantResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateTenantRequest request) {
+        TenantEntity entity = tenantManagementService.update(
+                id, request.name(), request.contactEmail(), request.contactPhone());
+        return TenantResponse.from(entity);
+    }
+
+    @PostMapping("/{id}/suspend")
+    TenantResponse suspend(@PathVariable UUID id) {
+        return TenantResponse.from(tenantManagementService.suspend(id));
+    }
+
+    @PostMapping("/{id}/activate")
+    TenantResponse activate(@PathVariable UUID id) {
+        return TenantResponse.from(tenantManagementService.activate(id));
+    }
+
+    public record CreateTenantRequest(
+            @NotBlank @Size(max = 200) String name,
+            @NotBlank @Size(max = 50) String code,
+            @NotBlank @Size(max = 100) String timezone,
+            @NotBlank @Size(min = 3, max = 3) String currencyCode
+    ) {
+    }
+
+    public record UpdateTenantRequest(
+            @NotBlank @Size(max = 200) String name,
+            @Size(max = 255) String contactEmail,
+            @Size(max = 30) String contactPhone
+    ) {
+    }
+
+    public record TenantResponse(
+            UUID id,
+            String name,
+            String code,
+            String status,
+            String timezone,
+            String currencyCode,
+            String contactEmail,
+            String contactPhone
+    ) {
+        static TenantResponse from(TenantEntity entity) {
+            return new TenantResponse(
+                    entity.getId(),
+                    entity.getName(),
+                    entity.getCode(),
+                    entity.getStatus().name(),
+                    entity.getTimezone(),
+                    entity.getCurrencyCode(),
+                    entity.getContactEmail(),
+                    entity.getContactPhone());
+        }
+    }
+}

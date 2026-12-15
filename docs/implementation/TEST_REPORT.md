@@ -1,30 +1,33 @@
 # Test Report
 
 **Last updated:** 2026-12-15  
-**Build context:** Phase 1 foundation (local developer workstation)
+**Build context:** Phase 2 backend (local workstation, Temurin JDK 21)
 
 ## Executed
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
-| Web | `npm run build` | Node 20.20.2, `apps/web` | **PASS** |
+| Web | `npm run build` | Node 20.x, `apps/web` | **PASS** (prior session) |
 | Web | `npm run typecheck` | `apps/web` | **PASS** |
 | Web | `npm run lint` | `apps/web` | **PASS** |
+| Backend | `./mvnw test` | JDK 21 (`JAVA_HOME` → `.jdk/jdk-21.0.13.1+2`), Zonky embedded PostgreSQL | **PASS** |
 
-## Not executed (environment)
+### Backend test classes (11 tests)
 
-| Component | Command | Blocker |
-|---|---|---|
-| Backend | `./mvnw test` | JDK 21 not available on PATH (JDK 17 only); Docker volume mount denied |
+| Test class | Purpose |
+|---|---|
+| `AquaSenseApplicationTests` | Application context + Flyway |
+| `ModulithArchitectureTests` | Module boundary verification |
+| `PlatformControllerWebMvcTest` | Public platform info |
+| `PlatformTenantControllerTest` | Platform tenant API auth + create |
+| `TenantSettingsControllerTest` | Tenant settings defaults, patch, isolation |
+| `TenantIsolationIntegrationTest` | Cross-tenant + platform operator denial |
 
-## Planned next run
+## CI
 
-After JDK 21 installation and `docker compose up -d postgres`:
+GitHub Actions workflow runs backend tests against Postgres 16 service (`CI_USE_LOCAL_POSTGRES`). Not re-run from this agent session.
 
-```bash
-cd apps/backend
-./mvnw test
-./mvnw spring-boot:run
-```
+## Notes
 
-Expected tests: `AquaSenseApplicationTests`, `PlatformControllerTest`, `ModulithArchitectureTests`.
+- Local tests use embedded PostgreSQL (Zonky), not Docker Compose.
+- RLS policies are applied in migrations; integration tests connect as `postgres` superuser (RLS bypass). Dedicated `aquasense_app` role tests remain a follow-up.

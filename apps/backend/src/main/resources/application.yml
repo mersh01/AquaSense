@@ -35,6 +35,15 @@ management:
 aquasense:
   api:
     base-path: /api/v1
+  security:
+    dev-users:
+      enabled: true
+      users:
+        - username: platform
+          password: ${AQUASENSE_PLATFORM_PASSWORD:platform-dev}
+          roles:
+            - PLATFORM_OPERATOR
+          tenant-ids: []
 
 springdoc:
   api-docs:
@@ -52,9 +61,16 @@ spring:
   config:
     activate:
       on-profile: test
-  datasource:
-    url: jdbc:tc:postgresql:16-alpine:///aquasense
-    driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
   jpa:
     hibernate:
       ddl-auto: validate
+aquasense:
+  security:
+    dev-users:
+      enabled: true
+      users:
+        - username: platform
+          password: platform
+          roles:
+            - PLATFORM_OPERATOR
+          tenant-ids: []

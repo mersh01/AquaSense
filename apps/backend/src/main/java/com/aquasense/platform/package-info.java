@@ -1,5 +1,5 @@
 @org.springframework.modulith.ApplicationModule(
         displayName = "Platform",
-        allowedDependencies = {}
+        allowedDependencies = {"shared"}
 )
 package com.aquasense.platform;
