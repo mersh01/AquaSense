@@ -1,5 +1,6 @@
 "use client";
 
+import { listConnections, type ServiceConnection } from "@/lib/api/connections";
 import {
   listDeviceModels,
   listDevices,
@@ -20,6 +21,10 @@ export default function DevicesAdminPage() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [models, setModels] = useState<DeviceModel[]>([]);
   const [canCreate, setCanCreate] = useState(false);
+  const [canInstall, setCanInstall] = useState(false);
+  const [connections, setConnections] = useState<ServiceConnection[]>([]);
+  const [installDeviceId, setInstallDeviceId] = useState("");
+  const [installConnectionId, setInstallConnectionId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [serialNumber, setSerialNumber] = useState("");
   const [externalDeviceId, setExternalDeviceId] = useState("");
@@ -28,19 +33,21 @@ export default function DevicesAdminPage() {
   const load = useCallback(async (activeTenantId: string) => {
     setError(null);
     try {
-      const [page, modelList, permissions] = await Promise.all([
+      const [page, modelList, permissions, connectionPage] = await Promise.all([
         listDevices(activeTenantId),
         listDeviceModels(activeTenantId),
         fetchCurrentUserPermissions(activeTenantId).catch(() => null),
+        listConnections(activeTenantId, 0, 50).catch(() => ({ content: [] })),
       ]);
       setDevices(page.content);
       setModels(modelList);
+      setConnections(connectionPage.content);
       if (modelList[0] && !modelId) {
         setModelId(modelList[0].id);
       }
-      setCanCreate(
-        permissions === null || hasPermission(permissions.permissionCodes, Permission.deviceCreate),
-      );
+      const codes = permissions?.permissionCodes ?? [];
+      setCanCreate(permissions === null || hasPermission(codes, Permission.deviceCreate));
+      setCanInstall(permissions === null || hasPermission(codes, Permission.deviceInstall));
     } catch (loadError) {
       setDevices([]);
       setError(loadError instanceof Error ? loadError.message : "Failed to load");
@@ -67,6 +74,58 @@ export default function DevicesAdminPage() {
         <p className="text-sm text-slate-600">Select a tenant in the header.</p>
       ) : null}
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {tenantId && canInstall && devices.length > 0 && connections.length > 0 ? (
+        <form
+          className="grid gap-2 rounded-lg border border-sky-200 bg-sky-50/50 p-4 text-sm sm:grid-cols-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!installDeviceId || !installConnectionId) {
+              return;
+            }
+            void installDevice(tenantId, installDeviceId, installConnectionId)
+              .then(() => load(tenantId))
+              .catch((err) => setError(err instanceof Error ? err.message : "Install failed"));
+          }}
+        >
+          <h2 className="sm:col-span-2 text-base font-medium text-slate-800">Install on connection</h2>
+          <label>
+            <span className="mb-1 block text-slate-600">Device</span>
+            <select
+              className="w-full rounded border border-slate-300 px-2 py-1.5"
+              value={installDeviceId}
+              onChange={(e) => setInstallDeviceId(e.target.value)}
+            >
+              <option value="">Select…</option>
+              {devices.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.serialNumber} ({d.externalDeviceId})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="mb-1 block text-slate-600">Service connection</span>
+            <select
+              className="w-full rounded border border-slate-300 px-2 py-1.5"
+              value={installConnectionId}
+              onChange={(e) => setInstallConnectionId(e.target.value)}
+            >
+              <option value="">Select…</option>
+              {connections.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.connectionNumber} — {c.serviceAddress ?? c.id.slice(0, 8)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="submit"
+            className="sm:col-span-2 w-fit rounded bg-sky-800 px-3 py-1.5 text-white hover:bg-sky-900"
+          >
+            Install meter
+          </button>
+        </form>
+      ) : null}
       {tenantId && canCreate ? (
         <form
           className="grid gap-2 rounded-lg border border-slate-200 bg-white p-4 text-sm sm:grid-cols-2"
@@ -146,25 +205,6 @@ export default function DevicesAdminPage() {
                 <td className="py-2 font-mono text-xs">{row.externalDeviceId}</td>
                 <td className="py-2">{row.status}</td>
                 <td className="py-2">
-                  {tenantId ? (
-                    <button
-                      type="button"
-                      className="text-sky-700 hover:underline"
-                      onClick={() => {
-                        const connectionId = window.prompt("Service connection UUID");
-                        if (!connectionId) {
-                          return;
-                        }
-                        void installDevice(tenantId, row.id, connectionId.trim())
-                          .then(() => load(tenantId))
-                          .catch((err) =>
-                            setError(err instanceof Error ? err.message : "Install failed"),
-                          );
-                      }}
-                    >
-                      Install
-                    </button>
-                  ) : null}{" "}
                   {tenantId ? (
                     <button
                       type="button"

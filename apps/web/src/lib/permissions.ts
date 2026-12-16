@@ -16,6 +16,7 @@ export const Permission = {
   deviceRead: "device.read",
   deviceCreate: "device.create",
   deviceUpdate: "device.update",
+  deviceInstall: "device.install",
   deviceCredentialRevoke: "device.credential.revoke",
   billingPeriodRead: "billing.period.read",
   billingPreviewRead: "billing.preview.read",

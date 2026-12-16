@@ -74,7 +74,7 @@
 - **Org aging breakdown UI (FR-PAY-007 partial)**: Payments admin loads `GET /api/v1/payments/receivables/aging/organization-breakdown` by parent org unit.
 - **Inventory operations UI (FR-INV-002 / FR-INV-004 partial)**: `/admin/inventory` stock receipt/issue/transfer/adjustment forms (quantity items), serial receive form, recent movements list; gated by `inventory.movement.manage` / `inventory.serial.manage`.
 - **Maintenance request create UI (FR-MNT-001 partial)**: `/admin/maintenance` form tied to service connections with `maintenance.request.create`.
-- **Device serial stock link UI (FR-INV-004 partial)**: device detail links matching `IN_STOCK` serial unit to registry device (`inventory.serial.manage`).
+- **Device serial stock link UI (FR-INV-004 partial)**: device detail links matching `IN_STOCK` serial unit to registry device (`inventory.serial.manage`); devices admin install form with connection picker (`device.install`).
 - **Work order create UI (FR-MNT-001 partial)**: `/admin/maintenance` creates work order from open requests (`maintenance.workorder.manage`).
 
 ## Evidence
@@ -89,4 +89,4 @@
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. Guided device install UI (connection picker); FR-MNT-004 field evidence capture; inventory stock count workflow (FR-INV-005).
+4. FR-MNT-004 field evidence capture; inventory stock count workflow (FR-INV-005); post-install serial link prompt.
