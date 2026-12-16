@@ -83,7 +83,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-PAY-005 | The system shall process approved refunds and reversals through linked immutable records. | F | PAY | 9 | IN_PROGRESS | `V031`/`V033`; refunds + allocation reversals; tenant `paymentRefundsRequireApproval` + approve/reject; web allocation-reversal form |
 | FR-PAY-006 | The system shall maintain auditable receivables and collection ledger with transaction references. | F | PAY | 9 | IN_PROGRESS | `V032` append-only ledger; list + reconciliation vs aging + CSV export (5k rows) |
 | FR-PAY-007 | The system shall produce aging, collection and outstanding-balance reports by authorized scope. | F | PAY | 9 | IN_PROGRESS | Tenant-wide + org-scoped aging/collections (`organizationUnitId`); `GET .../receivables/aging/organization-breakdown`; billing-module scope resolution; web org filter on aging |
-| FR-INV-001 | The system shall manage item catalog, units, serial tracking and stock locations. | F | INV | 10 | NOT_STARTED | — |
+| FR-INV-001 | The system shall manage item catalog, units, serial tracking and stock locations. | F | INV | 10 | IN_PROGRESS | `V035` item catalog + stock locations APIs; serial flag on items; movements/balances deferred (FR-INV-002/003) |
 | FR-INV-002 | The system shall record receipts, issues, transfers and adjustments with source references. | F | INV | 10 | NOT_STARTED | — |
 | FR-INV-003 | The system shall maintain stock balances consistent with movement history. | F | INV | 10 | NOT_STARTED | — |
 | FR-INV-004 | The system shall link serialized meter stock to device registration and installation. | F | INV | 10 | NOT_STARTED | — |

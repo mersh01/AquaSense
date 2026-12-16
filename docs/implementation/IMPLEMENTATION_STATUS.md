@@ -66,12 +66,13 @@
 - **Financial ledger (FR-PAY-006 partial)**: `V032` `financial_ledger_entries`; invoice issue/cancel events + payment/refund recording; `GET /api/v1/payments/ledger` + `GET /api/v1/payments/ledger/reconciliation` + `GET /api/v1/payments/ledger/export` (CSV, 5k rows); Payments page ledger/reconciliation panel + CSV download; `PaymentFinancialLedgerIntegrationTest`.
 - **Refund approval (FR-PAY-005 / FR-IAM-009 partial)**: `V033` refund `status` (`PENDING`/`COMPLETED`/`REJECTED`); tenant `general.paymentRefundsRequireApproval`; `POST .../refunds/{id}/approve|reject` (`payment.refund.approve`); pending reserves balance without invoice reversal; payment detail includes `refunds[]`; web approve/reject + allocation-reversal refund form; `PaymentRefundIntegrationTest` maker-checker case.
 - **Provider statement reconciliation (FR-PAY-004 partial)**: `V034` `payment_statement_batches`, `payment_statement_lines`, `payment_reconciliations`; `payment.reconcile`; `POST /api/v1/payments/reconciliation/statements`, `.../batches/{id}/match`, `GET .../batches/{id}`; `POST /api/v1/payments/{id}/reconcile`; unmatched internal payments in period; `PaymentStatementReconciliationIntegrationTest` + tenant isolation.
+- **Inventory catalog and locations (FR-INV-001 partial)**: `V035` `inventory_items` + `stock_locations`; `inventory.item.*` / `inventory.location.*` permissions; `GET|POST|PATCH /api/v1/inventory/items` and `.../locations` (org-scoped location access); `TenantContextFilter` inventory routes; `InventoryItemIntegrationTest`, `InventoryStockLocationIntegrationTest`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (99 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (101 tests) |
 | Web `typecheck` | **Passed** (org-scoped receivables aging UI) |
 
 ## Next tasks
