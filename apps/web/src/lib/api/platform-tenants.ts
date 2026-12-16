@@ -91,3 +91,13 @@ export async function approveTenantLifecycleRequest(requestId: string): Promise<
     throw new Error(`Failed to approve lifecycle request (${res.status})`);
   }
 }
+
+export async function rejectTenantLifecycleRequest(requestId: string): Promise<void> {
+  const res = await fetch(`/api/backend/platform/tenant-lifecycle-requests/${requestId}/reject`, {
+    method: "POST",
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to reject lifecycle request (${res.status})`);
+  }
+}

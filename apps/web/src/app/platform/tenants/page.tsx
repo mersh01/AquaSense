@@ -3,6 +3,7 @@
 import {
   activatePlatformTenant,
   approveTenantLifecycleRequest,
+  rejectTenantLifecycleRequest,
   listPendingTenantLifecycleRequests,
   listPlatformTenants,
   setNationalReportingParticipant,
@@ -118,6 +119,17 @@ export default function PlatformTenantsPage() {
                   }
                 >
                   Approve
+                </button>
+                <button
+                  type="button"
+                  className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700"
+                  onClick={() =>
+                    void rejectTenantLifecycleRequest(row.id)
+                      .then(() => load())
+                      .catch((e) => setError(e instanceof Error ? e.message : "Reject failed"))
+                  }
+                >
+                  Reject
                 </button>
               </li>
             ))}

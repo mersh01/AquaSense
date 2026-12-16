@@ -87,6 +87,58 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(listOrganizationLevelCodesAsAppUser(tenantB)).containsExactly("ZONE-B");
     }
 
+    @Test
+    void customersTableIsolatedUnderAquasenseAppRole() throws Exception {
+        createCustomer(tenantA, "CUS-A");
+        createCustomer(tenantB, "CUS-B");
+
+        assertThat(countCustomersAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countCustomersAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countCustomersAsAppUser(null)).isZero();
+        assertThat(listCustomerNumbersAsAppUser(tenantA)).containsExactly("CUS-A");
+        assertThat(listCustomerNumbersAsAppUser(tenantB)).containsExactly("CUS-B");
+    }
+
+    private int countCustomersAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM customers")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listCustomerNumbersAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> numbers = new ArrayList<>();
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT customer_number FROM customers ORDER BY customer_number")) {
+                while (rs.next()) {
+                    numbers.add(rs.getString(1));
+                }
+            }
+            return numbers;
+        }
+    }
+
+    private void createCustomer(UUID tenantId, String customerNumber) throws Exception {
+        mockMvc.perform(post("/api/v1/customers")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerNumber": "%s",
+                                  "customerType": "INDIVIDUAL",
+                                  "fullName": "RLS Customer %s"
+                                }
+                                """.formatted(customerNumber, customerNumber)))
+                .andExpect(status().isCreated());
+    }
+
     private int countOrganizationLevelsAsAppUser(UUID tenantId) throws Exception {
         try (Connection connection = appConnection()) {
             setTenantOnConnection(connection, tenantId);
