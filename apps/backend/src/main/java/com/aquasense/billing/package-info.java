@@ -4,6 +4,7 @@
             "customer :: api",
             "device :: api",
             "identity :: api",
+            "organization :: api",
             "platform :: api",
             "telemetry :: api",
             "shared"

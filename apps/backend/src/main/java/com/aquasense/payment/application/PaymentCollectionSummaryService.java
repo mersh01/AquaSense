@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -26,7 +27,8 @@ public class PaymentCollectionSummaryService {
     }
 
     @Transactional(readOnly = true)
-    public CollectionSummary summarize(LocalDate fromDate, LocalDate toDate, UUID customerId) {
+    public CollectionSummary summarize(
+            LocalDate fromDate, LocalDate toDate, UUID customerId, Set<UUID> scopedCustomerIds) {
         UUID tenantId = TenantContext.requireTenantId();
         ZoneId zone = resolveZone(tenantId);
         LocalDate effectiveTo = toDate != null ? toDate : LocalDate.now(zone);
@@ -36,24 +38,59 @@ public class PaymentCollectionSummaryService {
         }
         Instant fromInstant = effectiveFrom.atStartOfDay(zone).toInstant();
         Instant toExclusive = effectiveTo.plusDays(1).atStartOfDay(zone).toInstant();
+        String currencyCode = tenantQueryApi.getCurrencyCode(tenantId);
+
+        if (customerId != null) {
+            if (scopedCustomerIds != null && !scopedCustomerIds.contains(customerId)) {
+                return new CollectionSummary(effectiveFrom, effectiveTo, currencyCode, 0, BigDecimal.ZERO);
+            }
+            BigDecimal totalCollected = paymentTransactionRepository.sumVerifiedAmountReceivedBetween(
+                    tenantId,
+                    PaymentTransactionEntity.STATUS_VERIFIED,
+                    fromInstant,
+                    toExclusive,
+                    customerId);
+            long paymentCount = paymentTransactionRepository.countVerifiedReceivedBetween(
+                    tenantId,
+                    PaymentTransactionEntity.STATUS_VERIFIED,
+                    fromInstant,
+                    toExclusive,
+                    customerId);
+            return new CollectionSummary(effectiveFrom, effectiveTo, currencyCode, paymentCount, totalCollected);
+        }
+
+        if (scopedCustomerIds != null) {
+            if (scopedCustomerIds.isEmpty()) {
+                return new CollectionSummary(effectiveFrom, effectiveTo, currencyCode, 0, BigDecimal.ZERO);
+            }
+            BigDecimal totalCollected = paymentTransactionRepository.sumVerifiedAmountReceivedBetweenForCustomers(
+                    tenantId,
+                    PaymentTransactionEntity.STATUS_VERIFIED,
+                    fromInstant,
+                    toExclusive,
+                    scopedCustomerIds);
+            long paymentCount = paymentTransactionRepository.countVerifiedReceivedBetweenForCustomers(
+                    tenantId,
+                    PaymentTransactionEntity.STATUS_VERIFIED,
+                    fromInstant,
+                    toExclusive,
+                    scopedCustomerIds);
+            return new CollectionSummary(effectiveFrom, effectiveTo, currencyCode, paymentCount, totalCollected);
+        }
+
         BigDecimal totalCollected = paymentTransactionRepository.sumVerifiedAmountReceivedBetween(
                 tenantId,
                 PaymentTransactionEntity.STATUS_VERIFIED,
                 fromInstant,
                 toExclusive,
-                customerId);
+                null);
         long paymentCount = paymentTransactionRepository.countVerifiedReceivedBetween(
                 tenantId,
                 PaymentTransactionEntity.STATUS_VERIFIED,
                 fromInstant,
                 toExclusive,
-                customerId);
-        return new CollectionSummary(
-                effectiveFrom,
-                effectiveTo,
-                tenantQueryApi.getCurrencyCode(tenantId),
-                paymentCount,
-                totalCollected);
+                null);
+        return new CollectionSummary(effectiveFrom, effectiveTo, currencyCode, paymentCount, totalCollected);
     }
 
     private ZoneId resolveZone(UUID tenantId) {

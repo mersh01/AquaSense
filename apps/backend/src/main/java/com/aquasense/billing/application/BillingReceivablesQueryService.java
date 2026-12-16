@@ -6,6 +6,7 @@ import com.aquasense.billing.infrastructure.InvoiceAdjustmentRepository;
 import com.aquasense.billing.infrastructure.InvoiceEntity;
 import com.aquasense.billing.infrastructure.InvoiceRepository;
 import com.aquasense.platform.api.TenantQueryApi;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +15,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -23,26 +25,42 @@ public class BillingReceivablesQueryService implements BillingReceivablesQueryAp
     private final InvoiceRepository invoiceRepository;
     private final InvoiceAdjustmentRepository adjustmentRepository;
     private final TenantQueryApi tenantQueryApi;
+    private final BillingReceivablesOrgScopeService billingReceivablesOrgScopeService;
+    private final BillingReceivablesBreakdownService billingReceivablesBreakdownService;
 
     public BillingReceivablesQueryService(
             InvoiceRepository invoiceRepository,
             InvoiceAdjustmentRepository adjustmentRepository,
-            TenantQueryApi tenantQueryApi) {
+            TenantQueryApi tenantQueryApi,
+            BillingReceivablesOrgScopeService billingReceivablesOrgScopeService,
+            @Lazy BillingReceivablesBreakdownService billingReceivablesBreakdownService) {
         this.invoiceRepository = invoiceRepository;
         this.adjustmentRepository = adjustmentRepository;
         this.tenantQueryApi = tenantQueryApi;
+        this.billingReceivablesOrgScopeService = billingReceivablesOrgScopeService;
+        this.billingReceivablesBreakdownService = billingReceivablesBreakdownService;
     }
 
     @Transactional(readOnly = true)
     @Override
-    public ReceivablesAgingReport summarizeAging(UUID tenantId, UUID customerId, LocalDate asOfDate) {
+    public ReceivablesAgingReport summarizeAging(
+            UUID tenantId, UUID customerId, Set<UUID> serviceConnectionIds, LocalDate asOfDate) {
         LocalDate effectiveAsOf = asOfDate != null ? asOfDate : LocalDate.now(resolveZone(tenantId));
+        if (serviceConnectionIds != null && serviceConnectionIds.isEmpty()) {
+            return emptyReport(tenantId, effectiveAsOf);
+        }
         List<InvoiceEntity> invoices;
-        if (customerId != null) {
+        if (serviceConnectionIds != null) {
+            invoices = invoiceRepository.findByTenantIdAndStatusAndServiceConnectionIdIn(
+                    tenantId, BillingInvoiceIssueService.STATUS_ISSUED, serviceConnectionIds);
+        } else if (customerId != null) {
             invoices = invoiceRepository.findByTenantIdAndCustomerIdAndStatus(
                     tenantId, customerId, BillingInvoiceIssueService.STATUS_ISSUED);
         } else {
             invoices = invoiceRepository.findByTenantIdAndStatus(tenantId, BillingInvoiceIssueService.STATUS_ISSUED);
+        }
+        if (customerId != null) {
+            invoices = invoices.stream().filter(invoice -> customerId.equals(invoice.getCustomerId())).toList();
         }
         if (invoices.isEmpty()) {
             return emptyReport(tenantId, effectiveAsOf);
@@ -76,6 +94,49 @@ public class BillingReceivablesQueryService implements BillingReceivablesQueryAp
                         accumulator.days31To60,
                         accumulator.days61To90,
                         accumulator.daysOver90));
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public ReceivablesAgingReport summarizeAgingForOrganizationUnit(
+            UUID tenantId, UUID organizationUnitId, UUID customerId, LocalDate asOfDate) {
+        BillingReceivablesOrgScopeService.OrgReceivablesScope scope =
+                billingReceivablesOrgScopeService.resolveScope(organizationUnitId);
+        return summarizeAgingForScope(tenantId, customerId, scope, asOfDate);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public OrganizationAgingBreakdown organizationAgingBreakdown(
+            UUID tenantId, UUID parentOrganizationUnitId, UUID customerId, LocalDate asOfDate) {
+        return billingReceivablesBreakdownService.breakdown(parentOrganizationUnitId, customerId, asOfDate);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public OrganizationReceivablesScope resolveOrganizationReceivablesScope(UUID organizationUnitId) {
+        BillingReceivablesOrgScopeService.OrgReceivablesScope scope =
+                billingReceivablesOrgScopeService.resolveScope(organizationUnitId);
+        return new OrganizationReceivablesScope(
+                scope.organizationUnitId(), scope.serviceConnectionIds(), scope.customerIds());
+    }
+
+    @Transactional(readOnly = true)
+    public ReceivablesAgingReport summarizeAgingForScope(
+            UUID tenantId,
+            UUID customerId,
+            BillingReceivablesOrgScopeService.OrgReceivablesScope scope,
+            LocalDate asOfDate) {
+        if (customerId != null
+                && scope.customerIds() != null
+                && !scope.customerIds().contains(customerId)) {
+            return summarizeAging(tenantId, customerId, Set.of(), asOfDate);
+        }
+        return summarizeAging(
+                tenantId,
+                customerId,
+                scope.isTenantWide() ? null : scope.serviceConnectionIds(),
+                asOfDate);
     }
 
     private ReceivablesAgingReport emptyReport(UUID tenantId, LocalDate asOfDate) {

@@ -13,7 +13,8 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, provider statement reconciliation, **98 tests**) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, org-scoped receivables aging, **99 tests**) |
+| Web | `npm run typecheck` | `apps/web` (org-scoped receivables aging) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments receivables aging) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (invoice balance in list) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (adjustment approval) | **PASS** (2026-12-16) |
@@ -25,7 +26,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (98 tests)
+### Backend test classes (99 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -82,6 +83,7 @@
 | `BillingInvoiceAdjustmentRejectIntegrationTest` | Reject pending adjustment; balance due unchanged |
 | `PaymentSandboxCallbackIntegrationTest` | HMAC sandbox callback records payment; duplicate 200; invalid signature 401 |
 | `PaymentReceivablesAgingIntegrationTest` | Aging buckets; collections summary for period; customer filter |
+| `PaymentReceivablesOrganizationScopeIntegrationTest` | Org-scoped aging and collections; subtree service-connection filter |
 | `PaymentReceivablesTenantIsolationIntegrationTest` | Receivables aging denied when tenant header mismatches membership |
 | `PaymentRefundIntegrationTest` | Allocation reversal; unapplied refund; pending refund maker-checker approve |
 | `PaymentRefundTenantIsolationIntegrationTest` | Cross-tenant refund denied |

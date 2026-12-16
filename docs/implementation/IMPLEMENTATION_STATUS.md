@@ -60,8 +60,8 @@
 - **Tiered tariff issuance (FR-BIL-001 partial)**: `BillingTieredTariffInvoiceIntegrationTest` verifies issued invoice subtotal/total for increasing-block tiers.
 - **Sandbox payment callback (FR-PAY-002 interim, OQ-07)**: `V030` tenant `general.paymentSandboxCallbackSecret` (min 16 chars); `POST /api/v1/payments/callbacks/sandbox` with `X-Payment-Signature` HMAC; dedupe by `(tenant, SANDBOX, providerReference)` → 201/200; integration principal + tenant isolation via signature secret; `PaymentSandboxCallbackIntegrationTest`.
 - **Adjustment reject (FR-BIL-007 partial)**: `V030` adjustment `REJECTED` + rejection audit fields; `POST .../adjustments/{id}/reject`; web reject action; `BillingInvoiceAdjustmentRejectIntegrationTest`.
-- **Receivables aging (FR-PAY-007 partial)**: `BillingReceivablesQueryApi`; `GET /api/v1/payments/receivables/aging` (`payment.read`, optional `customerId` / `asOfDate`); buckets from issued invoice `balanceDue` vs `dueDate`; admin Payments aging panel; `PaymentReceivablesAgingIntegrationTest` + tenant header isolation.
-- **Collections summary (FR-PAY-007 partial)**: `GET /api/v1/payments/collections/summary` sums verified payments by `receivedAt` (default rolling 30 days in tenant timezone); optional `customerId`; Payments page collections card.
+- **Receivables aging (FR-PAY-007 partial)**: `BillingReceivablesQueryApi` (org scope in billing module); `GET /api/v1/payments/receivables/aging` (`payment.read`, optional `customerId` / `organizationUnitId` / `asOfDate`); buckets from issued invoice `balanceDue` vs `dueDate`; `GET .../receivables/aging/organization-breakdown`; org access via `OrganizationUnitAccessEvaluator`; admin Payments aging panel + optional org filter; `PaymentReceivablesAgingIntegrationTest`, `PaymentReceivablesOrganizationScopeIntegrationTest` + tenant header isolation.
+- **Collections summary (FR-PAY-007 partial)**: `GET /api/v1/payments/collections/summary` sums verified payments by `receivedAt` (default rolling 30 days in tenant timezone); optional `customerId` and `organizationUnitId` (customer filter via service connections in org subtree); Payments page collections card.
 - **Payment refunds (FR-PAY-005 partial)**: `V031` immutable `payment_refunds` + `payment_refund_allocations`; `POST /api/v1/payments/{id}/refunds` (`payment.refund`); reverses invoice `paid_amount` via `BillingInvoicePaymentApi.reversePaymentAllocation`; statuses `PARTIALLY_REFUNDED`/`REFUNDED`; net allocated/unapplied on payment reads; web unapplied refund form; `PaymentRefundIntegrationTest`.
 - **Financial ledger (FR-PAY-006 partial)**: `V032` `financial_ledger_entries`; invoice issue/cancel events + payment/refund recording; `GET /api/v1/payments/ledger` + `GET /api/v1/payments/ledger/reconciliation` + `GET /api/v1/payments/ledger/export` (CSV, 5k rows); Payments page ledger/reconciliation panel + CSV download; `PaymentFinancialLedgerIntegrationTest`.
 - **Refund approval (FR-PAY-005 / FR-IAM-009 partial)**: `V033` refund `status` (`PENDING`/`COMPLETED`/`REJECTED`); tenant `general.paymentRefundsRequireApproval`; `POST .../refunds/{id}/approve|reject` (`payment.refund.approve`); pending reserves balance without invoice reversal; payment detail includes `refunds[]`; web approve/reject + allocation-reversal refund form; `PaymentRefundIntegrationTest` maker-checker case.
@@ -71,12 +71,12 @@
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (98 tests) |
-| Web `typecheck` | **Passed** (statement reconciliation UI) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (99 tests) |
+| Web `typecheck` | **Passed** (org-scoped receivables aging UI) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. Production payment gateways (OQ-07); extended protocol validation; receivables org-scoped drill-down.
+4. Production payment gateways (OQ-07); extended protocol validation; organization aging breakdown UI (API ready).

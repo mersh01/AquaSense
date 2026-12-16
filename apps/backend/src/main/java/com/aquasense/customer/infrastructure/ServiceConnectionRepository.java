@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,4 +33,20 @@ public interface ServiceConnectionRepository extends JpaRepository<ServiceConnec
     Optional<ServiceConnectionEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
     boolean existsByTenantIdAndConnectionNumber(UUID tenantId, String connectionNumber);
+
+    @Query(
+            """
+            SELECT sc.id FROM ServiceConnectionEntity sc
+            WHERE sc.tenantId = :tenantId AND sc.organizationUnitId IN :organizationUnitIds
+            """)
+    List<UUID> findIdsByTenantIdAndOrganizationUnitIdIn(
+            @Param("tenantId") UUID tenantId, @Param("organizationUnitIds") Collection<UUID> organizationUnitIds);
+
+    @Query(
+            """
+            SELECT DISTINCT sc.customerId FROM ServiceConnectionEntity sc
+            WHERE sc.tenantId = :tenantId AND sc.organizationUnitId IN :organizationUnitIds
+            """)
+    List<UUID> findCustomerIdsByTenantIdAndOrganizationUnitIdIn(
+            @Param("tenantId") UUID tenantId, @Param("organizationUnitIds") Collection<UUID> organizationUnitIds);
 }

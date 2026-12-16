@@ -33,6 +33,7 @@ export default function PaymentsPage() {
   const [visible, setVisible] = useState(true);
   const [canReconcile, setCanReconcile] = useState(false);
   const [statementBatch, setStatementBatch] = useState<StatementBatch | null>(null);
+  const [organizationUnitId, setOrganizationUnitId] = useState("");
   const [statementJson, setStatementJson] = useState(
     '[{"providerReference":"RCPT-EXAMPLE","amount":"10.00","transactionAt":"2026-08-15T12:00:00Z"}]',
   );
@@ -129,9 +130,39 @@ export default function PaymentsPage() {
           </ul>
         </section>
       ) : null}
+      {tenantId ? (
+        <p className="flex flex-wrap items-end gap-2 text-sm">
+          <label>
+            <span className="mb-1 block text-slate-600">Organization unit (optional)</span>
+            <input
+              type="text"
+              className="rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+              value={organizationUnitId}
+              onChange={(event) => setOrganizationUnitId(event.target.value)}
+              placeholder="UUID for org-scoped aging"
+            />
+          </label>
+          <button
+            type="button"
+            className="rounded bg-sky-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-900"
+            onClick={() => {
+              void getReceivablesAging(tenantId, {
+                organizationUnitId: organizationUnitId.trim() || undefined,
+              })
+                .then(setAging)
+                .catch((err) => setError(err instanceof Error ? err.message : "Aging load failed"));
+            }}
+          >
+            Apply org scope
+          </button>
+        </p>
+      ) : null}
       {aging ? (
         <section className="rounded border border-slate-200 bg-slate-50 p-4 text-sm">
           <h2 className="text-base font-medium text-slate-800">Receivables aging</h2>
+          {aging.organizationUnitId ? (
+            <p className="text-xs text-slate-500">Scoped to org unit {aging.organizationUnitId}</p>
+          ) : null}
           <p className="mt-1 text-slate-600">
             As of {aging.asOfDate}: {aging.openInvoiceCount} open invoice
             {aging.openInvoiceCount === 1 ? "" : "s"} · {aging.totalOutstanding} {aging.currencyCode}{" "}

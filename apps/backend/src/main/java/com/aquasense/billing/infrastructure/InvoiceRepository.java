@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -31,6 +32,9 @@ public interface InvoiceRepository extends JpaRepository<InvoiceEntity, UUID> {
     List<InvoiceEntity> findByTenantIdAndStatus(UUID tenantId, String status);
 
     List<InvoiceEntity> findByTenantIdAndCustomerIdAndStatus(UUID tenantId, UUID customerId, String status);
+
+    List<InvoiceEntity> findByTenantIdAndStatusAndServiceConnectionIdIn(
+            UUID tenantId, String status, Collection<UUID> serviceConnectionIds);
 
     @Query(
             """

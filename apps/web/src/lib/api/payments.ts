@@ -84,6 +84,7 @@ export type ReceivablesAging = {
   currencyCode: string;
   openInvoiceCount: number;
   totalOutstanding: string;
+  organizationUnitId?: string | null;
   buckets: {
     current: string;
     days1To30: string;
@@ -267,11 +268,14 @@ export async function getCollectionSummary(
 
 export async function getReceivablesAging(
   tenantId: string,
-  options?: { customerId?: string; asOfDate?: string },
+  options?: { customerId?: string; organizationUnitId?: string; asOfDate?: string },
 ): Promise<ReceivablesAging> {
   const params = new URLSearchParams();
   if (options?.customerId) {
     params.set("customerId", options.customerId);
+  }
+  if (options?.organizationUnitId) {
+    params.set("organizationUnitId", options.organizationUnitId);
   }
   if (options?.asOfDate) {
     params.set("asOfDate", options.asOfDate);

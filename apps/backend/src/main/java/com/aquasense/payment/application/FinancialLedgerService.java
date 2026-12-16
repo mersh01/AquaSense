@@ -175,7 +175,7 @@ public class FinancialLedgerService {
         BigDecimal ledgerNetReceivable =
                 ledgerEntryRepository.sumSignedAmountBefore(tenantId, customerId, cutoffExclusive);
         BillingReceivablesQueryApi.ReceivablesAgingReport aging =
-                billingReceivablesQueryApi.summarizeAging(tenantId, customerId, asOf);
+                billingReceivablesQueryApi.summarizeAging(tenantId, customerId, null, asOf);
         BigDecimal difference = ledgerNetReceivable.subtract(aging.totalOutstanding());
         return new ReconciliationReport(
                 asOf,

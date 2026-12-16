@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,6 +58,38 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
             @Param("fromInstant") Instant fromInstant,
             @Param("toExclusive") Instant toExclusive,
             @Param("customerId") UUID customerId);
+
+    @Query(
+            """
+            SELECT COALESCE(SUM(p.amount), 0) FROM PaymentTransactionEntity p
+            WHERE p.tenantId = :tenantId
+              AND p.status = :status
+              AND p.receivedAt >= :fromInstant
+              AND p.receivedAt < :toExclusive
+              AND p.customerId IN :customerIds
+            """)
+    BigDecimal sumVerifiedAmountReceivedBetweenForCustomers(
+            @Param("tenantId") UUID tenantId,
+            @Param("status") String status,
+            @Param("fromInstant") Instant fromInstant,
+            @Param("toExclusive") Instant toExclusive,
+            @Param("customerIds") Collection<UUID> customerIds);
+
+    @Query(
+            """
+            SELECT COUNT(p) FROM PaymentTransactionEntity p
+            WHERE p.tenantId = :tenantId
+              AND p.status = :status
+              AND p.receivedAt >= :fromInstant
+              AND p.receivedAt < :toExclusive
+              AND p.customerId IN :customerIds
+            """)
+    long countVerifiedReceivedBetweenForCustomers(
+            @Param("tenantId") UUID tenantId,
+            @Param("status") String status,
+            @Param("fromInstant") Instant fromInstant,
+            @Param("toExclusive") Instant toExclusive,
+            @Param("customerIds") Collection<UUID> customerIds);
 
     @Query(
             """

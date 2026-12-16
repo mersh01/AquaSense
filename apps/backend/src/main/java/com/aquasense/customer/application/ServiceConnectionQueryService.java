@@ -8,7 +8,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -40,5 +43,27 @@ public class ServiceConnectionQueryService implements ServiceConnectionQueryApi 
                         e.getAccountId(),
                         e.getOrganizationUnitId(),
                         e.getStatus()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> findConnectionIdsInOrganizationUnits(
+            UUID tenantId, Collection<UUID> organizationUnitIds) {
+        if (organizationUnitIds == null || organizationUnitIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(
+                connectionRepository.findIdsByTenantIdAndOrganizationUnitIdIn(tenantId, organizationUnitIds));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> findCustomerIdsInOrganizationUnits(
+            UUID tenantId, Collection<UUID> organizationUnitIds) {
+        if (organizationUnitIds == null || organizationUnitIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(
+                connectionRepository.findCustomerIdsByTenantIdAndOrganizationUnitIdIn(tenantId, organizationUnitIds));
     }
 }

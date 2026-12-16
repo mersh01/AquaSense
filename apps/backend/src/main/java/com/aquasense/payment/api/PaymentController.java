@@ -88,11 +88,28 @@ public class PaymentController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.read')")
     ReceivablesAgingResponse receivablesAging(
             @RequestParam(required = false) UUID customerId,
+            @RequestParam(required = false) UUID organizationUnitId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate) {
         UUID tenantId = TenantContext.requireTenantId();
+        BillingReceivablesQueryApi.OrganizationReceivablesScope scope =
+                billingReceivablesQueryApi.resolveOrganizationReceivablesScope(organizationUnitId);
         BillingReceivablesQueryApi.ReceivablesAgingReport report =
-                billingReceivablesQueryApi.summarizeAging(tenantId, customerId, asOfDate);
-        return ReceivablesAgingResponse.from(report);
+                billingReceivablesQueryApi.summarizeAgingForOrganizationUnit(
+                        tenantId, organizationUnitId, customerId, asOfDate);
+        return ReceivablesAgingResponse.from(report, scope.organizationUnitId());
+    }
+
+    @GetMapping("/receivables/aging/organization-breakdown")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.read')")
+    OrganizationAgingBreakdownResponse receivablesOrganizationBreakdown(
+            @RequestParam UUID parentOrganizationUnitId,
+            @RequestParam(required = false) UUID customerId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate) {
+        UUID tenantId = TenantContext.requireTenantId();
+        BillingReceivablesQueryApi.OrganizationAgingBreakdown breakdown =
+                billingReceivablesQueryApi.organizationAgingBreakdown(
+                        tenantId, parentOrganizationUnitId, customerId, asOfDate);
+        return OrganizationAgingBreakdownResponse.from(breakdown);
     }
 
     @GetMapping("/ledger")
@@ -136,9 +153,12 @@ public class PaymentController {
     CollectionSummaryResponse collectionsSummary(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
-            @RequestParam(required = false) UUID customerId) {
-        PaymentCollectionSummaryService.CollectionSummary summary =
-                paymentCollectionSummaryService.summarize(fromDate, toDate, customerId);
+            @RequestParam(required = false) UUID customerId,
+            @RequestParam(required = false) UUID organizationUnitId) {
+        BillingReceivablesQueryApi.OrganizationReceivablesScope scope =
+                billingReceivablesQueryApi.resolveOrganizationReceivablesScope(organizationUnitId);
+        PaymentCollectionSummaryService.CollectionSummary summary = paymentCollectionSummaryService.summarize(
+                fromDate, toDate, customerId, scope.tenantWide() ? null : scope.customerIds());
         return CollectionSummaryResponse.from(summary);
     }
 
@@ -424,15 +444,40 @@ public class PaymentController {
             String currencyCode,
             int openInvoiceCount,
             BigDecimal totalOutstanding,
-            AgingBucketsResponse buckets) {
+            AgingBucketsResponse buckets,
+            UUID organizationUnitId) {
 
-        static ReceivablesAgingResponse from(BillingReceivablesQueryApi.ReceivablesAgingReport report) {
+        static ReceivablesAgingResponse from(
+                BillingReceivablesQueryApi.ReceivablesAgingReport report, UUID organizationUnitId) {
             return new ReceivablesAgingResponse(
                     report.asOfDate(),
                     report.currencyCode(),
                     report.openInvoiceCount(),
                     report.totalOutstanding(),
-                    AgingBucketsResponse.from(report.buckets()));
+                    AgingBucketsResponse.from(report.buckets()),
+                    organizationUnitId);
+        }
+    }
+
+    public record OrganizationAgingBreakdownResponse(
+            UUID parentOrganizationUnitId, List<OrganizationAgingRowResponse> rows) {
+
+        static OrganizationAgingBreakdownResponse from(
+                BillingReceivablesQueryApi.OrganizationAgingBreakdown breakdown) {
+            return new OrganizationAgingBreakdownResponse(
+                    breakdown.parentOrganizationUnitId(),
+                    breakdown.rows().stream()
+                            .map(OrganizationAgingRowResponse::from)
+                            .toList());
+        }
+    }
+
+    public record OrganizationAgingRowResponse(UUID organizationUnitId, ReceivablesAgingResponse aging) {
+
+        static OrganizationAgingRowResponse from(BillingReceivablesQueryApi.OrganizationAgingRow row) {
+            return new OrganizationAgingRowResponse(
+                    row.organizationUnitId(),
+                    ReceivablesAgingResponse.from(row.aging(), row.organizationUnitId()));
         }
     }
 
