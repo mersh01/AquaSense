@@ -3,6 +3,9 @@ package com.aquasense.audit.application;
 import com.aquasense.audit.api.AuditRecordingApi;
 import com.aquasense.audit.infrastructure.AuditLogEntity;
 import com.aquasense.audit.infrastructure.AuditLogRepository;
+import com.aquasense.shared.tenant.TenantContext;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -34,11 +37,40 @@ public class AuditRecordingService implements AuditRecordingApi {
         entity.setAction(action);
         entity.setResourceType(resourceType);
         entity.setResourceId(resourceId);
-        entity.setOldValues(oldValues != null ? oldValues : Map.of());
-        Map<String, Object> enrichedNew = new HashMap<>(newValues != null ? newValues : Map.of());
+        entity.setOldValues(AuditSecretRedactor.redact(oldValues));
+        Map<String, Object> enrichedNew = new HashMap<>(AuditSecretRedactor.redact(newValues));
         resolveActorPrincipal().ifPresent(actor -> enrichedNew.put("actorPrincipal", actor));
         entity.setNewValues(enrichedNew);
         auditLogRepository.save(entity);
+    }
+
+    @Override
+    @Transactional
+    public void recordTenantAction(
+            UUID tenantId,
+            UUID actorUserId,
+            String action,
+            String resourceType,
+            UUID resourceId,
+            Map<String, Object> oldValues,
+            Map<String, Object> newValues) {
+        AuditLogEntity entity = new AuditLogEntity();
+        entity.setTenantId(tenantId);
+        entity.setActorUserId(actorUserId);
+        entity.setAction(action);
+        entity.setResourceType(resourceType);
+        entity.setResourceId(resourceId);
+        entity.setOldValues(AuditSecretRedactor.redact(oldValues));
+        Map<String, Object> enrichedNew = new HashMap<>(AuditSecretRedactor.redact(newValues));
+        resolveActorPrincipal().ifPresent(actor -> enrichedNew.put("actorPrincipal", actor));
+        entity.setNewValues(enrichedNew);
+        auditLogRepository.save(entity);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AuditLogEntity> listForCurrentTenant(Pageable pageable) {
+        UUID tenantId = TenantContext.requireTenantId();
+        return auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable);
     }
 
     private static java.util.Optional<String> resolveActorPrincipal() {

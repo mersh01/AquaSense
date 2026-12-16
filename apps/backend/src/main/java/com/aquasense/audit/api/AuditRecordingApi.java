@@ -11,4 +11,13 @@ public interface AuditRecordingApi {
             UUID resourceId,
             Map<String, Object> oldValues,
             Map<String, Object> newValues);
+
+    void recordTenantAction(
+            UUID tenantId,
+            UUID actorUserId,
+            String action,
+            String resourceType,
+            UUID resourceId,
+            Map<String, Object> oldValues,
+            Map<String, Object> newValues);
 }

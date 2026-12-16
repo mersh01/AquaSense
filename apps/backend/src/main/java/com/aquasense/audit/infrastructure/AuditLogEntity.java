@@ -81,11 +81,39 @@ public class AuditLogEntity {
         this.newValues = newValues;
     }
 
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getTenantId() {
+        return tenantId;
+    }
+
+    public UUID getActorUserId() {
+        return actorUserId;
+    }
+
     public String getAction() {
         return action;
     }
 
+    public String getResourceType() {
+        return resourceType;
+    }
+
     public UUID getResourceId() {
         return resourceId;
+    }
+
+    public Map<String, Object> getOldValues() {
+        return oldValues;
+    }
+
+    public Map<String, Object> getNewValues() {
+        return newValues;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
     }
 }

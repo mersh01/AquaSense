@@ -119,6 +119,6 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-MOB-004 | The system shall revalidate authorization at sync and quarantine rejected changes for review. | F | MOB | 12 | NOT_STARTED | — |
 | FR-MOB-005 | The system shall provide customer mobile access to approved portal features. | F | MOB | 12 | NOT_STARTED | — |
 | FR-AUD-001 | The system shall record actor, tenant, action, resource, timestamp, result and correlation for sensitive operations. | M | AUD | 1 | IN_PROGRESS | `V004__audit_logs`, `AuditRecordingService`, tenant suspend/activate (`TenantLifecycleAuditIntegrationTest`) |
-| FR-AUD-002 | The system shall protect audit records from ordinary update and deletion and redact secrets. | M | AUD | 1 | NOT_STARTED | — |
+| FR-AUD-002 | The system shall protect audit records from ordinary update and deletion and redact secrets. | M | AUD | 1 | VERIFIED | `V051` `trg_audit_logs_immutable` trigger + `AuditSecretRedactor` + `GET /api/v1/audit-logs`; `AuditImmutabilityAndRedactionIntegrationTest` |
 | FR-AUD-003 | The system shall configure approved workflow steps and approver scopes without executable user-supplied code. | F | AUD | 1 | NOT_STARTED | — |
 | FR-AUD-004 | The system shall provide authorized audit search and export with retention controls. | F | AUD | 1 | NOT_STARTED | — |

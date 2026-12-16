@@ -1,5 +1,5 @@
 @org.springframework.modulith.ApplicationModule(
         displayName = "Audit",
-        allowedDependencies = {}
+        allowedDependencies = {"shared"}
 )
 package com.aquasense.audit;

@@ -113,7 +113,8 @@ public class AuthorizationService implements AuthorizationApi {
             "alert.read",
             "alert.create",
             "alert.manage",
-            "report.dashboard.read");
+            "report.dashboard.read",
+            "audit.log.read");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;
