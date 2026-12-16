@@ -60,6 +60,15 @@ public class SupportTicketController {
         return PagedSupportTicketsResponse.from(result);
     }
 
+    @GetMapping("/sla/overdue")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.read\")")
+    List<SupportTicketResponse> listSlaOverdue(
+            @RequestParam(required = false) UUID organizationUnitId) {
+        return supportTicketManagementService.listSlaOverdue(organizationUnitId).stream()
+                .map(SupportTicketResponse::from)
+                .toList();
+    }
+
     @GetMapping("/{ticketId}")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.read\")")
     SupportTicketResponse get(@PathVariable UUID ticketId) {
@@ -208,6 +217,9 @@ public class SupportTicketController {
             UUID assignedTo,
             Instant resolvedAt,
             Instant closedAt,
+            Instant firstRespondedAt,
+            Instant slaResponseDueAt,
+            Instant slaResolutionDueAt,
             Instant createdAt,
             Instant updatedAt) {
 
@@ -227,6 +239,9 @@ public class SupportTicketController {
                     entity.getAssignedTo(),
                     entity.getResolvedAt(),
                     entity.getClosedAt(),
+                    entity.getFirstRespondedAt(),
+                    entity.getSlaResponseDueAt(),
+                    entity.getSlaResolutionDueAt(),
                     entity.getCreatedAt(),
                     entity.getUpdatedAt());
         }

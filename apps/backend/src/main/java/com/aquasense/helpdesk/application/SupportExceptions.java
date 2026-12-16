@@ -40,6 +40,13 @@ class InvalidSupportTicketStatusTransitionException extends RuntimeException {
     }
 }
 
+@ResponseStatus(HttpStatus.FORBIDDEN)
+class CustomerPortalNotLinkedException extends RuntimeException {
+    CustomerPortalNotLinkedException() {
+        super("No active customer profile linked to this user");
+    }
+}
+
 @ResponseStatus(HttpStatus.BAD_REQUEST)
 class InvalidSupportTicketPriorityEscalationException extends RuntimeException {
     InvalidSupportTicketPriorityEscalationException(String message) {

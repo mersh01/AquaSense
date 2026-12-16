@@ -27,7 +27,11 @@ public final class TenantSettingsDefaults {
                         "paymentRefundsRequireApproval",
                         false,
                         "paymentSandboxCallbackSecret",
-                        ""));
+                        "",
+                        "supportResponseTargetHours",
+                        24,
+                        "supportResolutionTargetHours",
+                        72));
         defaults.put(KEY_ORGANIZATION, Map.of("maxHierarchyDepth", 10));
         return defaults;
     }

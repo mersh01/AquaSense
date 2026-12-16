@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -28,4 +30,17 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicketEnti
             @Param("customerId") UUID customerId,
             @Param("organizationUnitId") UUID organizationUnitId,
             Pageable pageable);
+
+    @Query(
+            """
+            SELECT t FROM SupportTicketEntity t
+            WHERE t.tenantId = :tenantId
+              AND t.status NOT IN ('CLOSED', 'RESOLVED')
+              AND (
+                (t.firstRespondedAt IS NULL AND t.slaResponseDueAt IS NOT NULL AND t.slaResponseDueAt < :asOf)
+                OR (t.resolvedAt IS NULL AND t.slaResolutionDueAt IS NOT NULL AND t.slaResolutionDueAt < :asOf)
+              )
+            ORDER BY t.slaResolutionDueAt ASC NULLS LAST, t.createdAt ASC
+            """)
+    List<SupportTicketEntity> findSlaOverdue(@Param("tenantId") UUID tenantId, @Param("asOf") Instant asOf);
 }

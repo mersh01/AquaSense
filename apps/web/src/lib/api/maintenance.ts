@@ -314,6 +314,26 @@ export async function createPreventiveSchedule(
   return response.json() as Promise<PreventiveSchedule>;
 }
 
+export async function updatePreventiveScheduleStatus(
+  tenantId: string,
+  scheduleId: string,
+  status: string,
+): Promise<PreventiveSchedule> {
+  const response = await tenantFetch(
+    tenantId,
+    `maintenance/preventive-schedules/${scheduleId}/status`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to update preventive schedule (${response.status})`);
+  }
+  return response.json() as Promise<PreventiveSchedule>;
+}
+
 export async function generatePreventiveWorkOrder(
   tenantId: string,
   scheduleId: string,

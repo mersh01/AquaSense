@@ -108,6 +108,26 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
 
     @Override
     @Transactional(readOnly = true)
+    public long resolveSupportResponseTargetHours(UUID tenantId) {
+        initializationService.initializeForTenant(tenantId);
+        return tenantSettingsRepository
+                .findByTenantIdAndSettingKey(tenantId, TenantSettingsDefaults.KEY_GENERAL)
+                .map(entity -> parseSupportResponseTargetHours(entity.getSettingValue()))
+                .orElse(TenantSettingsQueryApi.DEFAULT_SUPPORT_RESPONSE_TARGET_HOURS);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long resolveSupportResolutionTargetHours(UUID tenantId) {
+        initializationService.initializeForTenant(tenantId);
+        return tenantSettingsRepository
+                .findByTenantIdAndSettingKey(tenantId, TenantSettingsDefaults.KEY_GENERAL)
+                .map(entity -> parseSupportResolutionTargetHours(entity.getSettingValue()))
+                .orElse(TenantSettingsQueryApi.DEFAULT_SUPPORT_RESOLUTION_TARGET_HOURS);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public String resolvePaymentSandboxCallbackSecret(UUID tenantId) {
         initializationService.initializeForTenant(tenantId);
         return tenantSettingsRepository
@@ -133,6 +153,48 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
             return "";
         }
         return secret;
+    }
+
+    static long parseSupportResponseTargetHours(Map<String, Object> generalSettings) {
+        return parseBoundedLongSetting(
+                generalSettings,
+                "supportResponseTargetHours",
+                TenantSettingsQueryApi.DEFAULT_SUPPORT_RESPONSE_TARGET_HOURS,
+                TenantSettingsQueryApi.MIN_SUPPORT_RESPONSE_TARGET_HOURS,
+                TenantSettingsQueryApi.MAX_SUPPORT_RESPONSE_TARGET_HOURS);
+    }
+
+    static long parseSupportResolutionTargetHours(Map<String, Object> generalSettings) {
+        return parseBoundedLongSetting(
+                generalSettings,
+                "supportResolutionTargetHours",
+                TenantSettingsQueryApi.DEFAULT_SUPPORT_RESOLUTION_TARGET_HOURS,
+                TenantSettingsQueryApi.MIN_SUPPORT_RESOLUTION_TARGET_HOURS,
+                TenantSettingsQueryApi.MAX_SUPPORT_RESOLUTION_TARGET_HOURS);
+    }
+
+    private static long parseBoundedLongSetting(
+            Map<String, Object> generalSettings, String key, long defaultValue, long min, long max) {
+        if (generalSettings == null) {
+            return defaultValue;
+        }
+        Object raw = generalSettings.get(key);
+        if (raw == null) {
+            return defaultValue;
+        }
+        long parsed =
+                switch (raw) {
+                    case Number number -> number.longValue();
+                    case String text -> {
+                        try {
+                            yield Long.parseLong(text.trim());
+                        } catch (NumberFormatException ex) {
+                            yield defaultValue;
+                        }
+                    }
+                    default -> defaultValue;
+                };
+        return Math.min(Math.max(parsed, min), max);
     }
 
     static boolean parseAdjustmentsRequireApproval(Map<String, Object> generalSettings) {

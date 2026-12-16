@@ -105,7 +105,9 @@ public class AuthorizationService implements AuthorizationApi {
             "file.upload",
             "support.ticket.read",
             "support.ticket.create",
-            "support.ticket.manage");
+            "support.ticket.manage",
+            "support.ticket.self.read",
+            "support.ticket.self.create");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;

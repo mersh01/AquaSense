@@ -74,3 +74,17 @@ class InvalidConnectionStatusTransitionException extends RuntimeException {
         super("Invalid connection status transition: " + fromStatus + " -> " + toStatus);
     }
 }
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class DuplicateCustomerUserLinkException extends RuntimeException {
+    DuplicateCustomerUserLinkException(UUID userId) {
+        super("User already linked to a customer in tenant: " + userId);
+    }
+}
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class CustomerUserLinkNotFoundException extends RuntimeException {
+    CustomerUserLinkNotFoundException(UUID userId) {
+        super("Customer user link not found for user: " + userId);
+    }
+}

@@ -64,6 +64,15 @@ public class SupportTicketEntity {
     @Column(name = "closed_at")
     private Instant closedAt;
 
+    @Column(name = "first_responded_at")
+    private Instant firstRespondedAt;
+
+    @Column(name = "sla_response_due_at")
+    private Instant slaResponseDueAt;
+
+    @Column(name = "sla_resolution_due_at")
+    private Instant slaResolutionDueAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -199,6 +208,30 @@ public class SupportTicketEntity {
 
     public void setClosedAt(Instant closedAt) {
         this.closedAt = closedAt;
+    }
+
+    public Instant getFirstRespondedAt() {
+        return firstRespondedAt;
+    }
+
+    public void setFirstRespondedAt(Instant firstRespondedAt) {
+        this.firstRespondedAt = firstRespondedAt;
+    }
+
+    public Instant getSlaResponseDueAt() {
+        return slaResponseDueAt;
+    }
+
+    public void setSlaResponseDueAt(Instant slaResponseDueAt) {
+        this.slaResponseDueAt = slaResponseDueAt;
+    }
+
+    public Instant getSlaResolutionDueAt() {
+        return slaResolutionDueAt;
+    }
+
+    public void setSlaResolutionDueAt(Instant slaResolutionDueAt) {
+        this.slaResolutionDueAt = slaResolutionDueAt;
     }
 
     public Instant getCreatedAt() {

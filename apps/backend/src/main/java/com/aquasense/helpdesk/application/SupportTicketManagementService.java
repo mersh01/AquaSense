@@ -9,6 +9,7 @@ import com.aquasense.helpdesk.infrastructure.SupportTicketSequenceRepository;
 import com.aquasense.helpdesk.infrastructure.SupportTicketStatusHistoryEntity;
 import com.aquasense.helpdesk.infrastructure.SupportTicketStatusHistoryRepository;
 import com.aquasense.organization.api.OrganizationHierarchyApi;
+import com.aquasense.platform.api.TenantSettingsQueryApi;
 import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
 import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.data.domain.Page;
@@ -17,8 +18,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -36,6 +39,7 @@ public class SupportTicketManagementService {
     private final OrganizationUnitAccessEvaluator unitAccessEvaluator;
     private final SupportAccessContext supportAccessContext;
     private final SupportTicketAssignmentService supportTicketAssignmentService;
+    private final TenantSettingsQueryApi tenantSettingsQueryApi;
 
     public SupportTicketManagementService(
             SupportTicketRepository supportTicketRepository,
@@ -46,7 +50,8 @@ public class SupportTicketManagementService {
             OrganizationHierarchyApi organizationHierarchyApi,
             OrganizationUnitAccessEvaluator unitAccessEvaluator,
             SupportAccessContext supportAccessContext,
-            SupportTicketAssignmentService supportTicketAssignmentService) {
+            SupportTicketAssignmentService supportTicketAssignmentService,
+            TenantSettingsQueryApi tenantSettingsQueryApi) {
         this.supportTicketRepository = supportTicketRepository;
         this.sequenceRepository = sequenceRepository;
         this.statusHistoryRepository = statusHistoryRepository;
@@ -56,6 +61,30 @@ public class SupportTicketManagementService {
         this.unitAccessEvaluator = unitAccessEvaluator;
         this.supportAccessContext = supportAccessContext;
         this.supportTicketAssignmentService = supportTicketAssignmentService;
+        this.tenantSettingsQueryApi = tenantSettingsQueryApi;
+    }
+
+    @Transactional(readOnly = true)
+    public List<SupportTicketEntity> listSlaOverdue(UUID organizationUnitId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = supportAccessContext.requireUserId(tenantId);
+        Instant asOf = Instant.now();
+        return supportTicketRepository.findSlaOverdue(tenantId, asOf).stream()
+                .filter(ticket -> {
+                    if (organizationUnitId == null) {
+                        return true;
+                    }
+                    return organizationUnitId.equals(ticket.getOrganizationUnitId());
+                })
+                .filter(ticket -> {
+                    try {
+                        assertOrgReadable(userId, tenantId, ticket.getOrganizationUnitId());
+                        return true;
+                    } catch (RuntimeException ex) {
+                        return false;
+                    }
+                })
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -97,8 +126,6 @@ public class SupportTicketManagementService {
         UUID tenantId = TenantContext.requireTenantId();
         UUID userId = supportAccessContext.requireUserId(tenantId);
         customerQueryApi.requireCustomerInTenant(tenantId, customerId);
-        validatePriority(priority);
-
         UUID orgUnitId = organizationUnitId;
         if (serviceConnectionId != null) {
             ServiceConnectionQueryApi.ServiceConnectionRef connection = serviceConnectionQueryApi
@@ -116,7 +143,85 @@ public class SupportTicketManagementService {
             throw new InvalidSupportTicketTargetException("Organization unit not found in tenant");
         }
         unitAccessEvaluator.assertCanManage(userId, tenantId, orgUnitId);
+        return persistNewTicket(
+                tenantId,
+                userId,
+                customerId,
+                serviceConnectionId,
+                orgUnitId,
+                category,
+                subject,
+                description,
+                priority);
+    }
 
+    @Transactional
+    public SupportTicketEntity createForCustomer(
+            UUID customerId,
+            UUID serviceConnectionId,
+            String category,
+            String subject,
+            String description,
+            String priority) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = supportAccessContext.requireUserId(tenantId);
+        customerQueryApi.requireCustomerInTenant(tenantId, customerId);
+        validateCustomerPriority(priority);
+        validatePriority(priority);
+
+        UUID orgUnitId = null;
+        if (serviceConnectionId != null) {
+            ServiceConnectionQueryApi.ServiceConnectionRef connection = serviceConnectionQueryApi
+                    .findConnection(tenantId, serviceConnectionId)
+                    .orElseThrow(() -> new InvalidSupportTicketTargetException("Service connection not found"));
+            if (!customerId.equals(connection.customerId())) {
+                throw new InvalidSupportTicketTargetException("Service connection does not belong to customer");
+            }
+            orgUnitId = connection.organizationUnitId();
+        }
+        if (orgUnitId == null) {
+            throw new InvalidSupportTicketTargetException("serviceConnectionId is required for customer tickets");
+        }
+        return persistNewTicket(
+                tenantId,
+                userId,
+                customerId,
+                serviceConnectionId,
+                orgUnitId,
+                category,
+                subject,
+                description,
+                priority);
+    }
+
+    @Transactional(readOnly = true)
+    public SupportTicketEntity getForCustomer(UUID ticketId, UUID customerId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        SupportTicketEntity ticket = requireTicket(tenantId, ticketId);
+        if (!ticket.getCustomerId().equals(customerId)) {
+            throw new SupportTicketAccessDeniedException();
+        }
+        return ticket;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<SupportTicketEntity> searchForCustomer(UUID customerId, Pageable pageable) {
+        UUID tenantId = TenantContext.requireTenantId();
+        return supportTicketRepository.search(tenantId, null, customerId, null, pageable);
+    }
+
+    private SupportTicketEntity persistNewTicket(
+            UUID tenantId,
+            UUID userId,
+            UUID customerId,
+            UUID serviceConnectionId,
+            UUID orgUnitId,
+            String category,
+            String subject,
+            String description,
+            String priority) {
+        validatePriority(priority);
+        Instant now = Instant.now();
         SupportTicketEntity entity = new SupportTicketEntity();
         entity.setTenantId(tenantId);
         entity.setTicketNumber(nextTicketNumber(tenantId));
@@ -129,6 +234,7 @@ public class SupportTicketManagementService {
         entity.setPriority(priority);
         entity.setStatus(SupportTicketEntity.STATUS_OPEN);
         entity.setReportedBy(userId);
+        applySlaTargets(entity, tenantId, now);
         SupportTicketEntity saved = supportTicketRepository.save(entity);
         recordStatusChange(saved, null, SupportTicketEntity.STATUS_OPEN, "Ticket created");
         return saved;
@@ -140,6 +246,7 @@ public class SupportTicketManagementService {
         supportTicketAssignmentService.assertAssignableAgent(
                 ticket.getTenantId(), assignedTo, ticket.getOrganizationUnitId());
         ticket.setAssignedTo(assignedTo);
+        markFirstResponseIfNeeded(ticket);
         if (SupportTicketEntity.STATUS_OPEN.equals(ticket.getStatus())) {
             updateStatusInternal(ticket, SupportTicketEntity.STATUS_IN_PROGRESS, "Assigned to agent");
         } else {
@@ -187,6 +294,9 @@ public class SupportTicketManagementService {
         validateStatusTransition(previous, newStatus);
         ticket.setStatus(newStatus);
         Instant now = Instant.now();
+        if (SupportTicketEntity.STATUS_IN_PROGRESS.equals(newStatus)) {
+            markFirstResponseIfNeeded(ticket);
+        }
         if (SupportTicketEntity.STATUS_RESOLVED.equals(newStatus)) {
             ticket.setResolvedAt(now);
         }
@@ -239,6 +349,25 @@ public class SupportTicketManagementService {
     private static void validatePriority(String priority) {
         if (!PRIORITY_RANK.containsKey(priority)) {
             throw new IllegalArgumentException("Invalid priority: " + priority);
+        }
+    }
+
+    private static void validateCustomerPriority(String priority) {
+        if (!Set.of("LOW", "NORMAL", "HIGH").contains(priority)) {
+            throw new IllegalArgumentException("Invalid customer ticket priority: " + priority);
+        }
+    }
+
+    private void applySlaTargets(SupportTicketEntity entity, UUID tenantId, Instant createdAt) {
+        long responseHours = tenantSettingsQueryApi.resolveSupportResponseTargetHours(tenantId);
+        long resolutionHours = tenantSettingsQueryApi.resolveSupportResolutionTargetHours(tenantId);
+        entity.setSlaResponseDueAt(createdAt.plus(responseHours, ChronoUnit.HOURS));
+        entity.setSlaResolutionDueAt(createdAt.plus(resolutionHours, ChronoUnit.HOURS));
+    }
+
+    private void markFirstResponseIfNeeded(SupportTicketEntity ticket) {
+        if (ticket.getFirstRespondedAt() == null) {
+            ticket.setFirstRespondedAt(Instant.now());
         }
     }
 

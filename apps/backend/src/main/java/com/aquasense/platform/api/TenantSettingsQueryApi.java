@@ -25,4 +25,16 @@ public interface TenantSettingsQueryApi {
 
     /** Empty when sandbox callbacks are disabled for the tenant. */
     String resolvePaymentSandboxCallbackSecret(UUID tenantId);
+
+    long DEFAULT_SUPPORT_RESPONSE_TARGET_HOURS = 24;
+    long MIN_SUPPORT_RESPONSE_TARGET_HOURS = 1;
+    long MAX_SUPPORT_RESPONSE_TARGET_HOURS = 720;
+
+    long DEFAULT_SUPPORT_RESOLUTION_TARGET_HOURS = 72;
+    long MIN_SUPPORT_RESOLUTION_TARGET_HOURS = 1;
+    long MAX_SUPPORT_RESOLUTION_TARGET_HOURS = 2160;
+
+    long resolveSupportResponseTargetHours(UUID tenantId);
+
+    long resolveSupportResolutionTargetHours(UUID tenantId);
 }

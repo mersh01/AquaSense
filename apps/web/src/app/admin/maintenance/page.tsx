@@ -8,7 +8,9 @@ import {
   generatePreventiveWorkOrder,
   listMaintenanceRequests,
   listPreventiveDueTasks,
+  listPreventiveSchedules,
   listWorkOrders,
+  updatePreventiveScheduleStatus,
   type MaintenanceRequest,
   type PreventiveSchedule,
   type WorkOrder,
@@ -39,6 +41,7 @@ export default function MaintenanceAdminPage() {
   const [canManageSchedule, setCanManageSchedule] = useState(false);
   const [canReadSchedule, setCanReadSchedule] = useState(false);
   const [dueSchedules, setDueSchedules] = useState<PreventiveSchedule[]>([]);
+  const [allSchedules, setAllSchedules] = useState<PreventiveSchedule[]>([]);
   const [prevConnectionId, setPrevConnectionId] = useState("");
   const [prevTitle, setPrevTitle] = useState("");
   const [prevIntervalDays, setPrevIntervalDays] = useState("30");
@@ -72,18 +75,22 @@ export default function MaintenanceAdminPage() {
       if (!canRead) {
         return;
       }
-      const [requestPage, workOrderPage, connectionPage, dueReport] = await Promise.all([
+      const [requestPage, workOrderPage, connectionPage, dueReport, schedulePage] = await Promise.all([
         listMaintenanceRequests(activeTenantId),
         listWorkOrders(activeTenantId),
         listConnections(activeTenantId, 0, 50).catch(() => ({ content: [] })),
         scheduleRead
           ? listPreventiveDueTasks(activeTenantId).catch(() => ({ schedules: [] }))
           : Promise.resolve({ schedules: [] as PreventiveSchedule[] }),
+        scheduleRead
+          ? listPreventiveSchedules(activeTenantId).catch(() => ({ content: [] }))
+          : Promise.resolve({ content: [] as PreventiveSchedule[] }),
       ]);
       setConnections(connectionPage.content);
       setRequests(requestPage.content);
       setWorkOrders(workOrderPage.content);
       setDueSchedules(dueReport.schedules);
+      setAllSchedules(schedulePage.content);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Failed to load maintenance data");
     } finally {
@@ -306,6 +313,51 @@ export default function MaintenanceAdminPage() {
                     }}
                   >
                     Generate work order
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {tenantId && canReadSchedule && !loading && allSchedules.length > 0 ? (
+        <section className="space-y-2">
+          <h2 className="text-lg font-medium text-slate-800">Preventive schedules</h2>
+          <ul className="space-y-2 text-sm">
+            {allSchedules.map((schedule) => (
+              <li
+                key={schedule.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 px-3 py-2"
+              >
+                <span>
+                  {schedule.title} · {schedule.status} · due {schedule.nextDueAt}
+                </span>
+                {canManageSchedule && schedule.status === "ACTIVE" ? (
+                  <button
+                    type="button"
+                    disabled={submitting || schedule.openWorkOrderId != null}
+                    className="rounded bg-slate-600 px-2 py-1 text-xs text-white hover:bg-slate-700 disabled:opacity-50"
+                    title={
+                      schedule.openWorkOrderId
+                        ? "Close open preventive work order first"
+                        : "Deactivate schedule"
+                    }
+                    onClick={() => {
+                      setSubmitting(true);
+                      void updatePreventiveScheduleStatus(tenantId, schedule.id, "INACTIVE")
+                        .then(() => load(tenantId))
+                        .catch((submitError) =>
+                          setError(
+                            submitError instanceof Error
+                              ? submitError.message
+                              : "Deactivate failed",
+                          ),
+                        )
+                        .finally(() => setSubmitting(false));
+                    }}
+                  >
+                    Deactivate
                   </button>
                 ) : null}
               </li>
