@@ -185,6 +185,16 @@ class ReportingIndicatorsIntegrationTest extends PostgresIntegrationTest {
         assertThat(new BigDecimal(tenantJson.get("outstandingBilledAmount").asText()))
                 .isEqualByComparingTo("205.00");
         assertThat(tenantJson.get("openAlertCount").asLong()).isEqualTo(1L);
+        assertThat(tenantJson.get("coverageScope").asText()).isEqualTo("TENANT");
+        assertThat(tenantJson.get("consumptionUnit").asText()).isEqualTo("m3");
+        assertThat(tenantJson.get("currencyCode").asText()).isEqualTo("ETB");
+        assertThat(tenantJson.get("metricDefinitions").isArray()).isTrue();
+        assertThat(tenantJson.get("metricDefinitions")).hasSizeGreaterThan(5);
+
+        mockMvc.perform(get("/api/v1/reports/metric-definitions")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk());
 
         // Scoped to Zone A
         MvcResult zoneARes = mockMvc.perform(get("/api/v1/reports/indicators")
@@ -202,6 +212,7 @@ class ReportingIndicatorsIntegrationTest extends PostgresIntegrationTest {
         assertThat(new BigDecimal(zoneAJson.get("outstandingBilledAmount").asText()))
                 .isEqualByComparingTo("0.00");
         assertThat(zoneAJson.get("openAlertCount").asLong()).isEqualTo(1L);
+        assertThat(zoneAJson.get("coverageScope").asText()).isEqualTo("ORGANIZATION_SUBTREE");
 
         // Cross-tenant access denied
         mockMvc.perform(get("/api/v1/reports/indicators")

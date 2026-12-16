@@ -10,6 +10,14 @@ async function tenantFetch(
   return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
 }
 
+export type MetricDefinition = {
+  code: string;
+  label: string;
+  description: string;
+  unit: string;
+  dataSource: string;
+};
+
 export type OperationalIndicators = {
   tenantId: string;
   organizationUnitId: string | null;
@@ -25,11 +33,22 @@ export type OperationalIndicators = {
   outstandingBilledAmount: string;
   openAlertCount: number;
   computedAt: string;
+  coverageScope?: string;
+  coverageDescription?: string;
+  consumptionUnit?: string;
+  currencyCode?: string;
+  metricDefinitions?: MetricDefinition[];
 };
 
 export type NationalIndicatorsReport = {
   computedAt: string;
   participatingTenantCount: number;
+  coverageScope?: string;
+  coverageDescription?: string;
+  consumptionUnit?: string;
+  currencyCode?: string;
+  currencyNote?: string;
+  metricDefinitions?: MetricDefinition[];
   totals: {
     totalCustomers: number;
     totalConnections: number;

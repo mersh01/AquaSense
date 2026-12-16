@@ -32,6 +32,11 @@ export default function NationalReportsPage() {
       )}
       {report && (
         <>
+          <p className="text-xs text-slate-500">
+            Fresh as of {new Date(report.computedAt).toLocaleString()}
+            {report.coverageDescription ? ` · ${report.coverageDescription}` : ""}
+            {report.currencyNote ? ` · ${report.currencyNote}` : ""}
+          </p>
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Participating tenants" value={String(report.participatingTenantCount)} />
             <StatCard label="Total customers" value={String(report.totals.totalCustomers)} />

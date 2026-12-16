@@ -93,5 +93,8 @@ class NationalReportingIntegrationTest extends PostgresIntegrationTest {
         assertThat(body.get("participatingTenantCount").asInt()).isGreaterThanOrEqualTo(1);
         assertThat(body.get("totals").get("totalCustomers").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(body.get("tenants").isArray()).isTrue();
+        assertThat(body.get("coverageScope").asText()).isEqualTo("NATIONAL_PARTICIPANTS");
+        assertThat(body.get("metricDefinitions").isArray()).isTrue();
+        assertThat(body.get("currencyNote").asText()).isNotBlank();
     }
 }

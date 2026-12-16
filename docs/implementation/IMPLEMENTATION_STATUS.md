@@ -107,6 +107,7 @@
 - **Web GIS location history (FR-GIS-004 partial)**: `/admin/gis` asset row selection, history table, location correction form (`gis.asset.manage`).
 - **Device-to-map sync (FR-GIS-002 partial)**: `V058` device install coordinates + `linked_device_id` on geographic assets; `PATCH /api/v1/devices/{id}/install-location`; `POST /api/v1/gis/sync/devices/{id}`; web device detail save location + sync (`gis.asset.manage`); `GisDeviceMapSyncIntegrationTest`.
 - **National reporting aggregates (FR-REP-004 partial)**: `V059` participating tenants + `report.national.read`; `GET /api/v1/platform/reports/national-indicators` for `PLATFORM_OPERATOR` (no tenant header; operators blocked on tenant business APIs); `NationalReportingIntegrationTest`; web `/admin/national-reports`.
+- **Report metadata (FR-REP-005 partial)**: `ReportingMetricCatalog`; operational + national indicator payloads expose freshness (`computedAt`), coverage, consumption/currency units, and metric definitions; `GET /api/v1/reports/metric-definitions`; web reports national pages show coverage and definitions.
 
 ## Evidence
 
@@ -120,4 +121,4 @@
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. Auto-sync for customers/work orders; PostGIS-native storage; FR-REP-005 metric definitions/freshness; delegate `report.national.read` beyond platform role (OQ-03).
+4. Auto-sync for customers/work orders to map layers; PostGIS-native storage; delegate `report.national.read` beyond platform role (OQ-03).

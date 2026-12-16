@@ -2,6 +2,7 @@ package com.aquasense.reporting.application;
 
 import com.aquasense.identity.api.UserIdentityApi;
 import com.aquasense.organization.api.OrganizationHierarchyApi;
+import com.aquasense.platform.api.TenantQueryApi;
 import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
 import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -25,16 +26,24 @@ public class ReportingDashboardService {
     private final OrganizationHierarchyApi organizationHierarchyApi;
     private final OrganizationUnitAccessEvaluator orgAccessEvaluator;
     private final UserIdentityApi userIdentityApi;
+    private final TenantQueryApi tenantQueryApi;
 
     public ReportingDashboardService(
             NamedParameterJdbcTemplate jdbc,
             OrganizationHierarchyApi organizationHierarchyApi,
             OrganizationUnitAccessEvaluator orgAccessEvaluator,
-            UserIdentityApi userIdentityApi) {
+            UserIdentityApi userIdentityApi,
+            TenantQueryApi tenantQueryApi) {
         this.jdbc = jdbc;
         this.organizationHierarchyApi = organizationHierarchyApi;
         this.orgAccessEvaluator = orgAccessEvaluator;
         this.userIdentityApi = userIdentityApi;
+        this.tenantQueryApi = tenantQueryApi;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReportingMetricCatalog.MetricDefinition> listMetricDefinitions() {
+        return ReportingMetricCatalog.operationalIndicators();
     }
 
     @Transactional(readOnly = true)
@@ -124,6 +133,13 @@ public class ReportingDashboardService {
         BigDecimal billed = billing != null ? billing.totalBilled() : BigDecimal.ZERO;
         BigDecimal paid = billing != null ? billing.totalPaid() : BigDecimal.ZERO;
 
+        String currencyCode = tenantQueryApi.getCurrencyCode(tenantId);
+        String coverageScope = organizationUnitId == null ? "TENANT" : "ORGANIZATION_SUBTREE";
+        String coverageDescription = organizationUnitId == null
+                ? "All organization units in the active tenant"
+                : "Selected organization unit and its descendants";
+        Instant computedAt = Instant.now();
+
         return new OperationalIndicators(
                 tenantId,
                 organizationUnitId,
@@ -138,7 +154,12 @@ public class ReportingDashboardService {
                 paid,
                 billed.subtract(paid),
                 openAlerts,
-                Instant.now());
+                computedAt,
+                coverageScope,
+                coverageDescription,
+                "m3",
+                currencyCode,
+                ReportingMetricCatalog.operationalIndicators());
     }
 
     private long queryLong(String sql, MapSqlParameterSource params) {
@@ -176,5 +197,10 @@ public class ReportingDashboardService {
             BigDecimal totalPaidAmount,
             BigDecimal outstandingBilledAmount,
             long openAlertCount,
-            Instant computedAt) {}
+            Instant computedAt,
+            String coverageScope,
+            String coverageDescription,
+            String consumptionUnit,
+            String currencyCode,
+            List<ReportingMetricCatalog.MetricDefinition> metricDefinitions) {}
 }

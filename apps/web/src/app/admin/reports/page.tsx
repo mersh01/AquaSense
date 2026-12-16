@@ -94,6 +94,12 @@ export default function ReportsAdminPage() {
       {loading && <p className="text-sm text-slate-500">Loading indicators...</p>}
 
       {indicators && (
+        <>
+        <p className="text-xs text-slate-500">
+          Fresh as of {new Date(indicators.computedAt).toLocaleString()}
+          {indicators.coverageDescription ? ` · ${indicators.coverageDescription}` : ""}
+          {indicators.currencyCode ? ` · Currency: ${indicators.currencyCode}` : ""}
+        </p>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard label="Customers" value={String(indicators.totalCustomers)} />
           <MetricCard
@@ -105,14 +111,37 @@ export default function ReportsAdminPage() {
             value={`${indicators.installedMeters} / ${indicators.totalMeters}`}
           />
           <MetricCard label="Open Alerts" value={String(indicators.openAlertCount)} />
-          <MetricCard label="Billed Consumption" value={`${indicators.billedConsumption} m³`} />
+          <MetricCard
+            label="Billed Consumption"
+            value={`${indicators.billedConsumption} ${indicators.consumptionUnit ?? "m3"}`}
+          />
           <MetricCard label="Issued Invoices" value={String(indicators.issuedInvoiceCount)} />
-          <MetricCard label="Total Billed" value={indicators.totalBilledAmount} />
+          <MetricCard
+            label="Total Billed"
+            value={
+              indicators.currencyCode
+                ? `${indicators.totalBilledAmount} ${indicators.currencyCode}`
+                : indicators.totalBilledAmount
+            }
+          />
           <MetricCard
             label="Paid / Outstanding"
             value={`${indicators.totalPaidAmount} / ${indicators.outstandingBilledAmount}`}
           />
         </div>
+        {indicators.metricDefinitions && indicators.metricDefinitions.length > 0 && (
+          <details className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+            <summary className="cursor-pointer font-medium text-slate-800">Metric definitions</summary>
+            <ul className="mt-3 space-y-2 text-slate-600">
+              {indicators.metricDefinitions.map((m) => (
+                <li key={m.code}>
+                  <span className="font-medium text-slate-800">{m.label}</span> ({m.unit}) — {m.description}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        </>
       )}
     </div>
   );

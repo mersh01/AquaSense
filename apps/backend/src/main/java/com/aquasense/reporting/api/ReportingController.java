@@ -1,6 +1,7 @@
 package com.aquasense.reporting.api;
 
 import com.aquasense.reporting.application.ReportingDashboardService;
+import com.aquasense.reporting.application.ReportingMetricCatalog;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,5 +25,11 @@ public class ReportingController {
     ReportingDashboardService.OperationalIndicators indicators(
             @RequestParam(required = false) UUID organizationUnitId) {
         return reportingDashboardService.getIndicators(organizationUnitId);
+    }
+
+    @GetMapping("/metric-definitions")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"report.dashboard.read\")")
+    java.util.List<ReportingMetricCatalog.MetricDefinition> metricDefinitions() {
+        return reportingDashboardService.listMetricDefinitions();
     }
 }

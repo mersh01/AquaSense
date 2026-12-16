@@ -56,11 +56,31 @@ public class NationalReportingService {
             }
         }
         rows.sort(Comparator.comparing(TenantIndicatorRow::tenantCode));
-        return new NationalIndicatorsReport(Instant.now(), participants.size(), totals, List.copyOf(rows));
+        Instant computedAt = Instant.now();
+        return new NationalIndicatorsReport(
+                computedAt,
+                participants.size(),
+                totals,
+                List.copyOf(rows),
+                "NATIONAL_PARTICIPANTS",
+                "Active tenants with national_reporting_participant=true; per-tenant queries use tenant RLS context",
+                "m3",
+                "TENANT_LOCAL",
+                "Financial totals are summed in each tenant currency without FX conversion",
+                ReportingMetricCatalog.operationalIndicators());
     }
 
     public record NationalIndicatorsReport(
-            Instant computedAt, int participatingTenantCount, NationalTotals totals, List<TenantIndicatorRow> tenants) {}
+            Instant computedAt,
+            int participatingTenantCount,
+            NationalTotals totals,
+            List<TenantIndicatorRow> tenants,
+            String coverageScope,
+            String coverageDescription,
+            String consumptionUnit,
+            String currencyCode,
+            String currencyNote,
+            List<ReportingMetricCatalog.MetricDefinition> metricDefinitions) {}
 
     public record TenantIndicatorRow(
             UUID tenantId,
