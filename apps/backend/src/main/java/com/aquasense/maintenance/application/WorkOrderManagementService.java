@@ -36,6 +36,7 @@ public class WorkOrderManagementService {
     private final OrganizationHierarchyApi organizationHierarchyApi;
     private final OrganizationUnitAccessEvaluator unitAccessEvaluator;
     private final MaintenanceAccessContext maintenanceAccessContext;
+    private final TechnicianAssignmentService technicianAssignmentService;
 
     public WorkOrderManagementService(
             WorkOrderRepository workOrderRepository,
@@ -44,7 +45,8 @@ public class WorkOrderManagementService {
             MaintenanceRequestRepository maintenanceRequestRepository,
             OrganizationHierarchyApi organizationHierarchyApi,
             OrganizationUnitAccessEvaluator unitAccessEvaluator,
-            MaintenanceAccessContext maintenanceAccessContext) {
+            MaintenanceAccessContext maintenanceAccessContext,
+            TechnicianAssignmentService technicianAssignmentService) {
         this.workOrderRepository = workOrderRepository;
         this.statusHistoryRepository = statusHistoryRepository;
         this.maintenanceRequestManagementService = maintenanceRequestManagementService;
@@ -52,6 +54,7 @@ public class WorkOrderManagementService {
         this.organizationHierarchyApi = organizationHierarchyApi;
         this.unitAccessEvaluator = unitAccessEvaluator;
         this.maintenanceAccessContext = maintenanceAccessContext;
+        this.technicianAssignmentService = technicianAssignmentService;
     }
 
     @Transactional(readOnly = true)
@@ -103,6 +106,9 @@ public class WorkOrderManagementService {
             throw new InvalidOrganizationUnitException(effectiveOrgUnit);
         }
         unitAccessEvaluator.assertCanManage(userId, tenantId, effectiveOrgUnit);
+        if (assignedTo != null) {
+            technicianAssignmentService.assertAssignableTechnician(tenantId, assignedTo, effectiveOrgUnit);
+        }
 
         String initialStatus = assignedTo != null
                 ? WorkOrderEntity.STATUS_ASSIGNED
@@ -120,6 +126,33 @@ public class WorkOrderManagementService {
         if (MaintenanceRequestEntity.STATUS_OPEN.equals(request.getStatus())) {
             request.setStatus(MaintenanceRequestEntity.STATUS_IN_PROGRESS);
             maintenanceRequestRepository.save(request);
+        }
+        return saved;
+    }
+
+    @Transactional
+    public WorkOrderEntity assignTechnician(
+            UUID workOrderId, UUID assignedTo, Instant scheduledAt, String notes) {
+        WorkOrderEntity workOrder = get(workOrderId);
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = maintenanceAccessContext.requireUserId(tenantId);
+        unitAccessEvaluator.assertCanManage(userId, tenantId, workOrder.getOrganizationUnitId());
+        technicianAssignmentService.assertAssignableTechnician(
+                tenantId, assignedTo, workOrder.getOrganizationUnitId());
+        String previousStatus = workOrder.getStatus();
+        workOrder.setAssignedTo(assignedTo);
+        if (scheduledAt != null) {
+            workOrder.setScheduledAt(scheduledAt);
+        }
+        if (notes != null) {
+            workOrder.setNotes(notes);
+        }
+        if (WorkOrderEntity.STATUS_SCHEDULED.equals(previousStatus)) {
+            workOrder.setStatus(WorkOrderEntity.STATUS_ASSIGNED);
+        }
+        WorkOrderEntity saved = workOrderRepository.save(workOrder);
+        if (WorkOrderEntity.STATUS_SCHEDULED.equals(previousStatus)) {
+            recordStatusChange(saved, previousStatus, WorkOrderEntity.STATUS_ASSIGNED, notes);
         }
         return saved;
     }

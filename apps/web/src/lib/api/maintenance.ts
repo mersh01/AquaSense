@@ -98,6 +98,45 @@ export async function listWorkOrderStatusHistory(
   return response.json() as Promise<WorkOrderStatusHistoryEntry[]>;
 }
 
+export type AssignableTechnician = {
+  userId: string;
+  fullName: string | null;
+  email: string | null;
+  openWorkOrderCount: number;
+};
+
+export async function listAssignableTechnicians(
+  tenantId: string,
+  organizationUnitId: string,
+): Promise<AssignableTechnician[]> {
+  const params = new URLSearchParams({ organizationUnitId });
+  const response = await tenantFetch(
+    tenantId,
+    `maintenance/work-orders/assignable-technicians?${params.toString()}`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load assignable technicians (${response.status})`);
+  }
+  return response.json() as Promise<AssignableTechnician[]>;
+}
+
+export async function assignWorkOrderTechnician(
+  tenantId: string,
+  workOrderId: string,
+  assignedTo: string,
+  notes?: string,
+): Promise<WorkOrder> {
+  const response = await tenantFetch(tenantId, `maintenance/work-orders/${workOrderId}/assignment`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ assignedTo, notes: notes?.trim() || undefined }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to assign technician (${response.status})`);
+  }
+  return response.json() as Promise<WorkOrder>;
+}
+
 export async function updateWorkOrderStatus(
   tenantId: string,
   workOrderId: string,

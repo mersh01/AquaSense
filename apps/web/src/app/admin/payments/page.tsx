@@ -4,7 +4,9 @@ import {
   downloadLedgerExport,
   getCollectionSummary,
   getLedgerReconciliation,
+  getOrganizationAgingBreakdown,
   getReceivablesAging,
+  type OrganizationAgingBreakdown,
   importPaymentStatement,
   listLedgerEntries,
   listPayments,
@@ -34,6 +36,8 @@ export default function PaymentsPage() {
   const [canReconcile, setCanReconcile] = useState(false);
   const [statementBatch, setStatementBatch] = useState<StatementBatch | null>(null);
   const [organizationUnitId, setOrganizationUnitId] = useState("");
+  const [parentOrgUnitId, setParentOrgUnitId] = useState("");
+  const [orgBreakdown, setOrgBreakdown] = useState<OrganizationAgingBreakdown | null>(null);
   const [statementJson, setStatementJson] = useState(
     '[{"providerReference":"RCPT-EXAMPLE","amount":"10.00","transactionAt":"2026-08-15T12:00:00Z"}]',
   );
@@ -190,6 +194,68 @@ export default function PaymentsPage() {
               <dd className="font-medium text-slate-900">{aging.buckets.daysOver90}</dd>
             </div>
           </dl>
+        </section>
+      ) : null}
+      {tenantId ? (
+        <section className="space-y-2 rounded border border-slate-200 bg-white p-4 text-sm">
+          <h2 className="text-base font-medium text-slate-800">Organization aging breakdown</h2>
+          <p className="text-slate-600">
+            Summarize receivables by immediate child organization units under a parent org unit.
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <label>
+              <span className="mb-1 block text-slate-600">Parent organization unit</span>
+              <input
+                type="text"
+                className="rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+                value={parentOrgUnitId}
+                onChange={(event) => setParentOrgUnitId(event.target.value)}
+                placeholder="Parent org UUID"
+              />
+            </label>
+            <button
+              type="button"
+              className="rounded bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900"
+              onClick={() => {
+                const parent = parentOrgUnitId.trim();
+                if (!parent) {
+                  setError("Enter a parent organization unit ID");
+                  return;
+                }
+                void getOrganizationAgingBreakdown(tenantId, parent)
+                  .then(setOrgBreakdown)
+                  .catch((err) =>
+                    setError(err instanceof Error ? err.message : "Breakdown load failed"),
+                  );
+              }}
+            >
+              Load breakdown
+            </button>
+          </div>
+          {orgBreakdown?.rows.length ? (
+            <div className="mt-3 overflow-x-auto">
+              <table className="min-w-full text-left text-xs">
+                <thead className="text-slate-500">
+                  <tr>
+                    <th className="py-1 pr-3">Organization unit</th>
+                    <th className="py-1 pr-3">Outstanding</th>
+                    <th className="py-1 pr-3">Open invoices</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orgBreakdown.rows.map((row) => (
+                    <tr key={row.organizationUnitId} className="border-t border-slate-100">
+                      <td className="py-1 pr-3 font-mono">{row.organizationUnitId}</td>
+                      <td className="py-1 pr-3">{row.aging.totalOutstanding}</td>
+                      <td className="py-1 pr-3">{row.aging.openInvoiceCount}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : orgBreakdown ? (
+            <p className="text-slate-500">No child organization rows for this parent.</p>
+          ) : null}
         </section>
       ) : null}
       {canReconcile && tenantId ? (

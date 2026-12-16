@@ -24,6 +24,15 @@ public interface UserRoleRepository extends JpaRepository<UserRoleEntity, UUID> 
             @Param("tenantId") UUID tenantId, @Param("userId") UUID userId, @Param("now") Instant now);
 
     @Query(
+            """
+            SELECT ur FROM UserRoleEntity ur
+            WHERE ur.tenantId = :tenantId
+              AND ur.validFrom <= :now
+              AND (ur.validUntil IS NULL OR ur.validUntil > :now)
+            """)
+    List<UserRoleEntity> findActiveByTenantId(@Param("tenantId") UUID tenantId, @Param("now") Instant now);
+
+    @Query(
             value =
                     """
                     SELECT DISTINCT p.code

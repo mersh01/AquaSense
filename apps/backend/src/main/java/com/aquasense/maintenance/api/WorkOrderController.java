@@ -1,5 +1,6 @@
 package com.aquasense.maintenance.api;
 
+import com.aquasense.maintenance.application.TechnicianAssignmentService;
 import com.aquasense.maintenance.application.WorkOrderManagementService;
 import com.aquasense.maintenance.infrastructure.WorkOrderEntity;
 import com.aquasense.maintenance.infrastructure.WorkOrderStatusHistoryEntity;
@@ -33,9 +34,13 @@ public class WorkOrderController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final WorkOrderManagementService workOrderManagementService;
+    private final TechnicianAssignmentService technicianAssignmentService;
 
-    public WorkOrderController(WorkOrderManagementService workOrderManagementService) {
+    public WorkOrderController(
+            WorkOrderManagementService workOrderManagementService,
+            TechnicianAssignmentService technicianAssignmentService) {
         this.workOrderManagementService = workOrderManagementService;
+        this.technicianAssignmentService = technicianAssignmentService;
     }
 
     @GetMapping
@@ -56,6 +61,14 @@ public class WorkOrderController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"maintenance.workorder.read\")")
     WorkOrderResponse get(@PathVariable UUID workOrderId) {
         return WorkOrderResponse.from(workOrderManagementService.get(workOrderId));
+    }
+
+    @GetMapping("/assignable-technicians")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"maintenance.workorder.manage\")")
+    List<AssignableTechnicianResponse> assignableTechnicians(@RequestParam UUID organizationUnitId) {
+        return technicianAssignmentService.listAssignableTechnicians(organizationUnitId).stream()
+                .map(AssignableTechnicianResponse::from)
+                .toList();
     }
 
     @GetMapping("/{workOrderId}/status-history")
@@ -86,6 +99,14 @@ public class WorkOrderController {
                 workOrderManagementService.updateStatus(workOrderId, request.status(), request.notes()));
     }
 
+    @PatchMapping("/{workOrderId}/assignment")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"maintenance.workorder.manage\")")
+    WorkOrderResponse assignTechnician(
+            @PathVariable UUID workOrderId, @Valid @RequestBody AssignWorkOrderTechnicianRequest request) {
+        return WorkOrderResponse.from(workOrderManagementService.assignTechnician(
+                workOrderId, request.assignedTo(), request.scheduledAt(), request.notes()));
+    }
+
     public record CreateWorkOrderRequest(
             @NotNull UUID maintenanceRequestId,
             UUID organizationUnitId,
@@ -96,6 +117,18 @@ public class WorkOrderController {
     public record UpdateWorkOrderStatusRequest(
             @Pattern(regexp = "SCHEDULED|ASSIGNED|IN_PROGRESS|COMPLETED|CANCELLED") String status,
             @Size(max = 2000) String notes) {}
+
+    public record AssignWorkOrderTechnicianRequest(
+            @NotNull UUID assignedTo, Instant scheduledAt, @Size(max = 2000) String notes) {}
+
+    public record AssignableTechnicianResponse(
+            UUID userId, String fullName, String email, long openWorkOrderCount) {
+
+        static AssignableTechnicianResponse from(TechnicianAssignmentService.AssignableTechnicianView view) {
+            return new AssignableTechnicianResponse(
+                    view.userId(), view.fullName(), view.email(), view.openWorkOrderCount());
+        }
+    }
 
     public record WorkOrderResponse(
             UUID id,

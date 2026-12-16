@@ -70,12 +70,14 @@
 - **Stock movements and balances (FR-INV-002 / FR-INV-003 partial)**: `V036` `stock_movements` + `stock_balances`; receipt/issue/transfer/adjustment APIs with org manage checks; pessimistic balance updates; serial-tracked items rejected for quantity moves; `GET /api/v1/inventory/movements` + `.../balances` + `.../balances/low-stock`; `StockMovementIntegrationTest`, `StockMovementTenantIsolationIntegrationTest`.
 - **Serialized meter stock (FR-INV-004 partial)**: `V037` `inventory_serial_units`; receive serial + `POST .../serials/{id}/link-device` (serial must match device); serial-specific stock movements; `DeviceQueryApi.findSerialByDeviceId`; `InventorySerialDeviceLinkIntegrationTest`; web `/admin/inventory` read-only dashboard.
 - **Maintenance requests and work orders (FR-MNT-001 / FR-MNT-003 partial)**: `V038` `maintenance_requests`, `work_orders`, `work_order_status_history`; `maintenance` module; `GET|POST /api/v1/maintenance/requests`, `GET|POST /api/v1/maintenance/work-orders`, `PATCH .../status`, `GET .../status-history`; org scope via service connection or device + `organizationUnitId`; permissions `maintenance.request.*` / `maintenance.workorder.*`; `TenantContextFilter` maintenance routes; `MaintenanceRequestWorkOrderIntegrationTest`, `MaintenanceTenantIsolationIntegrationTest`; web `/admin/maintenance` list + work order detail/status history.
+- **Technician assignment (FR-MNT-002 partial)**: `PATCH /api/v1/maintenance/work-orders/{id}/assignment`, `GET .../assignable-technicians` (org-scoped `maintenance.workorder.read`, membership, open WO counts); `AuthorizationApi` org-scoped permission helpers; `MaintenanceTechnicianAssignmentIntegrationTest`; web assign-technician form on work order detail.
+- **Org aging breakdown UI (FR-PAY-007 partial)**: Payments admin loads `GET /api/v1/payments/receivables/aging/organization-breakdown` by parent org unit.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (107 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (108 tests) |
 | Web `typecheck` | **Passed** (maintenance admin pages) |
 
 ## Next tasks
@@ -83,4 +85,4 @@
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. Inventory receive/movement forms; organization aging breakdown UI (API ready); FR-MNT-002 technician assignment workflows.
+4. Inventory receive/movement forms; maintenance request create UI; FR-MNT-004 field evidence capture.

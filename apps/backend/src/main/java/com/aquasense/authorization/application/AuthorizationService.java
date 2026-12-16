@@ -125,6 +125,62 @@ public class AuthorizationService implements AuthorizationApi {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean userHasPermissionForOrganizationUnit(
+            UUID userId, UUID tenantId, String permissionCode, UUID organizationUnitId) {
+        Instant now = Instant.now();
+        List<UserRoleEntity> assignments = userRoleRepository.findActiveByTenantIdAndUserId(tenantId, userId, now);
+        for (UserRoleEntity assignment : assignments) {
+            if (!roleGrantsPermission(assignment.getRoleId(), permissionCode)) {
+                continue;
+            }
+            if (matchesOrganizationScope(tenantId, assignment, organizationUnitId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> listUserIdsWithPermissionForOrganizationUnit(
+            UUID tenantId, String permissionCode, UUID organizationUnitId) {
+        Instant now = Instant.now();
+        LinkedHashSet<UUID> userIds = new LinkedHashSet<>();
+        for (UserRoleEntity assignment : userRoleRepository.findActiveByTenantId(tenantId, now)) {
+            if (!roleGrantsPermission(assignment.getRoleId(), permissionCode)) {
+                continue;
+            }
+            if (!matchesOrganizationScope(tenantId, assignment, organizationUnitId)) {
+                continue;
+            }
+            userIds.add(assignment.getUserId());
+        }
+        return List.copyOf(userIds);
+    }
+
+  private boolean matchesOrganizationScope(UUID tenantId, UserRoleEntity assignment, UUID organizationUnitId) {
+        return switch (assignment.getAccessScope()) {
+            case RoleAccessScope.TENANT -> true;
+            case RoleAccessScope.ORGANIZATION_UNIT -> assignment.getOrganizationUnitId() != null
+                    && assignment.getOrganizationUnitId().equals(organizationUnitId);
+            case RoleAccessScope.SUBTREE -> assignment.getOrganizationUnitId() != null
+                    && organizationHierarchyApi.isSameOrDescendant(
+                            tenantId, assignment.getOrganizationUnitId(), organizationUnitId);
+            case RoleAccessScope.SELF, RoleAccessScope.ASSIGNED_RESOURCE -> false;
+            default -> false;
+        };
+    }
+
+    private boolean roleGrantsPermission(UUID roleId, String permissionCode) {
+        return rolePermissionRepository.findByIdRoleId(roleId).stream()
+                .anyMatch(link -> permissionRepository
+                        .findById(link.getId().getPermissionId())
+                        .map(permission -> permissionCode.equals(permission.getCode()))
+                        .orElse(false));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Set<String> resolvePermissionCodes(UUID userId, UUID tenantId) {
         return new LinkedHashSet<>(userRoleRepository.findPermissionCodesForUser(userId, tenantId));
     }

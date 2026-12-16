@@ -46,3 +46,10 @@ class InvalidOrganizationUnitException extends RuntimeException {
         super("Organization unit not found in tenant: " + organizationUnitId);
     }
 }
+
+@ResponseStatus(HttpStatus.FORBIDDEN)
+class UnauthorizedTechnicianAssignmentException extends RuntimeException {
+    UnauthorizedTechnicianAssignmentException(String message) {
+        super(message);
+    }
+}

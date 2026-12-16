@@ -10,4 +10,6 @@ public interface TenantMembershipRepository extends JpaRepository<TenantMembersh
     boolean existsByTenantIdAndUserIdAndStatus(UUID tenantId, UUID userId, String status);
 
     List<TenantMembershipEntity> findByUserIdAndStatus(UUID userId, String status);
+
+    List<TenantMembershipEntity> findByTenantIdAndStatus(UUID tenantId, String status);
 }

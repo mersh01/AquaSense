@@ -31,4 +31,13 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrderEntity, UUID
             @Param("assignedTo") UUID assignedTo,
             @Param("organizationUnitId") UUID organizationUnitId,
             Pageable pageable);
+
+    @Query(
+            """
+            SELECT COUNT(w) FROM WorkOrderEntity w
+            WHERE w.tenantId = :tenantId
+              AND w.assignedTo = :userId
+              AND w.status NOT IN ('COMPLETED', 'CANCELLED')
+            """)
+    long countOpenAssignments(@Param("tenantId") UUID tenantId, @Param("userId") UUID userId);
 }

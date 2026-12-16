@@ -1,9 +1,12 @@
 "use client";
 
 import {
+  assignWorkOrderTechnician,
   getWorkOrder,
+  listAssignableTechnicians,
   listWorkOrderStatusHistory,
   updateWorkOrderStatus,
+  type AssignableTechnician,
   type WorkOrder,
   type WorkOrderStatusHistoryEntry,
 } from "@/lib/api/maintenance";
@@ -35,6 +38,9 @@ export default function WorkOrderDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [technicians, setTechnicians] = useState<AssignableTechnician[]>([]);
+  const [selectedTechnician, setSelectedTechnician] = useState("");
+  const [assignNotes, setAssignNotes] = useState("");
 
   const load = useCallback(
     async (activeTenantId: string) => {
@@ -49,10 +55,10 @@ export default function WorkOrderDetailPage() {
           setError("You do not have permission to view this work order.");
           return;
         }
-        setCanManage(
+        const manage =
           permissions === null ||
-            hasPermission(permissions.permissionCodes, Permission.maintenanceWorkOrderManage),
-        );
+          hasPermission(permissions.permissionCodes, Permission.maintenanceWorkOrderManage);
+        setCanManage(manage);
         const [order, hist] = await Promise.all([
           getWorkOrder(activeTenantId, workOrderId),
           listWorkOrderStatusHistory(activeTenantId, workOrderId),
@@ -60,6 +66,13 @@ export default function WorkOrderDetailPage() {
         setWorkOrder(order);
         setHistory(hist);
         setNewStatus(order.status);
+        if (manage && order.organizationUnitId) {
+          const candidates = await listAssignableTechnicians(
+            activeTenantId,
+            order.organizationUnitId,
+          );
+          setTechnicians(candidates);
+        }
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Failed to load work order");
       } finally {
@@ -171,6 +184,69 @@ export default function WorkOrderDetailPage() {
           )}
         </ul>
       </section>
+
+      {canManage && tenantId && workOrder?.organizationUnitId ? (
+        <form
+          className="max-w-md space-y-3 rounded-lg border p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!selectedTechnician) {
+              return;
+            }
+            setSubmitting(true);
+            void assignWorkOrderTechnician(
+              tenantId,
+              workOrderId,
+              selectedTechnician,
+              assignNotes,
+            )
+              .then((updated) => {
+                setWorkOrder(updated);
+                return listWorkOrderStatusHistory(tenantId, workOrderId);
+              })
+              .then(setHistory)
+              .catch((submitError) =>
+                setError(
+                  submitError instanceof Error ? submitError.message : "Failed to assign technician",
+                ),
+              )
+              .finally(() => setSubmitting(false));
+          }}
+        >
+          <h2 className="text-lg font-medium text-slate-800">Assign technician</h2>
+          <label className="block text-sm">
+            <span className="text-slate-600">Technician</span>
+            <select
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              value={selectedTechnician}
+              onChange={(event) => setSelectedTechnician(event.target.value)}
+            >
+              <option value="">Select…</option>
+              {technicians.map((tech) => (
+                <option key={tech.userId} value={tech.userId}>
+                  {tech.fullName ?? tech.email ?? tech.userId} ({tech.openWorkOrderCount} open)
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="text-slate-600">Notes (optional)</span>
+            <textarea
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              rows={2}
+              value={assignNotes}
+              onChange={(event) => setAssignNotes(event.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={submitting || !selectedTechnician}
+            className="rounded bg-emerald-700 px-3 py-1.5 text-sm text-white hover:bg-emerald-800 disabled:opacity-50"
+          >
+            {submitting ? "Assigning…" : "Assign"}
+          </button>
+        </form>
+      ) : null}
 
       {canManage && tenantId ? (
         <form onSubmit={onSubmitStatus} className="max-w-md space-y-3 rounded-lg border p-4">

@@ -3,6 +3,7 @@
         allowedDependencies = {
             "customer :: api",
             "device :: api",
+            "authorization :: api",
             "identity :: api",
             "organization :: api",
             "platform :: api",

@@ -11,6 +11,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -38,6 +39,16 @@ public class TenantMembershipService implements TenantMembershipApi {
     @Transactional(readOnly = true)
     public boolean hasActiveMembership(UUID userId, UUID tenantId) {
         return membershipRepository.existsByTenantIdAndUserIdAndStatus(tenantId, userId, STATUS_ACTIVE);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> listActiveMemberUserIds(UUID tenantId) {
+        return membershipRepository.findByTenantIdAndStatus(tenantId, STATUS_ACTIVE).stream()
+                .map(TenantMembershipEntity::getUserId)
+                .distinct()
+                .sorted()
+                .toList();
     }
 
     @Transactional

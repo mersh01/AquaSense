@@ -291,6 +291,33 @@ export async function getReceivablesAging(
   return response.json() as Promise<ReceivablesAging>;
 }
 
+export type OrganizationAgingBreakdown = {
+  parentOrganizationUnitId: string;
+  rows: { organizationUnitId: string; aging: ReceivablesAging }[];
+};
+
+export async function getOrganizationAgingBreakdown(
+  tenantId: string,
+  parentOrganizationUnitId: string,
+  options?: { customerId?: string; asOfDate?: string },
+): Promise<OrganizationAgingBreakdown> {
+  const params = new URLSearchParams({ parentOrganizationUnitId });
+  if (options?.customerId) {
+    params.set("customerId", options.customerId);
+  }
+  if (options?.asOfDate) {
+    params.set("asOfDate", options.asOfDate);
+  }
+  const response = await tenantFetch(
+    tenantId,
+    `payments/receivables/aging/organization-breakdown?${params.toString()}`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load organization aging breakdown (${response.status})`);
+  }
+  return response.json() as Promise<OrganizationAgingBreakdown>;
+}
+
 export async function listPayments(
   tenantId: string,
   options?: { page?: number; size?: number; customerId?: string },
