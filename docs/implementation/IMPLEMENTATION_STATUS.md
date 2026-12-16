@@ -107,6 +107,7 @@
 - **Web GIS location history (FR-GIS-004 partial)**: `/admin/gis` asset row selection, history table, location correction form (`gis.asset.manage`).
 - **Device-to-map sync (FR-GIS-002 partial)**: `V058` device install coordinates + `linked_device_id` on geographic assets; `PATCH /api/v1/devices/{id}/install-location`; `POST /api/v1/gis/sync/devices/{id}`; web device detail save location + sync (`gis.asset.manage`); `GisDeviceMapSyncIntegrationTest`.
 - **Work-order-to-map sync (FR-GIS-002 partial)**: `V060` work order site coordinates + `linked_work_order_id`; `PATCH /api/v1/maintenance/work-orders/{id}/site-location`; `POST /api/v1/gis/sync/work-orders/{id}` via `maintenance :: api`; web work order detail site location + sync; `GisWorkOrderMapSyncIntegrationTest`.
+- **Service-connection-to-map sync (FR-GIS-002 / FR-CUS-003 partial)**: `V061` connection service coordinates + `linked_service_connection_id`; `PATCH /api/v1/service-connections/{id}/service-location`; `POST /api/v1/gis/sync/service-connections/{id}` via `customer :: api`; web `/admin/connections/[id]` location + sync; `GisServiceConnectionMapSyncIntegrationTest`.
 - **National reporting aggregates (FR-REP-004 partial)**: `V059` participating tenants + `report.national.read`; `GET /api/v1/platform/reports/national-indicators` for `PLATFORM_OPERATOR` (no tenant header; operators blocked on tenant business APIs); `NationalReportingIntegrationTest`; web `/admin/national-reports`.
 - **Report metadata (FR-REP-005 partial)**: `ReportingMetricCatalog`; operational + national indicator payloads expose freshness (`computedAt`), coverage, consumption/currency units, and metric definitions; `GET /api/v1/reports/metric-definitions`; web reports national pages show coverage and definitions.
 
@@ -114,12 +115,12 @@
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (145 tests) |
-| Web `typecheck` | **Passed** (work order site location + map sync UI) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (146 tests) |
+| Web `typecheck` | **Passed** (connection detail service location + map sync) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. Customer service-connection map sync (no customer coords schema yet); PostGIS-native storage; delegate `report.national.read` beyond platform role (OQ-03).
+4. PostGIS-native geometry storage (KI-09); delegate `report.national.read` beyond platform role (OQ-03); optional auto-sync on location PATCH.

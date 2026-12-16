@@ -105,7 +105,7 @@ export default function CustomerDetailPage() {
                 <tr key={row.id} className="border-b border-slate-100">
                   <td className="py-2">
                     <Link
-                      href="/admin/connections"
+                      href={`/admin/connections/${row.id}`}
                       className="text-sky-800 hover:underline"
                     >
                       {row.connectionNumber}

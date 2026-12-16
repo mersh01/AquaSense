@@ -1,6 +1,7 @@
 package com.aquasense.gis.api;
 
 import com.aquasense.gis.application.GisDeviceMapSyncService;
+import com.aquasense.gis.application.GisServiceConnectionMapSyncService;
 import com.aquasense.gis.application.GisWorkOrderMapSyncService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -18,12 +19,15 @@ public class GisMapSyncController {
 
     private final GisDeviceMapSyncService gisDeviceMapSyncService;
     private final GisWorkOrderMapSyncService gisWorkOrderMapSyncService;
+    private final GisServiceConnectionMapSyncService gisServiceConnectionMapSyncService;
 
     public GisMapSyncController(
             GisDeviceMapSyncService gisDeviceMapSyncService,
-            GisWorkOrderMapSyncService gisWorkOrderMapSyncService) {
+            GisWorkOrderMapSyncService gisWorkOrderMapSyncService,
+            GisServiceConnectionMapSyncService gisServiceConnectionMapSyncService) {
         this.gisDeviceMapSyncService = gisDeviceMapSyncService;
         this.gisWorkOrderMapSyncService = gisWorkOrderMapSyncService;
+        this.gisServiceConnectionMapSyncService = gisServiceConnectionMapSyncService;
     }
 
     @PostMapping("/devices/{deviceId}")
@@ -40,5 +44,13 @@ public class GisMapSyncController {
     GeographicAssetController.AssetResponse syncWorkOrder(@PathVariable UUID workOrderId) {
         return GeographicAssetController.AssetResponse.from(
                 gisWorkOrderMapSyncService.syncWorkOrder(workOrderId));
+    }
+
+    @PostMapping("/service-connections/{serviceConnectionId}")
+    @ResponseStatus(HttpStatus.OK)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"gis.asset.manage\")")
+    GeographicAssetController.AssetResponse syncServiceConnection(@PathVariable UUID serviceConnectionId) {
+        return GeographicAssetController.AssetResponse.from(
+                gisServiceConnectionMapSyncService.syncServiceConnection(serviceConnectionId));
     }
 }

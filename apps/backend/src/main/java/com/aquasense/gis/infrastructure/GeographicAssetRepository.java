@@ -20,6 +20,9 @@ public interface GeographicAssetRepository extends JpaRepository<GeographicAsset
 
     Optional<GeographicAssetEntity> findByTenantIdAndLinkedWorkOrderId(UUID tenantId, UUID linkedWorkOrderId);
 
+    Optional<GeographicAssetEntity> findByTenantIdAndLinkedServiceConnectionId(
+            UUID tenantId, UUID linkedServiceConnectionId);
+
     @Query(
             """
             SELECT a FROM GeographicAssetEntity a

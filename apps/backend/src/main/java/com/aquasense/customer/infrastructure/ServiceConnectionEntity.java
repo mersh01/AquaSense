@@ -7,6 +7,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -40,6 +41,18 @@ public class ServiceConnectionEntity {
 
     @Column(name = "service_address")
     private String serviceAddress;
+
+    @Column(name = "service_latitude")
+    private BigDecimal serviceLatitude;
+
+    @Column(name = "service_longitude")
+    private BigDecimal serviceLongitude;
+
+    @Column(name = "service_location_source", length = 50)
+    private String serviceLocationSource;
+
+    @Column(name = "service_location_accuracy_meters")
+    private BigDecimal serviceLocationAccuracyMeters;
 
     @Column(name = "installed_at")
     private Instant installedAt;
@@ -131,6 +144,38 @@ public class ServiceConnectionEntity {
 
     public void setServiceAddress(String serviceAddress) {
         this.serviceAddress = serviceAddress;
+    }
+
+    public BigDecimal getServiceLatitude() {
+        return serviceLatitude;
+    }
+
+    public void setServiceLatitude(BigDecimal serviceLatitude) {
+        this.serviceLatitude = serviceLatitude;
+    }
+
+    public BigDecimal getServiceLongitude() {
+        return serviceLongitude;
+    }
+
+    public void setServiceLongitude(BigDecimal serviceLongitude) {
+        this.serviceLongitude = serviceLongitude;
+    }
+
+    public String getServiceLocationSource() {
+        return serviceLocationSource;
+    }
+
+    public void setServiceLocationSource(String serviceLocationSource) {
+        this.serviceLocationSource = serviceLocationSource;
+    }
+
+    public BigDecimal getServiceLocationAccuracyMeters() {
+        return serviceLocationAccuracyMeters;
+    }
+
+    public void setServiceLocationAccuracyMeters(BigDecimal serviceLocationAccuracyMeters) {
+        this.serviceLocationAccuracyMeters = serviceLocationAccuracyMeters;
     }
 
     public Instant getInstalledAt() {

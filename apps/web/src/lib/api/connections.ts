@@ -9,6 +9,10 @@ export type ServiceConnection = {
   serviceType: string;
   status: string;
   serviceAddress: string | null;
+  serviceLatitude: number | null;
+  serviceLongitude: number | null;
+  serviceLocationSource: string | null;
+  serviceLocationAccuracyMeters: number | null;
 };
 
 export type PagedConnections = {
@@ -80,6 +84,47 @@ export async function createConnection(
   });
   if (!response.ok) {
     throw new Error(`Failed to create connection (${response.status})`);
+  }
+  return response.json() as Promise<ServiceConnection>;
+}
+
+export async function getConnection(
+  tenantId: string,
+  connectionId: string,
+): Promise<ServiceConnection> {
+  const response = await tenantFetch(tenantId, `service-connections/${connectionId}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load connection (${response.status})`);
+  }
+  return response.json() as Promise<ServiceConnection>;
+}
+
+export async function updateConnectionServiceLocation(
+  tenantId: string,
+  connectionId: string,
+  payload: {
+    latitude: number;
+    longitude: number;
+    locationSource?: string;
+    accuracyMeters?: number;
+  },
+): Promise<ServiceConnection> {
+  const response = await tenantFetch(
+    tenantId,
+    `service-connections/${connectionId}/service-location`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+        locationSource: payload.locationSource,
+        accuracyMeters: payload.accuracyMeters,
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to update service location (${response.status})`);
   }
   return response.json() as Promise<ServiceConnection>;
 }

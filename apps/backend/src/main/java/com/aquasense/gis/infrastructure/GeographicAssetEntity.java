@@ -64,6 +64,9 @@ public class GeographicAssetEntity {
     @Column(name = "linked_work_order_id")
     private UUID linkedWorkOrderId;
 
+    @Column(name = "linked_service_connection_id")
+    private UUID linkedServiceConnectionId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -191,6 +194,14 @@ public class GeographicAssetEntity {
 
     public void setLinkedWorkOrderId(UUID linkedWorkOrderId) {
         this.linkedWorkOrderId = linkedWorkOrderId;
+    }
+
+    public UUID getLinkedServiceConnectionId() {
+        return linkedServiceConnectionId;
+    }
+
+    public void setLinkedServiceConnectionId(UUID linkedServiceConnectionId) {
+        this.linkedServiceConnectionId = linkedServiceConnectionId;
     }
 
     public Instant getCreatedAt() {

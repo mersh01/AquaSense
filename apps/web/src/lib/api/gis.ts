@@ -107,6 +107,17 @@ export async function syncDeviceToMap(tenantId: string, deviceId: string): Promi
   return res.json();
 }
 
+export async function syncServiceConnectionToMap(
+  tenantId: string,
+  serviceConnectionId: string,
+): Promise<GeographicAsset> {
+  const res = await tenantFetch(tenantId, `gis/sync/service-connections/${serviceConnectionId}`, {
+    method: "POST",
+  });
+  if (!res.ok) throw new Error(`Failed to sync service connection to map (${res.status})`);
+  return res.json();
+}
+
 export async function syncWorkOrderToMap(
   tenantId: string,
   workOrderId: string,

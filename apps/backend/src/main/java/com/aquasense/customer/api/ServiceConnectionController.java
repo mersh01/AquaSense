@@ -1,6 +1,7 @@
 package com.aquasense.customer.api;
 
 import com.aquasense.customer.application.ServiceConnectionManagementService;
+import com.aquasense.customer.application.ServiceConnectionSiteLocationService;
 import com.aquasense.customer.infrastructure.ServiceConnectionEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionStatusHistoryEntity;
 import jakarta.validation.Valid;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @RestController
@@ -32,9 +34,13 @@ public class ServiceConnectionController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final ServiceConnectionManagementService connectionManagementService;
+    private final ServiceConnectionSiteLocationService serviceConnectionSiteLocationService;
 
-    public ServiceConnectionController(ServiceConnectionManagementService connectionManagementService) {
+    public ServiceConnectionController(
+            ServiceConnectionManagementService connectionManagementService,
+            ServiceConnectionSiteLocationService serviceConnectionSiteLocationService) {
         this.connectionManagementService = connectionManagementService;
+        this.serviceConnectionSiteLocationService = serviceConnectionSiteLocationService;
     }
 
     @GetMapping
@@ -83,6 +89,25 @@ public class ServiceConnectionController {
         return ServiceConnectionResponse.from(updated);
     }
 
+    @PatchMapping("/{connectionId}/service-location")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.update')")
+    ServiceConnectionResponse updateServiceLocation(
+            @PathVariable UUID connectionId, @Valid @RequestBody UpdateServiceLocationRequest request) {
+        serviceConnectionSiteLocationService.updateServiceLocation(
+                connectionId,
+                request.latitude(),
+                request.longitude(),
+                request.locationSource(),
+                request.accuracyMeters());
+        return ServiceConnectionResponse.from(connectionManagementService.get(connectionId));
+    }
+
+    public record UpdateServiceLocationRequest(
+            @NotNull BigDecimal latitude,
+            @NotNull BigDecimal longitude,
+            String locationSource,
+            BigDecimal accuracyMeters) {}
+
     @GetMapping("/{connectionId}/status-history")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.read')")
     java.util.List<ConnectionStatusHistoryResponse> statusHistory(@PathVariable UUID connectionId) {
@@ -130,7 +155,11 @@ public class ServiceConnectionController {
             String connectionNumber,
             String serviceType,
             String status,
-            String serviceAddress) {
+            String serviceAddress,
+            BigDecimal serviceLatitude,
+            BigDecimal serviceLongitude,
+            String serviceLocationSource,
+            BigDecimal serviceLocationAccuracyMeters) {
         static ServiceConnectionResponse from(ServiceConnectionEntity entity) {
             return new ServiceConnectionResponse(
                     entity.getId(),
@@ -140,7 +169,11 @@ public class ServiceConnectionController {
                     entity.getConnectionNumber(),
                     entity.getServiceType(),
                     entity.getStatus(),
-                    entity.getServiceAddress());
+                    entity.getServiceAddress(),
+                    entity.getServiceLatitude(),
+                    entity.getServiceLongitude(),
+                    entity.getServiceLocationSource(),
+                    entity.getServiceLocationAccuracyMeters());
         }
     }
 

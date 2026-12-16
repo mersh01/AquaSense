@@ -1,5 +1,6 @@
 package com.aquasense.gis.application;
 
+import com.aquasense.customer.api.ServiceConnectionLocationApi;
 import com.aquasense.device.api.DeviceInstallLocationApi;
 import com.aquasense.maintenance.api.WorkOrderLocationApi;
 import com.aquasense.gis.infrastructure.GeographicAssetEntity;
@@ -202,6 +203,44 @@ public class GeographicAssetService {
                 saved.getAccuracyMeters(),
                 null,
                 "Synced from work order site location");
+        return saved;
+    }
+
+    @Transactional
+    public GeographicAssetEntity createLinkedServiceConnection(
+            ServiceConnectionLocationApi.ServiceConnectionMapSyncContext context) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = gisAccessContext.requireUserId(tenantId);
+        assertOrgManageable(userId, tenantId, context.organizationUnitId());
+        String locationSource =
+                context.locationSource() != null ? context.locationSource() : "SERVICE_CONNECTION";
+        GeographicAssetEntity entity = new GeographicAssetEntity();
+        entity.setTenantId(tenantId);
+        entity.setOrganizationUnitId(context.organizationUnitId());
+        entity.setAssetType("SERVICE_CONNECTION");
+        entity.setName("Connection " + context.connectionNumber());
+        entity.setGeometryType(GeographicAssetEntity.GEOMETRY_POINT);
+        entity.setLatitude(context.latitude());
+        entity.setLongitude(context.longitude());
+        entity.setLocationSource(locationSource);
+        entity.setAccuracyMeters(context.accuracyMeters());
+        entity.setLinkedServiceConnectionId(context.serviceConnectionId());
+        validateGeometry(
+                GeographicAssetEntity.GEOMETRY_POINT,
+                context.latitude(),
+                context.longitude(),
+                null);
+        GeographicAssetEntity saved = geographicAssetRepository.save(entity);
+        recordLocationHistory(
+                saved,
+                userId,
+                GeographicAssetLocationHistoryEntity.KIND_INITIAL,
+                saved.getLatitude(),
+                saved.getLongitude(),
+                saved.getLocationSource(),
+                saved.getAccuracyMeters(),
+                null,
+                "Synced from service connection location");
         return saved;
     }
 

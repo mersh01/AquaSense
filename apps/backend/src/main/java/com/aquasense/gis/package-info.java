@@ -2,6 +2,7 @@
         displayName = "GIS",
         allowedDependencies = {
             "authorization :: api",
+            "customer :: api",
             "device :: api",
             "maintenance :: api",
             "identity :: api",
