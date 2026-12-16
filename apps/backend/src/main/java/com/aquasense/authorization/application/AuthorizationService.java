@@ -27,6 +27,16 @@ public class AuthorizationService implements AuthorizationApi {
 
     public static final String ROLE_TENANT_MEMBER = "TENANT_MEMBER";
     public static final String ROLE_TENANT_ADMIN = "TENANT_ADMIN";
+    public static final String ROLE_CUSTOMER_PORTAL = "CUSTOMER_PORTAL";
+
+    private static final List<String> CUSTOMER_PORTAL_PERMISSIONS = List.of(
+            "portal.account.self.read",
+            "portal.consumption.self.read",
+            "portal.invoice.self.read",
+            "portal.request.self.read",
+            "portal.request.self.create",
+            "support.ticket.self.read",
+            "support.ticket.self.create");
 
     private static final List<String> TENANT_MEMBER_PERMISSIONS = List.of(
             "organization.read",
@@ -211,13 +221,22 @@ public class AuthorizationService implements AuthorizationApi {
     @Transactional
     public void bootstrapTenantRoles(UUID tenantId) {
         tenantDatabaseSynchronization.setLocalTenant(tenantId);
-        if (roleRepository.existsByTenantIdAndCode(tenantId, ROLE_TENANT_MEMBER)) {
-            return;
+        if (!roleRepository.existsByTenantIdAndCode(tenantId, ROLE_TENANT_MEMBER)) {
+            RoleEntity member =
+                    createTenantRole(tenantId, "Tenant member", ROLE_TENANT_MEMBER, "Default read-only tenant access");
+            attachPermissions(member.getId(), TENANT_MEMBER_PERMISSIONS);
+            RoleEntity admin = createTenantRole(
+                    tenantId, "Tenant administrator", ROLE_TENANT_ADMIN, "Full tenant administration");
+            attachPermissions(admin.getId(), TENANT_ADMIN_PERMISSIONS);
         }
-        RoleEntity member = createTenantRole(tenantId, "Tenant member", ROLE_TENANT_MEMBER, "Default read-only tenant access");
-        attachPermissions(member.getId(), TENANT_MEMBER_PERMISSIONS);
-        RoleEntity admin = createTenantRole(tenantId, "Tenant administrator", ROLE_TENANT_ADMIN, "Full tenant administration");
-        attachPermissions(admin.getId(), TENANT_ADMIN_PERMISSIONS);
+        if (!roleRepository.existsByTenantIdAndCode(tenantId, ROLE_CUSTOMER_PORTAL)) {
+            RoleEntity portal = createTenantRole(
+                    tenantId,
+                    "Customer portal user",
+                    ROLE_CUSTOMER_PORTAL,
+                    "Self-service portal access for linked customer users");
+            attachPermissions(portal.getId(), CUSTOMER_PORTAL_PERMISSIONS);
+        }
     }
 
     @Override

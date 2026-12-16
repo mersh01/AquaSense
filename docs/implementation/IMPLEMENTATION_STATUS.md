@@ -98,12 +98,13 @@
 - **Manual meter readings (FR-MET-006 partial)**: `V054` `manual_meter_reading_submissions` + `telemetry.manual.{submit,approve}`; `manualReadingsRequireApproval` tenant setting; `POST/GET /api/v1/telemetry/manual-readings` + `approve`/`reject` with maker-checker & `aquasense-file://` evidence validation; telemetry module depends on `file :: api`; consumption intervals exclude `PENDING`/`REJECTED` readings; web manual submit + approval on `/admin/devices/[deviceId]`; `ManualMeterReadingIntegrationTest`.
 - **Web navigation (UX partial)**: Home page work-area links; **Support** in admin nav; support admin SLA overdue queue (`GET /api/v1/support/tickets/sla/overdue`).
 - **Customer portal support tickets (FR-SUP-001 partial)**: web `/portal` list/create/view via `/api/v1/me/support/tickets`; portal API client in `portal.ts`; `CustomerPortalIntegrationTest` exercises customer ticket flow + tenant/link isolation.
+- **Customer portal IAM role (FR-IAM-003 / FR-POR partial)**: `AuthorizationService.ROLE_CUSTOMER_PORTAL` bootstrapped per tenant with `portal.*.self.*` + `support.ticket.self.*`; `CustomerPortalRoleBootstrapIntegrationTest`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (131 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (133 tests) |
 | Web `typecheck` | **Passed** (portal support tickets UI) |
 
 ## Next tasks
@@ -111,4 +112,4 @@
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. Dedicated customer portal IAM role with `portal.*` + `support.ticket.self.*` (production); national dashboard / GIS (FR-GIS-*); FR-IOT-007 replay pipeline.
+4. GIS module foundation (FR-GIS-001); national dashboard; FR-IOT-007 replay pipeline.
