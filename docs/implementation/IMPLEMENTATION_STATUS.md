@@ -90,12 +90,13 @@
 - **Operational alerts (FR-ALT-001, FR-ALT-002)**: `V049` `alerts` + `alert_history` with RLS; `alert` module `/api/v1/alerts` (active `dedupeKey` deduplication, assign, acknowledge, escalate, resolve, history); `AlertIntegrationTest`; web `/admin/alerts`.
 - **Reporting indicators (FR-REP-001)**: `V050` `report.dashboard.read`; `reporting` module `GET /api/v1/reports/indicators` (tenant-wide + org subtree reconciled against source records); `ReportingIndicatorsIntegrationTest`; web `/admin/reports`.
 - **Audit immutability and secret redaction (FR-AUD-002)**: `V051` `trg_audit_logs_immutable` trigger blocking UPDATE/DELETE; `AuditSecretRedactor` redacting sensitive keys in `oldValues`/`newValues`; `GET /api/v1/audit-logs` (`audit.log.read`); `AuditImmutabilityAndRedactionIntegrationTest`.
+- **Membership & role revocation (FR-IAM-007 partial)**: `DELETE /api/v1/platform/tenants/{id}/memberships/{userId}` (`REVOKED`) + `GET/DELETE /api/v1/user-roles` (`role.read`/`role.manage`); `MembershipAndRoleRevocationIntegrationTest`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (125 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (126 tests) |
 | Web `lint` + `typecheck` | **Passed** (reports `/admin/reports` + alerts `/admin/alerts`) |
 
 ## Next tasks

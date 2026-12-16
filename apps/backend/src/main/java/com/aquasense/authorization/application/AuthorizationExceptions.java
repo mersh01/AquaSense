@@ -19,6 +19,13 @@ class RoleNotFoundException extends RuntimeException {
     }
 }
 
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class RoleAssignmentNotFoundException extends RuntimeException {
+    RoleAssignmentNotFoundException(UUID assignmentId) {
+        super("Role assignment not found: " + assignmentId);
+    }
+}
+
 @ResponseStatus(HttpStatus.BAD_REQUEST)
 class UnknownPermissionCodeException extends RuntimeException {
     UnknownPermissionCodeException() {

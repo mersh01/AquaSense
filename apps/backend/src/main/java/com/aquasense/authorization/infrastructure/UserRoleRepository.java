@@ -6,9 +6,16 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface UserRoleRepository extends JpaRepository<UserRoleEntity, UUID> {
+
+    Optional<UserRoleEntity> findByTenantIdAndId(UUID tenantId, UUID id);
+
+    List<UserRoleEntity> findByTenantIdOrderByCreatedAtDesc(UUID tenantId);
+
+    List<UserRoleEntity> findByTenantIdAndUserIdOrderByCreatedAtDesc(UUID tenantId, UUID userId);
 
     boolean existsByTenantIdAndUserIdAndRoleIdAndOrganizationUnitId(
             UUID tenantId, UUID userId, UUID roleId, UUID organizationUnitId);

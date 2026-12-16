@@ -7,6 +7,7 @@ import com.aquasense.identity.infrastructure.UserEntity;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -44,6 +45,13 @@ public class PlatformTenantMembershipController {
         }
         TenantMembershipEntity membership =
                 membershipService.grantMembership(tenantId, user.getId(), request.initialRoleCode());
+        return MembershipResponse.from(membership, user);
+    }
+
+    @DeleteMapping("/{userId}")
+    MembershipResponse revoke(@PathVariable UUID tenantId, @PathVariable UUID userId) {
+        UserEntity user = userIdentityService.getById(userId);
+        TenantMembershipEntity membership = membershipService.revokeMembership(tenantId, userId);
         return MembershipResponse.from(membership, user);
     }
 

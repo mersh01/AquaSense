@@ -10,13 +10,18 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -52,6 +57,23 @@ public class UserRoleAssignmentController {
         return new UserRoleAssignmentResponse(saved.getId(), saved.getUserId(), saved.getRoleId());
     }
 
+    @GetMapping
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('role.read')")
+    List<UserRoleAssignmentSummary> list(@RequestParam(required = false) UUID userId) {
+        UUID tenantId = TenantContext.getTenantId().orElseThrow(() -> new IllegalStateException("Tenant context required"));
+        return authorizationService.listRoleAssignments(tenantId, userId).stream()
+                .map(UserRoleAssignmentSummary::from)
+                .toList();
+    }
+
+    @DeleteMapping("/{assignmentId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('role.manage')")
+    void revoke(@PathVariable UUID assignmentId) {
+        UUID tenantId = TenantContext.getTenantId().orElseThrow(() -> new IllegalStateException("Tenant context required"));
+        authorizationService.revokeRoleAssignment(tenantId, assignmentId);
+    }
+
     private UUID resolveCurrentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return userIdentityApi
@@ -71,5 +93,25 @@ public class UserRoleAssignmentController {
     }
 
     public record UserRoleAssignmentResponse(UUID id, UUID userId, UUID roleId) {
+    }
+
+    public record UserRoleAssignmentSummary(
+            UUID id,
+            UUID userId,
+            UUID roleId,
+            String accessScope,
+            UUID organizationUnitId,
+            Instant validFrom,
+            Instant validUntil) {
+        static UserRoleAssignmentSummary from(UserRoleEntity e) {
+            return new UserRoleAssignmentSummary(
+                    e.getId(),
+                    e.getUserId(),
+                    e.getRoleId(),
+                    e.getAccessScope(),
+                    e.getOrganizationUnitId(),
+                    e.getValidFrom(),
+                    e.getValidUntil());
+        }
     }
 }

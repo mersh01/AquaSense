@@ -19,6 +19,7 @@ import java.util.UUID;
 public class TenantMembershipService implements TenantMembershipApi {
 
     public static final String STATUS_ACTIVE = "ACTIVE";
+    public static final String STATUS_REVOKED = "REVOKED";
 
     private final TenantMembershipRepository membershipRepository;
     private final UserRepository userRepository;
@@ -80,5 +81,16 @@ public class TenantMembershipService implements TenantMembershipApi {
         TenantMembershipEntity saved = membershipRepository.save(entity);
         eventPublisher.publishEvent(new TenantMembershipGrantedEvent(tenantId, userId, initialRoleCode));
         return saved;
+    }
+
+    @Transactional
+    public TenantMembershipEntity revokeMembership(UUID tenantId, UUID userId) {
+        tenantDatabaseSynchronization.setLocalTenant(tenantId);
+        tenantQueryApi.getStatus(tenantId);
+        TenantMembershipEntity membership = membershipRepository
+                .findByTenantIdAndUserId(tenantId, userId)
+                .orElseThrow(() -> new MembershipNotFoundException(tenantId, userId));
+        membership.setStatus(STATUS_REVOKED);
+        return membershipRepository.save(membership);
     }
 }

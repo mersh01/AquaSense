@@ -358,6 +358,21 @@ public class AuthorizationService implements AuthorizationApi {
         return userRoleRepository.save(entity);
     }
 
+    @Transactional(readOnly = true)
+    public List<UserRoleEntity> listRoleAssignments(UUID tenantId, UUID userId) {
+        return userId != null
+                ? userRoleRepository.findByTenantIdAndUserIdOrderByCreatedAtDesc(tenantId, userId)
+                : userRoleRepository.findByTenantIdOrderByCreatedAtDesc(tenantId);
+    }
+
+    @Transactional
+    public void revokeRoleAssignment(UUID tenantId, UUID assignmentId) {
+        UserRoleEntity assignment = userRoleRepository
+                .findByTenantIdAndId(tenantId, assignmentId)
+                .orElseThrow(() -> new RoleAssignmentNotFoundException(assignmentId));
+        userRoleRepository.delete(assignment);
+    }
+
     private void validateAccessScope(
             UUID tenantId,
             String accessScope,
