@@ -15,23 +15,17 @@ public final class TenantSettingsDefaults {
         Map<String, Map<String, Object>> defaults = new LinkedHashMap<>();
         defaults.put(
                 KEY_GENERAL,
-                Map.of(
-                        "billingNotificationsEnabled",
-                        true,
-                        "deviceOfflineThresholdHours",
-                        72,
-                        "billingVatRatePercent",
-                        0,
-                        "billingAdjustmentsRequireApproval",
-                        false,
-                        "paymentRefundsRequireApproval",
-                        false,
-                        "paymentSandboxCallbackSecret",
-                        "",
-                        "supportResponseTargetHours",
-                        24,
-                        "supportResolutionTargetHours",
-                        72));
+                Map.ofEntries(
+                        Map.entry("billingNotificationsEnabled", true),
+                        Map.entry("deviceOfflineThresholdHours", 72),
+                        Map.entry("billingVatRatePercent", 0),
+                        Map.entry("billingAdjustmentsRequireApproval", false),
+                        Map.entry("paymentRefundsRequireApproval", false),
+                        Map.entry("paymentSandboxCallbackSecret", ""),
+                        Map.entry("supportResponseTargetHours", 24),
+                        Map.entry("supportResolutionTargetHours", 72),
+                        Map.entry("highConsumptionThresholdM3", 50.0),
+                        Map.entry("leakMinFlowM3PerHour", 0.5)));
         defaults.put(KEY_ORGANIZATION, Map.of("maxHierarchyDepth", 10));
         return defaults;
     }

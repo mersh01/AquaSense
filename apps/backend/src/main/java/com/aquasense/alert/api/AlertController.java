@@ -77,7 +77,7 @@ public class AlertController {
     @PostMapping
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"alert.create\")")
     ResponseEntity<AlertResponse> raise(@Valid @RequestBody RaiseAlertRequest request) {
-        AlertManagementService.RaiseResult result = alertManagementService.raiseOrDeduplicate(
+        AlertManagementService.RaiseResult result = alertManagementService.raiseOrDeduplicateEntity(
                 request.organizationUnitId(),
                 request.alertType(),
                 request.severity(),

@@ -37,4 +37,11 @@ public interface TenantSettingsQueryApi {
     long resolveSupportResponseTargetHours(UUID tenantId);
 
     long resolveSupportResolutionTargetHours(UUID tenantId);
+
+    BigDecimal DEFAULT_HIGH_CONSUMPTION_THRESHOLD_M3 = new BigDecimal("50.0");
+    BigDecimal DEFAULT_LEAK_MIN_FLOW_M3_PER_HOUR = new BigDecimal("0.5");
+
+    BigDecimal resolveHighConsumptionThresholdM3(UUID tenantId);
+
+    BigDecimal resolveLeakMinFlowM3PerHour(UUID tenantId);
 }

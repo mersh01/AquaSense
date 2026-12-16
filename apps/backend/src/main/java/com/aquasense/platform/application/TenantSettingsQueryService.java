@@ -220,4 +220,48 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
             default -> false;
         };
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BigDecimal resolveHighConsumptionThresholdM3(UUID tenantId) {
+        initializationService.initializeForTenant(tenantId);
+        return tenantSettingsRepository
+                .findByTenantIdAndSettingKey(tenantId, TenantSettingsDefaults.KEY_GENERAL)
+                .map(entity -> parsePositiveDecimal(
+                        entity.getSettingValue(),
+                        "highConsumptionThresholdM3",
+                        TenantSettingsQueryApi.DEFAULT_HIGH_CONSUMPTION_THRESHOLD_M3))
+                .orElse(TenantSettingsQueryApi.DEFAULT_HIGH_CONSUMPTION_THRESHOLD_M3);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BigDecimal resolveLeakMinFlowM3PerHour(UUID tenantId) {
+        initializationService.initializeForTenant(tenantId);
+        return tenantSettingsRepository
+                .findByTenantIdAndSettingKey(tenantId, TenantSettingsDefaults.KEY_GENERAL)
+                .map(entity -> parsePositiveDecimal(
+                        entity.getSettingValue(),
+                        "leakMinFlowM3PerHour",
+                        TenantSettingsQueryApi.DEFAULT_LEAK_MIN_FLOW_M3_PER_HOUR))
+                .orElse(TenantSettingsQueryApi.DEFAULT_LEAK_MIN_FLOW_M3_PER_HOUR);
+    }
+
+    private static BigDecimal parsePositiveDecimal(
+            Map<String, Object> generalSettings, String key, BigDecimal defaultValue) {
+        if (generalSettings == null) {
+            return defaultValue;
+        }
+        Object raw = generalSettings.get(key);
+        if (raw == null) {
+            return defaultValue;
+        }
+        BigDecimal parsed = switch (raw) {
+            case BigDecimal decimal -> decimal;
+            case Number number -> BigDecimal.valueOf(number.doubleValue());
+            case String text -> new BigDecimal(text.trim());
+            default -> defaultValue;
+        };
+        return parsed.compareTo(BigDecimal.ZERO) > 0 ? parsed : defaultValue;
+    }
 }

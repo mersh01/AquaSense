@@ -92,12 +92,13 @@
 - **Audit immutability and secret redaction (FR-AUD-002)**: `V051` `trg_audit_logs_immutable` trigger blocking UPDATE/DELETE; `AuditSecretRedactor` redacting sensitive keys in `oldValues`/`newValues`; `GET /api/v1/audit-logs` (`audit.log.read`); `AuditImmutabilityAndRedactionIntegrationTest`.
 - **Membership & role revocation (FR-IAM-007 partial)**: `DELETE /api/v1/platform/tenants/{id}/memberships/{userId}` (`REVOKED`) + `GET/DELETE /api/v1/user-roles` (`role.read`/`role.manage`); `MembershipAndRoleRevocationIntegrationTest`.
 - **Reading lifecycle & corrections (FR-MET-001, FR-MET-005)**: `V052` reading statuses + `meter_reading_corrections` (`calculation_version`, `original_value`, `reason`, `actor_user_id`); `POST/GET /api/v1/telemetry/readings/{id}/correct|corrections`; `MeterReadingCorrectionIntegrationTest`.
+- **Leak & unusual consumption detection (FR-MET-007)**: configurable tenant thresholds (`highConsumptionThresholdM3`, `leakMinFlowM3PerHour`), `POST /api/v1/telemetry/anomaly-check` raising deduplicated `HIGH_CONSUMPTION` / `POTENTIAL_LEAK` alerts via `AlertRaisingApi`; `ConsumptionAnomalyDetectionIntegrationTest`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (127 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (128 tests) |
 | Web `lint` + `typecheck` | **Passed** (reports `/admin/reports` + alerts `/admin/alerts`) |
 
 ## Next tasks

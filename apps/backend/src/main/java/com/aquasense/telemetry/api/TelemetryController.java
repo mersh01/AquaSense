@@ -10,6 +10,7 @@ import com.aquasense.platform.api.TenantSettingsQueryApi;
 import com.aquasense.telemetry.application.TelemetryIngestionSummaryService;
 import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.telemetry.application.TelemetryDeviceScopeResolver;
+import com.aquasense.telemetry.application.ConsumptionAnomalyDetectionService;
 import com.aquasense.telemetry.application.TelemetryMeasuredRangeResolver;
 import com.aquasense.telemetry.application.TelemetryReadingQueryService;
 import com.aquasense.telemetry.application.MeterReadingCorrectionService;
@@ -57,6 +58,7 @@ public class TelemetryController {
     private final TelemetryMeasuredRangeResolver measuredRangeResolver;
     private final TenantSettingsQueryApi tenantSettingsQueryApi;
     private final MeterReadingCorrectionService correctionService;
+    private final ConsumptionAnomalyDetectionService anomalyDetectionService;
 
     public TelemetryController(
             TelemetryIngestionService ingestionService,
@@ -68,7 +70,8 @@ public class TelemetryController {
             TelemetryDeviceScopeResolver deviceScopeResolver,
             TelemetryMeasuredRangeResolver measuredRangeResolver,
             TenantSettingsQueryApi tenantSettingsQueryApi,
-            MeterReadingCorrectionService correctionService) {
+            MeterReadingCorrectionService correctionService,
+            ConsumptionAnomalyDetectionService anomalyDetectionService) {
         this.ingestionService = ingestionService;
         this.queryService = queryService;
         this.failureQueryService = failureQueryService;
@@ -79,6 +82,7 @@ public class TelemetryController {
         this.measuredRangeResolver = measuredRangeResolver;
         this.tenantSettingsQueryApi = tenantSettingsQueryApi;
         this.correctionService = correctionService;
+        this.anomalyDetectionService = anomalyDetectionService;
     }
 
     @PostMapping("/readings")
@@ -417,4 +421,16 @@ public class TelemetryController {
 
     public record ReadingCorrectionResultResponse(
             MeterReadingResponse reading, MeterReadingCorrectionResponse correction) {}
+
+    @PostMapping("/anomaly-check")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
+    ConsumptionAnomalyDetectionService.AnomalyEvaluationResult evaluateAnomalies(
+            @RequestParam(required = false) UUID deviceId,
+            @RequestParam(required = false) UUID serviceConnectionId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredTo) {
+        UUID resolvedDeviceId = deviceScopeResolver.resolveDeviceId(deviceId, serviceConnectionId);
+        var range = measuredRangeResolver.resolve(null, measuredFrom, measuredTo);
+        return anomalyDetectionService.evaluateDevice(resolvedDeviceId, range.measuredFrom(), range.measuredTo());
+    }
 }

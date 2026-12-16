@@ -57,7 +57,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-MET-004 | The system shall provide scoped reading history and consumption summaries by time range. | M | MET | 7 | IN_PROGRESS | Device/connection scope + `billingPeriodId` or instant range; `TelemetryConnectionScopeIntegrationTest`, `TelemetryBillingPeriodConsumptionIntegrationTest` |
 | FR-MET-005 | The system shall record correction reason, actor, original value and calculation version. | M | MET | 7 | VERIFIED | `V052` `meter_reading_corrections` + `POST/GET /api/v1/telemetry/readings/{id}/correct|corrections`; `MeterReadingCorrectionIntegrationTest` |
 | FR-MET-006 | The system shall support manual readings with evidence, validation and approval where required. | F | MET | 7 | NOT_STARTED | — |
-| FR-MET-007 | The system shall detect potential leaks and unusual usage using approved configurable thresholds. | F | MET | 7 | NOT_STARTED | — |
+| FR-MET-007 | The system shall detect potential leaks and unusual usage using approved configurable thresholds. | F | MET | 7 | VERIFIED | Tenant `highConsumptionThresholdM3` / `leakMinFlowM3PerHour`; `POST /api/v1/telemetry/anomaly-check` + `AlertRaisingApi`; `ConsumptionAnomalyDetectionIntegrationTest` |
 | FR-DST-001 | The system shall maintain network zones, supply points, reservoirs, pipes and bulk-meter associations where data exists. | F | DST | 11 | NOT_STARTED | — |
 | FR-DST-002 | The system shall record supply schedules, outages and restoration events with affected service areas. | F | DST | 11 | NOT_STARTED | — |
 | FR-DST-003 | The system shall compare measured inflow and outflow for defined network boundaries and periods. | F | DST | 11 | NOT_STARTED | — |

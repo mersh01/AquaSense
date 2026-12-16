@@ -1,5 +1,6 @@
 package com.aquasense.alert.application;
 
+import com.aquasense.alert.api.AlertRaisingApi;
 import com.aquasense.alert.application.AlertExceptions.AlertNotFoundException;
 import com.aquasense.alert.application.AlertExceptions.InvalidAlertAssigneeException;
 import com.aquasense.alert.application.AlertExceptions.InvalidAlertTransitionException;
@@ -24,7 +25,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-public class AlertManagementService {
+public class AlertManagementService implements AlertRaisingApi {
 
     public static final String STATUS_OPEN = "OPEN";
     public static final String STATUS_ACKNOWLEDGED = "ACKNOWLEDGED";
@@ -53,7 +54,7 @@ public class AlertManagementService {
     }
 
     @Transactional
-    public RaiseResult raiseOrDeduplicate(
+    public RaiseResult raiseOrDeduplicateEntity(
             UUID organizationUnitId,
             String alertType,
             String severity,
@@ -104,6 +105,26 @@ public class AlertManagementService {
 
         recordHistory(tenantId, saved.getId(), "CREATED", null, STATUS_OPEN, actorId, title);
         return new RaiseResult(saved, false);
+    }
+
+    @Override
+    @Transactional
+    public RaisedAlertRef raiseOrDeduplicate(
+            UUID organizationUnitId,
+            String alertType,
+            String severity,
+            String dedupeKey,
+            String title,
+            String description,
+            String sourceType,
+            UUID sourceId) {
+        RaiseResult result = raiseOrDeduplicateEntity(
+                organizationUnitId, alertType, severity, dedupeKey, title, description, sourceType, sourceId);
+        return new RaisedAlertRef(
+                result.alert().getId(),
+                result.alert().getStatus(),
+                result.alert().getOccurrenceCount(),
+                result.deduplicated());
     }
 
     @Transactional(readOnly = true)
