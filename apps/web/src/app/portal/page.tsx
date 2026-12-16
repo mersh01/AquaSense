@@ -1,17 +1,21 @@
 "use client";
 
 import {
+  createPortalSupportTicket,
   getPortalAccount,
   getPortalConsumption,
   getPortalInvoice,
+  getPortalSupportTicket,
   listPortalInvoices,
   listPortalServiceRequests,
+  listPortalSupportTickets,
   submitPortalServiceRequest,
   type PortalAccountOverview,
   type PortalConsumptionView,
   type PortalInvoiceDetail,
   type PortalInvoiceSummary,
   type PortalServiceRequest,
+  type PortalSupportTicket,
 } from "@/lib/api/portal";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { useCallback, useEffect, useState } from "react";
@@ -27,6 +31,12 @@ export default function CustomerPortalPage() {
   const [issueType, setIssueType] = useState("LEAK_REPORT");
   const [priority, setPriority] = useState("NORMAL");
   const [reqDescription, setReqDescription] = useState("");
+  const [supportTickets, setSupportTickets] = useState<PortalSupportTicket[]>([]);
+  const [selectedSupportTicket, setSelectedSupportTicket] = useState<PortalSupportTicket | null>(null);
+  const [ticketCategory, setTicketCategory] = useState("SERVICE");
+  const [ticketPriority, setTicketPriority] = useState("NORMAL");
+  const [ticketSubject, setTicketSubject] = useState("");
+  const [ticketDescription, setTicketDescription] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,14 +44,17 @@ export default function CustomerPortalPage() {
     setLoading(true);
     setError(null);
     try {
-      const [accountData, invoicePage, reqPage] = await Promise.all([
+      const [accountData, invoicePage, reqPage, ticketPage] = await Promise.all([
         getPortalAccount(activeTenantId),
         listPortalInvoices(activeTenantId, 0, 20),
         listPortalServiceRequests(activeTenantId, 0, 20).catch(() => ({ content: [] })),
+        listPortalSupportTickets(activeTenantId, 0, 20).catch(() => ({ content: [] })),
       ]);
       setOverview(accountData);
       setInvoices(invoicePage.content);
       setServiceRequests(reqPage.content);
+      setSupportTickets(ticketPage.content);
+      setSelectedSupportTicket(null);
       if (accountData.connections.length > 0) {
         const firstConnId = accountData.connections[0].id;
         setSelectedConnectionId(firstConnId);
@@ -92,6 +105,37 @@ export default function CustomerPortalPage() {
     }
   }
 
+  async function handleViewSupportTicket(ticketId: string) {
+    if (!tenantId) return;
+    try {
+      const detail = await getPortalSupportTicket(tenantId, ticketId);
+      setSelectedSupportTicket(detail);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load support ticket");
+    }
+  }
+
+  async function handleSubmitSupportTicket(e: React.FormEvent) {
+    e.preventDefault();
+    if (!tenantId || !selectedConnectionId || !ticketSubject.trim() || !ticketDescription.trim()) return;
+    setError(null);
+    try {
+      await createPortalSupportTicket(tenantId, {
+        serviceConnectionId: selectedConnectionId,
+        category: ticketCategory,
+        subject: ticketSubject.trim(),
+        description: ticketDescription.trim(),
+        priority: ticketPriority,
+      });
+      setTicketSubject("");
+      setTicketDescription("");
+      const updated = await listPortalSupportTickets(tenantId, 0, 20);
+      setSupportTickets(updated.content);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create support ticket");
+    }
+  }
+
   async function handleSubmitServiceRequest(e: React.FormEvent) {
     e.preventDefault();
     if (!tenantId || !selectedConnectionId || !reqDescription.trim()) return;
@@ -116,7 +160,7 @@ export default function CustomerPortalPage() {
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Customer Portal</h1>
         <p className="text-sm text-slate-600">
-          View your customer account, validated water consumption, and issued invoices.
+          View your account, consumption, invoices, service requests, and support tickets.
         </p>
       </div>
 
@@ -361,6 +405,131 @@ export default function CustomerPortalPage() {
               </div>
             )}
           </section>
+
+          <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-4">
+            <h2 className="text-lg font-medium text-slate-900">Support Tickets</h2>
+            {selectedConnectionId && (
+              <form
+                onSubmit={(e) => void handleSubmitSupportTicket(e)}
+                className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6"
+              >
+                <select
+                  value={ticketCategory}
+                  onChange={(e) => setTicketCategory(e.target.value)}
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                >
+                  <option value="BILLING">BILLING</option>
+                  <option value="SERVICE">SERVICE</option>
+                  <option value="TECHNICAL">TECHNICAL</option>
+                  <option value="OTHER">OTHER</option>
+                </select>
+                <select
+                  value={ticketPriority}
+                  onChange={(e) => setTicketPriority(e.target.value)}
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                >
+                  <option value="LOW">LOW</option>
+                  <option value="NORMAL">NORMAL</option>
+                  <option value="HIGH">HIGH</option>
+                </select>
+                <input
+                  type="text"
+                  required
+                  value={ticketSubject}
+                  onChange={(e) => setTicketSubject(e.target.value)}
+                  placeholder="Subject"
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-sm lg:col-span-2"
+                />
+                <input
+                  type="text"
+                  required
+                  value={ticketDescription}
+                  onChange={(e) => setTicketDescription(e.target.value)}
+                  placeholder="Describe the issue..."
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-sm lg:col-span-1"
+                />
+                <button
+                  type="submit"
+                  className="rounded-md bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
+                >
+                  Open Ticket
+                </button>
+              </form>
+            )}
+            {supportTickets.length === 0 ? (
+              <p className="text-sm text-slate-500">No support tickets yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200 text-sm">
+                  <thead>
+                    <tr className="text-left text-slate-500">
+                      <th className="py-2 pr-4">Ticket #</th>
+                      <th className="py-2 pr-4">Category</th>
+                      <th className="py-2 pr-4">Priority</th>
+                      <th className="py-2 pr-4">Status</th>
+                      <th className="py-2 pr-4">Subject</th>
+                      <th className="py-2">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {supportTickets.map((ticket) => (
+                      <tr key={ticket.id}>
+                        <td className="py-2 pr-4 font-medium text-slate-900">{ticket.ticketNumber}</td>
+                        <td className="py-2 pr-4">{ticket.category}</td>
+                        <td className="py-2 pr-4">{ticket.priority}</td>
+                        <td className="py-2 pr-4">{ticket.status}</td>
+                        <td className="py-2 pr-4">{ticket.subject}</td>
+                        <td className="py-2">
+                          <button
+                            type="button"
+                            onClick={() => void handleViewSupportTicket(ticket.id)}
+                            className="text-sky-700 hover:underline"
+                          >
+                            View details
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {selectedSupportTicket && (
+            <section className="rounded-lg border border-sky-200 bg-sky-50/40 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-semibold text-slate-900">
+                  Ticket {selectedSupportTicket.ticketNumber}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSupportTicket(null)}
+                  className="text-xs text-slate-600 hover:underline"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="text-sm text-slate-700 space-y-1">
+                <p>
+                  <span className="text-slate-500">Status:</span> {selectedSupportTicket.status} ·{" "}
+                  <span className="text-slate-500">Priority:</span> {selectedSupportTicket.priority}
+                </p>
+                <p>
+                  <span className="text-slate-500">Subject:</span> {selectedSupportTicket.subject}
+                </p>
+                <p>{selectedSupportTicket.description}</p>
+                {selectedSupportTicket.slaResponseDueAt && (
+                  <p className="text-xs text-slate-500">
+                    Response due: {selectedSupportTicket.slaResponseDueAt}
+                    {selectedSupportTicket.firstRespondedAt
+                      ? ` · First response: ${selectedSupportTicket.firstRespondedAt}`
+                      : ""}
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>

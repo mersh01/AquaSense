@@ -280,6 +280,52 @@ class CustomerPortalIntegrationTest extends PostgresIntegrationTest {
                                 connectionBId))
                         .with(csrf()))
                 .andExpect(status().isNotFound());
+
+        // FR-SUP-001: Customer opens support ticket for own connection and tracks status
+        MvcResult createdTicket = mockMvc.perform(post("/api/v1/me/support/tickets")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, portalUserA))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(
+                                """
+                                {"serviceConnectionId":"%s","category":"BILLING","subject":"Wrong charge","description":"Invoice amount looks high","priority":"HIGH"}
+                                """,
+                                connectionAId))
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID ticketId = UUID.fromString(
+                objectMapper.readTree(createdTicket.getResponse().getContentAsString()).get("id").asText());
+
+        MvcResult listedTickets = mockMvc.perform(get("/api/v1/me/support/tickets")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, portalUserA))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(listedTickets.getResponse().getContentAsString()).get("content"))
+                .hasSize(1);
+
+        mockMvc.perform(get("/api/v1/me/support/tickets/{id}", ticketId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, portalUserA))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/me/support/tickets")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, portalUserA))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(
+                                """
+                                {"serviceConnectionId":"%s","category":"SERVICE","subject":"Other conn","description":"Not mine","priority":"NORMAL"}
+                                """,
+                                connectionBId))
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/v1/me/support/tickets")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, unlinkedUser))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isForbidden());
     }
 
     private UUID createCustomer(String customerNumber, String fullName) throws Exception {

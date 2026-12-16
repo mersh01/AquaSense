@@ -232,3 +232,74 @@ export async function submitPortalServiceRequest(
   }
   return res.json();
 }
+
+export type PortalSupportTicket = {
+  id: string;
+  ticketNumber: string;
+  customerId: string;
+  serviceConnectionId: string | null;
+  category: string;
+  subject: string;
+  description: string;
+  priority: string;
+  status: string;
+  assignedTo: string | null;
+  resolvedAt: string | null;
+  closedAt: string | null;
+  firstRespondedAt?: string | null;
+  slaResponseDueAt?: string | null;
+  slaResolutionDueAt?: string | null;
+  createdAt: string;
+};
+
+export type PagedPortalSupportTickets = {
+  content: PortalSupportTicket[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export async function listPortalSupportTickets(
+  tenantId: string,
+  page = 0,
+  size = 20,
+): Promise<PagedPortalSupportTickets> {
+  const res = await tenantFetch(tenantId, `me/support/tickets?page=${page}&size=${size}`);
+  if (!res.ok) {
+    throw new Error(`Failed to load support tickets (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function getPortalSupportTicket(
+  tenantId: string,
+  ticketId: string,
+): Promise<PortalSupportTicket> {
+  const res = await tenantFetch(tenantId, `me/support/tickets/${ticketId}`);
+  if (!res.ok) {
+    throw new Error(`Failed to load support ticket (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function createPortalSupportTicket(
+  tenantId: string,
+  payload: {
+    serviceConnectionId: string;
+    category: string;
+    subject: string;
+    description: string;
+    priority: string;
+  },
+): Promise<PortalSupportTicket> {
+  const res = await tenantFetch(tenantId, "me/support/tickets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to create support ticket (${res.status})`);
+  }
+  return res.json();
+}
