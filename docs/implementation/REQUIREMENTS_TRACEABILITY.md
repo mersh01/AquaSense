@@ -88,9 +88,9 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-INV-003 | The system shall maintain stock balances consistent with movement history. | F | INV | 10 | IN_PROGRESS | `stock_balances` updated in same TX as movements; insufficient stock rejected; list balances API |
 | FR-INV-004 | The system shall link serialized meter stock to device registration and installation. | F | INV | 10 | IN_PROGRESS | `V037` serial units; receive + device link; issue movement on install; installation workflow UI deferred |
 | FR-INV-005 | The system shall support stock counts, variance approval and low-stock alerts. | F | INV | 10 | IN_PROGRESS | `GET /api/v1/inventory/balances/low-stock` vs item `minimumStock`; stock counts/variance approval deferred |
-| FR-MNT-001 | The system shall create maintenance requests and work orders linked to device, connection or asset. | F | MNT | 10 | NOT_STARTED | — |
+| FR-MNT-001 | The system shall create maintenance requests and work orders linked to device, connection or asset. | F | MNT | 10 | PARTIAL | `V038`, maintenance APIs (connection/device linkage), integration tests |
 | FR-MNT-002 | The system shall assign technicians based on authorized scope and availability information. | F | MNT | 10 | NOT_STARTED | — |
-| FR-MNT-003 | The system shall track scheduled, assigned, in-progress, completed and cancelled work with history. | F | MNT | 10 | NOT_STARTED | — |
+| FR-MNT-003 | The system shall track scheduled, assigned, in-progress, completed and cancelled work with history. | F | MNT | 10 | PARTIAL | Work order status transitions + `work_order_status_history`; integration test |
 | FR-MNT-004 | The system shall capture inspections, photos, parts used and installation or replacement details. | F | MNT | 10 | NOT_STARTED | — |
 | FR-MNT-005 | The system shall provide preventive maintenance schedules and overdue reports. | F | MNT | 10 | NOT_STARTED | — |
 | FR-SUP-001 | The system shall allow customers and staff to submit categorized support tickets. | F | SUP | 12 | NOT_STARTED | — |

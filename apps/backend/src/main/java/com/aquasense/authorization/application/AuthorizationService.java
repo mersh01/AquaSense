@@ -44,7 +44,9 @@ public class AuthorizationService implements AuthorizationApi {
             "inventory.item.read",
             "inventory.location.read",
             "inventory.movement.read",
-            "inventory.serial.read");
+            "inventory.serial.read",
+            "maintenance.request.read",
+            "maintenance.workorder.read");
 
     private static final List<String> TENANT_ADMIN_PERMISSIONS = List.of(
             "organization.read",
@@ -86,7 +88,12 @@ public class AuthorizationService implements AuthorizationApi {
             "inventory.movement.read",
             "inventory.movement.manage",
             "inventory.serial.read",
-            "inventory.serial.manage");
+            "inventory.serial.manage",
+            "maintenance.request.read",
+            "maintenance.request.create",
+            "maintenance.request.manage",
+            "maintenance.workorder.read",
+            "maintenance.workorder.manage");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;

@@ -1,0 +1,48 @@
+package com.aquasense.maintenance.application;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
+
+import java.util.UUID;
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class MaintenanceRequestNotFoundException extends RuntimeException {
+    MaintenanceRequestNotFoundException(UUID requestId) {
+        super("Maintenance request not found: " + requestId);
+    }
+}
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class WorkOrderNotFoundException extends RuntimeException {
+    WorkOrderNotFoundException(UUID workOrderId) {
+        super("Work order not found: " + workOrderId);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class MaintenanceTargetRequiredException extends RuntimeException {
+    MaintenanceTargetRequiredException() {
+        super("Maintenance request requires a device or service connection");
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class UnknownMaintenanceTargetException extends RuntimeException {
+    UnknownMaintenanceTargetException(String message) {
+        super(message);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidWorkOrderStatusTransitionException extends RuntimeException {
+    InvalidWorkOrderStatusTransitionException(String from, String to) {
+        super("Invalid work order status transition: " + from + " -> " + to);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidOrganizationUnitException extends RuntimeException {
+    InvalidOrganizationUnitException(UUID organizationUnitId) {
+        super("Organization unit not found in tenant: " + organizationUnitId);
+    }
+}
