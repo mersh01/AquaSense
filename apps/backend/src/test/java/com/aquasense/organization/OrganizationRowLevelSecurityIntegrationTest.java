@@ -103,6 +103,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void organizationUnitsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        createOrganizationUnit(tenantA, tenantALevelId, "Unit A", "UNIT-A");
+        createOrganizationUnit(tenantB, tenantBLevelId, "Unit B", "UNIT-B");
+
+        assertThat(countOrganizationUnitsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countOrganizationUnitsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countOrganizationUnitsAsAppUser(null)).isZero();
+        assertThat(listOrganizationUnitCodesAsAppUser(tenantA)).containsExactly("UNIT-A");
+        assertThat(listOrganizationUnitCodesAsAppUser(tenantB)).containsExactly("UNIT-B");
+    }
+
+    @Test
     void serviceConnectionsTableIsolatedUnderAquasenseAppRole() throws Exception {
         createServiceConnection(tenantA, tenantALevelId, "CONN-A");
         createServiceConnection(tenantB, tenantBLevelId, "CONN-B");
@@ -135,6 +147,30 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return numbers;
+        }
+    }
+
+    private int countOrganizationUnitsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM organization_units")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listOrganizationUnitCodesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> codes = new ArrayList<>();
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT code FROM organization_units ORDER BY code")) {
+                while (rs.next()) {
+                    codes.add(rs.getString(1));
+                }
+            }
+            return codes;
         }
     }
 

@@ -73,7 +73,7 @@
 | `PlatformTenantControllerTest` | Platform tenant API auth + create |
 | `TenantSettingsControllerTest` | Tenant settings defaults, patch, isolation |
 | `TenantIsolationIntegrationTest` | Cross-tenant + platform operator denial |
-| `OrganizationRowLevelSecurityIntegrationTest` | `aquasense_app` + `app.tenant_id` RLS on `organization_levels`, `customers`, and `service_connections` |
+| `OrganizationRowLevelSecurityIntegrationTest` | `aquasense_app` + `app.tenant_id` RLS on `organization_levels`, `organization_units`, `customers`, and `service_connections` |
 | `OrganizationHierarchyIntegrationTest` | Move, hierarchy queries, cycle rejection |
 | `TenantLifecycleAuditIntegrationTest` | Audit rows on tenant suspend/activate |
 | `PlatformTenantLifecycleApprovalIntegrationTest` | Maker-checker suspend/activate when `requires-approval=true` |
