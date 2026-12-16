@@ -43,8 +43,14 @@ public class TelemetryConsumptionIntervalService {
                 .findById(tenantId, deviceId)
                 .orElseThrow(() -> new UnknownDeviceException(deviceId.toString()));
 
-        var page = meterReadingRepository.findByTenantIdAndDeviceIdAndMeasuredAtBetweenOrderByMeasuredAtAsc(
-                tenantId, deviceId, measuredFrom, measuredTo, PageRequest.of(0, MAX_INTERVALS));
+        var page = meterReadingRepository
+                .findByTenantIdAndDeviceIdAndValidationStatusInAndMeasuredAtBetweenOrderByMeasuredAtAsc(
+                        tenantId,
+                        deviceId,
+                        List.of("ACCEPTED", "VALIDATED", "CORRECTED"),
+                        measuredFrom,
+                        measuredTo,
+                        PageRequest.of(0, MAX_INTERVALS));
 
         List<MeterReadingEntity> readings = page.getContent();
         List<ConsumptionInterval> intervals = new ArrayList<>();

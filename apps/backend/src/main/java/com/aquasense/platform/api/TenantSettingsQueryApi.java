@@ -44,4 +44,6 @@ public interface TenantSettingsQueryApi {
     BigDecimal resolveHighConsumptionThresholdM3(UUID tenantId);
 
     BigDecimal resolveLeakMinFlowM3PerHour(UUID tenantId);
+
+    boolean resolveManualReadingsRequireApproval(UUID tenantId);
 }

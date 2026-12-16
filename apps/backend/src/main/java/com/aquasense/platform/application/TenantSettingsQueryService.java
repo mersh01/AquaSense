@@ -247,6 +247,16 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
                 .orElse(TenantSettingsQueryApi.DEFAULT_LEAK_MIN_FLOW_M3_PER_HOUR);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean resolveManualReadingsRequireApproval(UUID tenantId) {
+        initializationService.initializeForTenant(tenantId);
+        return tenantSettingsRepository
+                .findByTenantIdAndSettingKey(tenantId, TenantSettingsDefaults.KEY_GENERAL)
+                .map(entity -> parseBooleanSetting(entity.getSettingValue(), "manualReadingsRequireApproval"))
+                .orElse(false);
+    }
+
     private static BigDecimal parsePositiveDecimal(
             Map<String, Object> generalSettings, String key, BigDecimal defaultValue) {
         if (generalSettings == null) {

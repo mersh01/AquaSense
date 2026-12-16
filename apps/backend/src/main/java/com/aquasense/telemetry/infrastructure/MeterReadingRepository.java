@@ -30,6 +30,14 @@ public interface MeterReadingRepository extends JpaRepository<MeterReadingEntity
     Page<MeterReadingEntity> findByTenantIdAndDeviceIdAndMeasuredAtBetweenOrderByMeasuredAtAsc(
             UUID tenantId, UUID deviceId, Instant measuredFrom, Instant measuredTo, Pageable pageable);
 
+    Page<MeterReadingEntity> findByTenantIdAndDeviceIdAndValidationStatusInAndMeasuredAtBetweenOrderByMeasuredAtAsc(
+            UUID tenantId,
+            UUID deviceId,
+            java.util.Collection<String> validationStatuses,
+            Instant measuredFrom,
+            Instant measuredTo,
+            Pageable pageable);
+
     Page<MeterReadingEntity> findByTenantIdAndDeviceIdAndMeasuredAtGreaterThanEqualOrderByMeasuredAtDesc(
             UUID tenantId, UUID deviceId, Instant measuredFrom, Pageable pageable);
 

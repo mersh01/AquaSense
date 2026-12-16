@@ -25,7 +25,8 @@ public final class TenantSettingsDefaults {
                         Map.entry("supportResponseTargetHours", 24),
                         Map.entry("supportResolutionTargetHours", 72),
                         Map.entry("highConsumptionThresholdM3", 50.0),
-                        Map.entry("leakMinFlowM3PerHour", 0.5)));
+                        Map.entry("leakMinFlowM3PerHour", 0.5),
+                        Map.entry("manualReadingsRequireApproval", false)));
         defaults.put(KEY_ORGANIZATION, Map.of("maxHierarchyDepth", 10));
         return defaults;
     }

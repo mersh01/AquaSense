@@ -11,6 +11,7 @@ import com.aquasense.telemetry.application.TelemetryIngestionSummaryService;
 import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.telemetry.application.TelemetryDeviceScopeResolver;
 import com.aquasense.telemetry.application.ConsumptionAnomalyDetectionService;
+import com.aquasense.telemetry.application.ManualMeterReadingService;
 import com.aquasense.telemetry.application.TelemetryMeasuredRangeResolver;
 import com.aquasense.telemetry.application.TelemetryReadingQueryService;
 import com.aquasense.telemetry.application.MeterReadingCorrectionService;
@@ -59,6 +60,7 @@ public class TelemetryController {
     private final TenantSettingsQueryApi tenantSettingsQueryApi;
     private final MeterReadingCorrectionService correctionService;
     private final ConsumptionAnomalyDetectionService anomalyDetectionService;
+    private final ManualMeterReadingService manualMeterReadingService;
 
     public TelemetryController(
             TelemetryIngestionService ingestionService,
@@ -71,7 +73,8 @@ public class TelemetryController {
             TelemetryMeasuredRangeResolver measuredRangeResolver,
             TenantSettingsQueryApi tenantSettingsQueryApi,
             MeterReadingCorrectionService correctionService,
-            ConsumptionAnomalyDetectionService anomalyDetectionService) {
+            ConsumptionAnomalyDetectionService anomalyDetectionService,
+            ManualMeterReadingService manualMeterReadingService) {
         this.ingestionService = ingestionService;
         this.queryService = queryService;
         this.failureQueryService = failureQueryService;
@@ -83,6 +86,7 @@ public class TelemetryController {
         this.tenantSettingsQueryApi = tenantSettingsQueryApi;
         this.correctionService = correctionService;
         this.anomalyDetectionService = anomalyDetectionService;
+        this.manualMeterReadingService = manualMeterReadingService;
     }
 
     @PostMapping("/readings")
@@ -433,4 +437,75 @@ public class TelemetryController {
         var range = measuredRangeResolver.resolve(null, measuredFrom, measuredTo);
         return anomalyDetectionService.evaluateDevice(resolvedDeviceId, range.measuredFrom(), range.measuredTo());
     }
+
+    @PostMapping("/manual-readings")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.manual.submit')")
+    ManualMeterReadingService.ManualReadingView submitManualReading(
+            @Valid @RequestBody SubmitManualReadingRequest request) {
+        UUID resolvedDeviceId = deviceScopeResolver.resolveDeviceId(request.deviceId(), request.serviceConnectionId());
+        return manualMeterReadingService.submit(
+                resolvedDeviceId,
+                request.readingValue(),
+                request.readingUnit(),
+                request.measuredAt(),
+                request.evidenceStorageUri(),
+                request.evidenceNotes());
+    }
+
+    @GetMapping("/manual-readings")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
+    PagedManualReadingResponse listManualReadings(
+            @RequestParam(required = false) UUID deviceId,
+            @RequestParam(required = false) UUID serviceConnectionId,
+            @RequestParam(required = false) String approvalStatus,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        UUID resolvedDeviceId = (deviceId != null || serviceConnectionId != null)
+                ? deviceScopeResolver.resolveDeviceId(deviceId, serviceConnectionId)
+                : null;
+        Page<ManualMeterReadingService.ManualReadingView> result = manualMeterReadingService.list(
+                resolvedDeviceId, approvalStatus, PageRequest.of(page, safeSize));
+        return new PagedManualReadingResponse(
+                result.getContent(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages());
+    }
+
+    @PostMapping("/manual-readings/{submissionId}/approve")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.manual.approve')")
+    ManualMeterReadingService.ManualReadingView approveManualReading(
+            @PathVariable UUID submissionId, @RequestBody(required = false) ReviewManualReadingRequest request) {
+        return manualMeterReadingService.approve(submissionId, request != null ? request.reviewNotes() : null);
+    }
+
+    @PostMapping("/manual-readings/{submissionId}/reject")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.manual.approve')")
+    ManualMeterReadingService.ManualReadingView rejectManualReading(
+            @PathVariable UUID submissionId, @Valid @RequestBody RejectManualReadingRequest request) {
+        return manualMeterReadingService.reject(submissionId, request.reviewNotes());
+    }
+
+    public record SubmitManualReadingRequest(
+            UUID deviceId,
+            UUID serviceConnectionId,
+            @NotNull BigDecimal readingValue,
+            @NotBlank @Size(max = 20) String readingUnit,
+            @NotNull @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant measuredAt,
+            @NotBlank String evidenceStorageUri,
+            String evidenceNotes) {}
+
+    public record ReviewManualReadingRequest(String reviewNotes) {}
+
+    public record RejectManualReadingRequest(@NotBlank String reviewNotes) {}
+
+    public record PagedManualReadingResponse(
+            java.util.List<ManualMeterReadingService.ManualReadingView> content,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages) {}
 }
