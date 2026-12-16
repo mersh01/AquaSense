@@ -15,6 +15,8 @@
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, national reporting FR-REP-004, **144 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-16, report metadata FR-REP-005) | **PASS** |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, national reporting opt-out FR-REP-004, **152 tests**) |
+| Web | `npm run typecheck` | `apps/web` (2026-12-16, GIS auto-sync UI hints) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, GIS location auto-sync FR-GIS-002, **150 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-16, device install auto-sync hint) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, national read delegation FR-REP-004, **149 tests**) |

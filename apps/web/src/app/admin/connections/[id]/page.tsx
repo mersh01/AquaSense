@@ -102,7 +102,8 @@ export default function ConnectionDetailPage() {
         <section className="rounded-md border border-slate-200 p-4">
           <h2 className="text-lg font-medium text-slate-800">Service location (map sync)</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Connection site coordinates; sync creates or updates a linked SERVICE_CONNECTION geographic asset.
+            Connection site coordinates; saving auto-syncs the map when you have gis.asset.manage, or use Sync to
+            map manually.
           </p>
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <label className="text-sm text-slate-600">

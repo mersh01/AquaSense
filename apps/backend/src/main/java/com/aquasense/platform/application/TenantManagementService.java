@@ -97,4 +97,20 @@ public class TenantManagementService {
                 Map.of("status", TenantStatus.ACTIVE.name()));
         return entity;
     }
+
+    public TenantEntity setNationalReportingParticipant(UUID id, boolean participant) {
+        TenantEntity entity = get(id);
+        boolean previous = entity.isNationalReportingParticipant();
+        if (previous == participant) {
+            return entity;
+        }
+        entity.setNationalReportingParticipant(participant);
+        auditRecordingApi.recordPlatformAction(
+                "TENANT_NATIONAL_REPORTING_PARTICIPATION_UPDATED",
+                "TENANT",
+                id,
+                Map.of("nationalReportingParticipant", previous),
+                Map.of("nationalReportingParticipant", participant));
+        return tenantRepository.save(entity);
+    }
 }

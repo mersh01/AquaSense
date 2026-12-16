@@ -68,6 +68,15 @@ public class PlatformTenantController {
         return TenantResponse.from(tenantManagementService.activate(id));
     }
 
+    @PatchMapping("/{id}/national-reporting")
+    TenantResponse updateNationalReporting(
+            @PathVariable UUID id, @Valid @RequestBody UpdateNationalReportingRequest request) {
+        return TenantResponse.from(tenantManagementService.setNationalReportingParticipant(
+                id, request.participant()));
+    }
+
+    public record UpdateNationalReportingRequest(boolean participant) {}
+
     public record CreateTenantRequest(
             @NotBlank @Size(max = 200) String name,
             @NotBlank @Size(max = 50) String code,
@@ -91,7 +100,8 @@ public class PlatformTenantController {
             String timezone,
             String currencyCode,
             String contactEmail,
-            String contactPhone
+            String contactPhone,
+            boolean nationalReportingParticipant
     ) {
         static TenantResponse from(TenantEntity entity) {
             return new TenantResponse(
@@ -102,7 +112,8 @@ public class PlatformTenantController {
                     entity.getTimezone(),
                     entity.getCurrencyCode(),
                     entity.getContactEmail(),
-                    entity.getContactPhone());
+                    entity.getContactPhone(),
+                    entity.isNationalReportingParticipant());
         }
     }
 }
