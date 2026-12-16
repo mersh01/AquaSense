@@ -1,6 +1,9 @@
 package com.aquasense.platform.api;
 
 import com.aquasense.platform.application.DuplicateTenantCodeException;
+import com.aquasense.platform.application.InvalidTenantLifecycleRequestException;
+import com.aquasense.platform.application.PendingTenantLifecycleRequestException;
+import com.aquasense.platform.application.PlatformTenantLifecycleSelfApprovalException;
 import com.aquasense.platform.application.TenantNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -11,7 +14,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.net.URI;
 
-@RestControllerAdvice(basePackageClasses = {PlatformTenantController.class, TenantSettingsController.class})
+@RestControllerAdvice(
+        basePackageClasses = {
+            PlatformTenantController.class,
+            PlatformTenantLifecycleController.class,
+            TenantSettingsController.class
+        })
 public class PlatformApiExceptionHandler {
 
     @ExceptionHandler(DuplicateTenantCodeException.class)
@@ -22,6 +30,24 @@ public class PlatformApiExceptionHandler {
     @ExceptionHandler(TenantNotFoundException.class)
     ResponseEntity<ProblemDetail> handleTenantNotFound(TenantNotFoundException ex, HttpServletRequest request) {
         return problem(HttpStatus.NOT_FOUND, "tenant.not-found", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(PendingTenantLifecycleRequestException.class)
+    ResponseEntity<ProblemDetail> handlePendingLifecycle(
+            PendingTenantLifecycleRequestException ex, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "tenant.lifecycle.pending", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(InvalidTenantLifecycleRequestException.class)
+    ResponseEntity<ProblemDetail> handleInvalidLifecycle(
+            InvalidTenantLifecycleRequestException ex, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "tenant.lifecycle.invalid", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(PlatformTenantLifecycleSelfApprovalException.class)
+    ResponseEntity<ProblemDetail> handleSelfApproval(
+            PlatformTenantLifecycleSelfApprovalException ex, HttpServletRequest request) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "tenant.lifecycle.self-approval", ex.getMessage(), request);
     }
 
     private ResponseEntity<ProblemDetail> problem(

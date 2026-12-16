@@ -7,6 +7,8 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, platform tenant lifecycle maker-checker FR-TEN-002, **157 tests**) |
+| Web | `npm run typecheck` | `apps/web` (2026-12-16, platform lifecycle approvals UI) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, RLS aquasense_app KI-06 + FR-SUP-004 SLA UI, **155 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-16, support SLA panel) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, tenant suspension billing recovery FR-TEN-002, **154 tests**) |
@@ -70,6 +72,7 @@
 | `OrganizationRowLevelSecurityIntegrationTest` | `aquasense_app` + `app.tenant_id` RLS on `organization_levels` |
 | `OrganizationHierarchyIntegrationTest` | Move, hierarchy queries, cycle rejection |
 | `TenantLifecycleAuditIntegrationTest` | Audit rows on tenant suspend/activate |
+| `PlatformTenantLifecycleApprovalIntegrationTest` | Maker-checker suspend/activate when `requires-approval=true` |
 | `TenantSuspensionBillingRecoveryIntegrationTest` | Suspended tenant billing reads + payment paths; mutations blocked until activate |
 | `TenantMembershipAccessIntegrationTest` | DB membership grants tenant API access |
 | `PlatformTenantMembershipControllerTest` | Platform operator grants membership |

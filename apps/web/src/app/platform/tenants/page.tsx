@@ -2,10 +2,13 @@
 
 import {
   activatePlatformTenant,
+  approveTenantLifecycleRequest,
+  listPendingTenantLifecycleRequests,
   listPlatformTenants,
   setNationalReportingParticipant,
   suspendPlatformTenant,
   type PlatformTenant,
+  type TenantLifecycleRequest,
 } from "@/lib/api/platform-tenants";
 import { getNationalIndicatorsAsPlatformOperator } from "@/lib/api/reports";
 import Link from "next/link";
@@ -17,14 +20,19 @@ export default function PlatformTenantsPage() {
   const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actingId, setActingId] = useState<string | null>(null);
+  const [pendingLifecycle, setPendingLifecycle] = useState<TenantLifecycleRequest[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     setForbidden(false);
     try {
-      const data = await listPlatformTenants();
+      const [data, pending] = await Promise.all([
+        listPlatformTenants(),
+        listPendingTenantLifecycleRequests().catch(() => []),
+      ]);
       setTenants(data);
+      setPendingLifecycle(pending);
     } catch (e) {
       const message = e instanceof Error ? e.message : "Failed to load";
       if (message.includes("(403)")) {
@@ -85,6 +93,37 @@ export default function PlatformTenantsPage() {
           {error}
         </div>
       )}
+
+      {!loading && !forbidden && pendingLifecycle.length > 0 ? (
+        <section className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+          <h2 className="text-sm font-medium text-amber-950">Pending lifecycle approvals</h2>
+          <p className="mt-1 text-xs text-amber-900">
+            When maker-checker is enabled, suspend/activate stay pending until a different platform
+            operator approves.
+          </p>
+          <ul className="mt-3 space-y-2 text-sm">
+            {pendingLifecycle.map((row) => (
+              <li key={row.id} className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs">{row.tenantId}</span>
+                <span>
+                  {row.action} requested by {row.requestedByPrincipal}
+                </span>
+                <button
+                  type="button"
+                  className="rounded-md border border-amber-300 bg-white px-2 py-0.5 text-xs font-medium"
+                  onClick={() =>
+                    void approveTenantLifecycleRequest(row.id)
+                      .then(() => load())
+                      .catch((e) => setError(e instanceof Error ? e.message : "Approve failed"))
+                  }
+                >
+                  Approve
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {!loading && !forbidden && tenants.length > 0 && (
         <section className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">

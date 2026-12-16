@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -59,13 +60,15 @@ public class PlatformTenantController {
     }
 
     @PostMapping("/{id}/suspend")
-    TenantResponse suspend(@PathVariable UUID id) {
-        return TenantResponse.from(tenantManagementService.suspend(id));
+    TenantResponse suspend(@PathVariable UUID id, Authentication authentication) {
+        String principal = authentication != null ? authentication.getName() : "unknown";
+        return TenantResponse.from(tenantManagementService.suspend(id, principal));
     }
 
     @PostMapping("/{id}/activate")
-    TenantResponse activate(@PathVariable UUID id) {
-        return TenantResponse.from(tenantManagementService.activate(id));
+    TenantResponse activate(@PathVariable UUID id, Authentication authentication) {
+        String principal = authentication != null ? authentication.getName() : "unknown";
+        return TenantResponse.from(tenantManagementService.activate(id, principal));
     }
 
     @PatchMapping("/{id}/national-reporting")

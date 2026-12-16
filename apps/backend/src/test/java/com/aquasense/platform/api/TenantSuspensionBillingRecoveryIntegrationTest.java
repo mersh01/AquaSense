@@ -49,7 +49,7 @@ class TenantSuspensionBillingRecoveryIntegrationTest extends PostgresIntegration
                 .getId();
         var admin = userIdentityService.findOrCreate("susp-admin", "susp@example.com", "Susp Admin");
         tenantMembershipService.grantMembership(tenantId, admin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
-        tenantManagementService.suspend(tenantId);
+        tenantManagementService.suspend(tenantId, "test-admin");
     }
 
     @Test

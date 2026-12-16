@@ -67,7 +67,7 @@
 | Web organization selector + read-only admin page | Done | `/admin/organization`, `OrganizationSelector` |
 | Web forms for level/unit CRUD | Done | `/admin/organization` |
 | Organization hierarchy integration tests | Done | `OrganizationHierarchyIntegrationTest` |
-| FR-TEN-002 suspend audit workflow | In progress | Audit on suspend/activate; billing/payment recovery while suspended; approval workflow pending |
+| FR-TEN-002 suspend audit workflow | In progress | Audit; billing recovery while suspended; optional lifecycle maker-checker (`V062`) |
 | Flyway validate in CI | Done | `flyway:validate` job |
 
 ## Phase 3 — Identity (started)

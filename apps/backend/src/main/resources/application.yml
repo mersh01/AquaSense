@@ -33,6 +33,9 @@ management:
       show-details: when_authorized
 
 aquasense:
+  platform:
+    tenant-lifecycle:
+      requires-approval: ${AQUASENSE_TENANT_LIFECYCLE_REQUIRES_APPROVAL:false}
   storage:
     type: ${AQUASENSE_STORAGE_TYPE:local}
     local:

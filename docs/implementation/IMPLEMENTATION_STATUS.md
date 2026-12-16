@@ -109,6 +109,7 @@
 - **Work-order-to-map sync (FR-GIS-002 partial)**: `V060` work order site coordinates + `linked_work_order_id`; `PATCH /api/v1/maintenance/work-orders/{id}/site-location`; `POST /api/v1/gis/sync/work-orders/{id}` via `maintenance :: api`; web work order detail site location + sync; `GisWorkOrderMapSyncIntegrationTest`.
 - **Service-connection-to-map sync (FR-GIS-002 / FR-CUS-003 partial)**: `V061` connection service coordinates + `linked_service_connection_id`; `PATCH /api/v1/service-connections/{id}/service-location`; `POST /api/v1/gis/sync/service-connections/{id}` via `customer :: api`; web `/admin/connections/[id]` location + sync; `GisServiceConnectionMapSyncIntegrationTest`.
 - **GIS location auto-sync (FR-GIS-002 partial)**: `GeographicMapLinkLocationSavedEvent` on device/work-order/service-connection location save; `GisLocationAutoSyncListener` syncs when principal has `gis.asset.manage`; `GisLocationAutoSyncPermissionIntegrationTest`; manual sync endpoints retained.
+- **Platform tenant lifecycle maker-checker (FR-TEN-002 / FR-IAM-009 partial)**: `V062` lifecycle requests; `aquasense.platform.tenant-lifecycle.requires-approval`; `GET/POST /api/v1/platform/tenant-lifecycle-requests` approve/reject; self-approval blocked; `PlatformTenantLifecycleApprovalIntegrationTest`; web pending approvals on `/platform/tenants`.
 - **PostgreSQL RLS verification (KI-06 partial)**: `OrganizationRowLevelSecurityIntegrationTest` connects as `aquasense_app` and asserts `organization_levels` isolation via `app.tenant_id`.
 - **Support SLA visibility (FR-SUP-004 partial)**: web `SupportSlaPanel` on ticket detail; resolution due on overdue queue list.
 - **Platform tenant admin UI (FR-TEN-001 / FR-REP-004 partial)**: web `/platform/tenants` for platform operators (list, suspend/activate, national reporting opt-in/out); API client `platform-tenants.ts`.
@@ -120,7 +121,7 @@
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (155 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (157 tests) |
 | Web `typecheck` | **Passed** (national reports permission-gated UI) |
 
 ## Next tasks

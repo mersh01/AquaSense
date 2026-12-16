@@ -60,3 +60,34 @@ export async function setNationalReportingParticipant(
   }
   return res.json() as Promise<PlatformTenant>;
 }
+
+export type TenantLifecycleRequest = {
+  id: string;
+  tenantId: string;
+  action: string;
+  status: string;
+  requestedByPrincipal: string;
+  decidedByPrincipal: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+};
+
+export async function listPendingTenantLifecycleRequests(): Promise<TenantLifecycleRequest[]> {
+  const res = await fetch("/api/backend/platform/tenant-lifecycle-requests", {
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to load lifecycle requests (${res.status})`);
+  }
+  return res.json() as Promise<TenantLifecycleRequest[]>;
+}
+
+export async function approveTenantLifecycleRequest(requestId: string): Promise<void> {
+  const res = await fetch(`/api/backend/platform/tenant-lifecycle-requests/${requestId}/approve`, {
+    method: "POST",
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to approve lifecycle request (${res.status})`);
+  }
+}

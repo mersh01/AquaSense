@@ -7,6 +7,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import com.aquasense.platform.api.TenantStatus;
 import com.aquasense.platform.infrastructure.TenantEntity;
 import com.aquasense.platform.infrastructure.TenantRepository;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,18 +24,24 @@ public class TenantManagementService {
     private final AuditRecordingApi auditRecordingApi;
     private final ApplicationEventPublisher eventPublisher;
     private final TenantDatabaseSynchronization tenantDatabaseSynchronization;
+    private final PlatformTenantLifecycleProperties lifecycleProperties;
+    private final PlatformTenantLifecycleService lifecycleService;
 
     public TenantManagementService(
             TenantRepository tenantRepository,
             TenantSettingsInitializationService settingsInitializationService,
             AuditRecordingApi auditRecordingApi,
             ApplicationEventPublisher eventPublisher,
-            TenantDatabaseSynchronization tenantDatabaseSynchronization) {
+            TenantDatabaseSynchronization tenantDatabaseSynchronization,
+            PlatformTenantLifecycleProperties lifecycleProperties,
+            @Lazy PlatformTenantLifecycleService lifecycleService) {
         this.tenantRepository = tenantRepository;
         this.settingsInitializationService = settingsInitializationService;
         this.auditRecordingApi = auditRecordingApi;
         this.eventPublisher = eventPublisher;
         this.tenantDatabaseSynchronization = tenantDatabaseSynchronization;
+        this.lifecycleProperties = lifecycleProperties;
+        this.lifecycleService = lifecycleService;
     }
 
     public TenantEntity create(String name, String code, String timezone, String currencyCode) {
@@ -72,7 +79,23 @@ public class TenantManagementService {
         return entity;
     }
 
-    public TenantEntity suspend(UUID id) {
+    public TenantEntity suspend(UUID id, String requestedByPrincipal) {
+        if (lifecycleProperties.isRequiresApproval()) {
+            lifecycleService.requestSuspend(id, requestedByPrincipal);
+            return get(id);
+        }
+        return suspendImmediate(id);
+    }
+
+    public TenantEntity activate(UUID id, String requestedByPrincipal) {
+        if (lifecycleProperties.isRequiresApproval()) {
+            lifecycleService.requestActivate(id, requestedByPrincipal);
+            return get(id);
+        }
+        return activateImmediate(id);
+    }
+
+    public TenantEntity suspendImmediate(UUID id) {
         TenantEntity entity = get(id);
         TenantStatus previous = entity.getStatus();
         entity.setStatus(TenantStatus.SUSPENDED);
@@ -85,7 +108,7 @@ public class TenantManagementService {
         return entity;
     }
 
-    public TenantEntity activate(UUID id) {
+    public TenantEntity activateImmediate(UUID id) {
         TenantEntity entity = get(id);
         TenantStatus previous = entity.getStatus();
         entity.setStatus(TenantStatus.ACTIVE);

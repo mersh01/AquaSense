@@ -10,6 +10,6 @@
 | KI-04 | Info | Production OIDC path implemented (`oidc` profile + web Auth.js); default local run still uses HTTP Basic dev users | Use Keycloak + `oidc` profile per `docs/operations/LOCAL_DEVELOPMENT.md` |
 | KI-05 | Low | Dev `TENANT_{uuid}` authorities and `DEV_TENANT_MEMBER` still supported for local/tests alongside `tenant_memberships` | Remove when OIDC-only path is default |
 | KI-06 | Low | RLS covered for `organization_levels` via `OrganizationRowLevelSecurityIntegrationTest`; other tenant tables not yet spot-checked under `aquasense_app` | Extend RLS integration coverage as modules evolve |
-| KI-07 | Info | Tenant suspend workflow has no maker-checker approval step yet | FR-TEN-002; lifecycle actions are audited in `audit_logs` |
+| KI-07 | Info | Tenant lifecycle maker-checker is opt-in (`AQUASENSE_TENANT_LIFECYCLE_REQUIRES_APPROVAL`); default remains immediate suspend/activate in dev | FR-TEN-002 |
 | KI-08 | Info | Device credential revoke uses `LoggingDeviceSecretStore` (no Vault/MinIO integration) | Replace with production secret backend when infrastructure is available |
 | KI-09 | Info | Embedded test PostgreSQL lacks PostGIS; GIS stores points as lat/lon and vectors/boundaries as GeoJSON | Use `postgis/postgis` in Compose/CI for native `GEOGRAPHY` columns and spatial indexes when FR-GIS-003 matures |
