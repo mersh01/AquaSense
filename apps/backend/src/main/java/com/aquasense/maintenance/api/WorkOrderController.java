@@ -1,6 +1,7 @@
 package com.aquasense.maintenance.api;
 
 import com.aquasense.maintenance.application.TechnicianAssignmentService;
+import com.aquasense.maintenance.application.WorkOrderSiteLocationService;
 import com.aquasense.maintenance.application.WorkOrderManagementService;
 import com.aquasense.maintenance.infrastructure.WorkOrderEntity;
 import com.aquasense.maintenance.infrastructure.WorkOrderStatusHistoryEntity;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -34,12 +36,15 @@ public class WorkOrderController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final WorkOrderManagementService workOrderManagementService;
+    private final WorkOrderSiteLocationService workOrderSiteLocationService;
     private final TechnicianAssignmentService technicianAssignmentService;
 
     public WorkOrderController(
             WorkOrderManagementService workOrderManagementService,
+            WorkOrderSiteLocationService workOrderSiteLocationService,
             TechnicianAssignmentService technicianAssignmentService) {
         this.workOrderManagementService = workOrderManagementService;
+        this.workOrderSiteLocationService = workOrderSiteLocationService;
         this.technicianAssignmentService = technicianAssignmentService;
     }
 
@@ -107,6 +112,25 @@ public class WorkOrderController {
                 workOrderId, request.assignedTo(), request.scheduledAt(), request.notes()));
     }
 
+    @PatchMapping("/{workOrderId}/site-location")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"maintenance.workorder.manage\")")
+    WorkOrderResponse updateSiteLocation(
+            @PathVariable UUID workOrderId, @Valid @RequestBody UpdateSiteLocationRequest request) {
+        workOrderSiteLocationService.updateSiteLocation(
+                workOrderId,
+                request.latitude(),
+                request.longitude(),
+                request.locationSource(),
+                request.accuracyMeters());
+        return WorkOrderResponse.from(workOrderManagementService.get(workOrderId));
+    }
+
+    public record UpdateSiteLocationRequest(
+            @NotNull BigDecimal latitude,
+            @NotNull BigDecimal longitude,
+            String locationSource,
+            BigDecimal accuracyMeters) {}
+
     public record CreateWorkOrderRequest(
             @NotNull UUID maintenanceRequestId,
             UUID organizationUnitId,
@@ -139,6 +163,10 @@ public class WorkOrderController {
             Instant scheduledAt,
             Instant completedAt,
             String notes,
+            BigDecimal siteLatitude,
+            BigDecimal siteLongitude,
+            String siteLocationSource,
+            BigDecimal siteLocationAccuracyMeters,
             Instant createdAt,
             Instant updatedAt) {
 
@@ -152,6 +180,10 @@ public class WorkOrderController {
                     entity.getScheduledAt(),
                     entity.getCompletedAt(),
                     entity.getNotes(),
+                    entity.getSiteLatitude(),
+                    entity.getSiteLongitude(),
+                    entity.getSiteLocationSource(),
+                    entity.getSiteLocationAccuracyMeters(),
                     entity.getCreatedAt(),
                     entity.getUpdatedAt());
         }

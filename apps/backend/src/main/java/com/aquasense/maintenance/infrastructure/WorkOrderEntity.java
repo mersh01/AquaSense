@@ -7,6 +7,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -46,6 +47,18 @@ public class WorkOrderEntity {
 
     @Column
     private String notes;
+
+    @Column(name = "site_latitude")
+    private BigDecimal siteLatitude;
+
+    @Column(name = "site_longitude")
+    private BigDecimal siteLongitude;
+
+    @Column(name = "site_location_source", length = 50)
+    private String siteLocationSource;
+
+    @Column(name = "site_location_accuracy_meters")
+    private BigDecimal siteLocationAccuracyMeters;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -134,6 +147,38 @@ public class WorkOrderEntity {
 
     public void setNotes(String notes) {
         this.notes = notes;
+    }
+
+    public BigDecimal getSiteLatitude() {
+        return siteLatitude;
+    }
+
+    public void setSiteLatitude(BigDecimal siteLatitude) {
+        this.siteLatitude = siteLatitude;
+    }
+
+    public BigDecimal getSiteLongitude() {
+        return siteLongitude;
+    }
+
+    public void setSiteLongitude(BigDecimal siteLongitude) {
+        this.siteLongitude = siteLongitude;
+    }
+
+    public String getSiteLocationSource() {
+        return siteLocationSource;
+    }
+
+    public void setSiteLocationSource(String siteLocationSource) {
+        this.siteLocationSource = siteLocationSource;
+    }
+
+    public BigDecimal getSiteLocationAccuracyMeters() {
+        return siteLocationAccuracyMeters;
+    }
+
+    public void setSiteLocationAccuracyMeters(BigDecimal siteLocationAccuracyMeters) {
+        this.siteLocationAccuracyMeters = siteLocationAccuracyMeters;
     }
 
     public Instant getCreatedAt() {

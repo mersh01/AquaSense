@@ -248,6 +248,7 @@ export default function GisAdminPage() {
             <option value="METER">METER</option>
             <option value="CUSTOMER">CUSTOMER</option>
             <option value="INFRASTRUCTURE">INFRASTRUCTURE</option>
+            <option value="WORK_ORDER">WORK_ORDER</option>
             <option value="OTHER">OTHER</option>
           </select>
           <input

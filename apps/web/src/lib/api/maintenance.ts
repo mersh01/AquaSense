@@ -32,6 +32,10 @@ export type WorkOrder = {
   scheduledAt: string | null;
   completedAt: string | null;
   notes: string | null;
+  siteLatitude: number | null;
+  siteLongitude: number | null;
+  siteLocationSource: string | null;
+  siteLocationAccuracyMeters: number | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -123,6 +127,32 @@ export async function getWorkOrder(tenantId: string, workOrderId: string): Promi
   const response = await tenantFetch(tenantId, `maintenance/work-orders/${workOrderId}`);
   if (!response.ok) {
     throw new Error(`Failed to load work order (${response.status})`);
+  }
+  return response.json() as Promise<WorkOrder>;
+}
+
+export async function updateWorkOrderSiteLocation(
+  tenantId: string,
+  workOrderId: string,
+  payload: {
+    latitude: number;
+    longitude: number;
+    locationSource?: string;
+    accuracyMeters?: number;
+  },
+): Promise<WorkOrder> {
+  const response = await tenantFetch(tenantId, `maintenance/work-orders/${workOrderId}/site-location`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      latitude: payload.latitude,
+      longitude: payload.longitude,
+      locationSource: payload.locationSource,
+      accuracyMeters: payload.accuracyMeters,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update site location (${response.status})`);
   }
   return response.json() as Promise<WorkOrder>;
 }

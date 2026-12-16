@@ -8,12 +8,14 @@ import {
   listWorkOrderEvidence,
   listWorkOrderStatusHistory,
   recordWorkOrderEvidence,
+  updateWorkOrderSiteLocation,
   updateWorkOrderStatus,
   type AssignableTechnician,
   type WorkOrder,
   type WorkOrderEvidence,
   type WorkOrderStatusHistoryEntry,
 } from "@/lib/api/maintenance";
+import { syncWorkOrderToMap } from "@/lib/api/gis";
 import { uploadTenantFile } from "@/lib/api/files";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
@@ -36,6 +38,9 @@ export default function WorkOrderDetailPage() {
 
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [canManage, setCanManage] = useState(false);
+  const [canSyncMap, setCanSyncMap] = useState(false);
+  const [siteLat, setSiteLat] = useState("");
+  const [siteLon, setSiteLon] = useState("");
   const [workOrder, setWorkOrder] = useState<WorkOrder | null>(null);
   const [history, setHistory] = useState<WorkOrderStatusHistoryEntry[]>([]);
   const [newStatus, setNewStatus] = useState<string>("IN_PROGRESS");
@@ -73,6 +78,10 @@ export default function WorkOrderDetailPage() {
           permissions === null ||
           hasPermission(permissions.permissionCodes, Permission.maintenanceWorkOrderManage);
         setCanManage(manage);
+        setCanSyncMap(
+          permissions === null ||
+            hasPermission(permissions.permissionCodes, Permission.gisAssetManage),
+        );
         const [order, hist, evidenceRows] = await Promise.all([
           getWorkOrder(activeTenantId, workOrderId),
           listWorkOrderStatusHistory(activeTenantId, workOrderId),
@@ -82,6 +91,8 @@ export default function WorkOrderDetailPage() {
         setHistory(hist);
         setEvidence(evidenceRows);
         setNewStatus(order.status);
+        setSiteLat(order.siteLatitude != null ? String(order.siteLatitude) : "");
+        setSiteLon(order.siteLongitude != null ? String(order.siteLongitude) : "");
         if (manage) {
           const [itemPage, locationPage, candidates] = await Promise.all([
             listInventoryItems(activeTenantId),
@@ -183,6 +194,74 @@ export default function WorkOrderDetailPage() {
             </div>
           ) : null}
         </dl>
+      ) : null}
+
+      {canManage && tenantId && workOrder ? (
+        <section className="rounded-md border border-slate-200 p-4">
+          <h2 className="text-lg font-medium text-slate-800">Site location (map sync)</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Field site coordinates; sync creates or updates a linked WORK_ORDER geographic asset.
+          </p>
+          <div className="mt-3 flex flex-wrap items-end gap-3">
+            <label className="text-sm text-slate-600">
+              Latitude
+              <input
+                type="text"
+                value={siteLat}
+                onChange={(e) => setSiteLat(e.target.value)}
+                className="mt-1 block w-36 rounded-md border border-slate-300 px-2 py-1.5"
+              />
+            </label>
+            <label className="text-sm text-slate-600">
+              Longitude
+              <input
+                type="text"
+                value={siteLon}
+                onChange={(e) => setSiteLon(e.target.value)}
+                className="mt-1 block w-36 rounded-md border border-slate-300 px-2 py-1.5"
+              />
+            </label>
+            <button
+              type="button"
+              className="rounded-md bg-slate-800 px-3 py-1.5 text-sm text-white hover:bg-slate-900"
+              onClick={() => {
+                const lat = Number.parseFloat(siteLat);
+                const lon = Number.parseFloat(siteLon);
+                if (Number.isNaN(lat) || Number.isNaN(lon)) {
+                  setError("Site latitude and longitude must be valid numbers");
+                  return;
+                }
+                void updateWorkOrderSiteLocation(tenantId, workOrderId, {
+                  latitude: lat,
+                  longitude: lon,
+                  locationSource: "FIELD_SURVEY",
+                })
+                  .then((updated) => {
+                    setWorkOrder(updated);
+                    setError(null);
+                  })
+                  .catch((err) =>
+                    setError(err instanceof Error ? err.message : "Site location save failed"),
+                  );
+              }}
+            >
+              Save location
+            </button>
+            {canSyncMap ? (
+              <button
+                type="button"
+                className="rounded-md bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
+                onClick={() => {
+                  void syncWorkOrderToMap(tenantId, workOrderId).catch((err) =>
+                    setError(err instanceof Error ? err.message : "Map sync failed"),
+                  );
+                }}
+              >
+                Sync to map
+              </button>
+            ) : null}
+          </div>
+        </section>
       ) : null}
 
       <section className="space-y-3">

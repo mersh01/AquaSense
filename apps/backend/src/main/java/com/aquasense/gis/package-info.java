@@ -3,6 +3,7 @@
         allowedDependencies = {
             "authorization :: api",
             "device :: api",
+            "maintenance :: api",
             "identity :: api",
             "organization :: api",
             "shared"
