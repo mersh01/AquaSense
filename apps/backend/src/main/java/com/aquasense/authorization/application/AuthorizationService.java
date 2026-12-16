@@ -49,7 +49,8 @@ public class AuthorizationService implements AuthorizationApi {
             "maintenance.request.read",
             "maintenance.workorder.read",
             "maintenance.schedule.read",
-            "alert.read");
+            "alert.read",
+            "report.dashboard.read");
 
     private static final List<String> TENANT_ADMIN_PERMISSIONS = List.of(
             "organization.read",
@@ -111,7 +112,8 @@ public class AuthorizationService implements AuthorizationApi {
             "support.ticket.self.create",
             "alert.read",
             "alert.create",
-            "alert.manage");
+            "alert.manage",
+            "report.dashboard.read");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;

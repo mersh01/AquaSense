@@ -88,13 +88,14 @@
 - **Customer self-service tickets & support SLA (FR-SUP-001, FR-SUP-004, FR-MNT-005 partial)**: `V046` `customer_user_links` + `support_tickets` SLA due timestamps; `/api/v1/me/support/tickets`; `CustomerSupportTicketIntegrationTest`, `SupportTicketSlaIntegrationTest`; preventive schedule deactivate UI on `/admin/maintenance`.
 - **Customer portal (FR-POR-001 partial)**: `V047` portal self-read permissions; `portal` module `/api/v1/me/portal/account`, `/consumption`, `/invoices`, `/invoices/{id}`; cross-customer access blocked (404); `CustomerPortalIntegrationTest`; web `/portal` page.
 - **Operational alerts (FR-ALT-001, FR-ALT-002)**: `V049` `alerts` + `alert_history` with RLS; `alert` module `/api/v1/alerts` (active `dedupeKey` deduplication, assign, acknowledge, escalate, resolve, history); `AlertIntegrationTest`; web `/admin/alerts`.
+- **Reporting indicators (FR-REP-001)**: `V050` `report.dashboard.read`; `reporting` module `GET /api/v1/reports/indicators` (tenant-wide + org subtree reconciled against source records); `ReportingIndicatorsIntegrationTest`; web `/admin/reports`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (123 tests) |
-| Web `lint` + `typecheck` | **Passed** (alerts `/admin/alerts` + portal `/portal`) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (124 tests) |
+| Web `lint` + `typecheck` | **Passed** (reports `/admin/reports` + alerts `/admin/alerts`) |
 
 ## Next tasks
 

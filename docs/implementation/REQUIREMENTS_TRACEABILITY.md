@@ -105,7 +105,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-ALT-002 | The system shall assign, acknowledge, escalate and resolve alerts with history. | F | ALT | 7 | VERIFIED | `V049` `alert_history` + `/api/v1/alerts/{id}/{assign,acknowledge,escalate,resolve,history}`; `AlertIntegrationTest`; web `/admin/alerts` |
 | FR-ALT-003 | The system shall send approved email, SMS, push or in-app notifications through adapters. | F | ALT | 7 | NOT_STARTED | — |
 | FR-ALT-004 | The system shall respect recipient authorization, preferences and required operational notices. | F | ALT | 7 | NOT_STARTED | — |
-| FR-REP-001 | The system shall show scoped customer, connection, meter, consumption and billing indicators. | M | REP | 7 | NOT_STARTED | — |
+| FR-REP-001 | The system shall show scoped customer, connection, meter, consumption and billing indicators. | M | REP | 7 | VERIFIED | `V050` `report.dashboard.read`; `reporting` module `GET /api/v1/reports/indicators` (tenant + org subtree); `ReportingIndicatorsIntegrationTest`; web `/admin/reports` |
 | FR-REP-002 | The system shall provide operational, financial, inventory, maintenance and NRW reports with date and scope filters. | F | REP | 7 | NOT_STARTED | — |
 | FR-REP-003 | The system shall export large reports asynchronously with protected download links. | F | REP | 7 | NOT_STARTED | — |
 | FR-REP-004 | The system shall provide explicitly authorized national aggregates across participating tenants. | F | REP | 7 | NOT_STARTED | — |
