@@ -91,7 +91,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-MNT-001 | The system shall create maintenance requests and work orders linked to device, connection or asset. | F | MNT | 10 | PARTIAL | APIs + web create request form (connection-linked); integration tests |
 | FR-MNT-002 | The system shall assign technicians based on authorized scope and availability information. | F | MNT | 10 | PARTIAL | Scoped assignment API + assignable list (open WO counts); web assign form; integration test |
 | FR-MNT-003 | The system shall track scheduled, assigned, in-progress, completed and cancelled work with history. | F | MNT | 10 | PARTIAL | Work order status transitions + `work_order_status_history`; integration test |
-| FR-MNT-004 | The system shall capture inspections, photos, parts used and installation or replacement details. | F | MNT | 10 | NOT_STARTED | — |
+| FR-MNT-004 | The system shall capture inspections, photos, parts used and installation or replacement details. | F | MNT | 10 | PARTIAL | `V039`, evidence API + inventory issue linkage; photo URI refs; web form; integration test |
 | FR-MNT-005 | The system shall provide preventive maintenance schedules and overdue reports. | F | MNT | 10 | NOT_STARTED | — |
 | FR-SUP-001 | The system shall allow customers and staff to submit categorized support tickets. | F | SUP | 12 | NOT_STARTED | — |
 | FR-SUP-002 | The system shall assign, prioritize, escalate and resolve tickets with status history. | F | SUP | 12 | NOT_STARTED | — |

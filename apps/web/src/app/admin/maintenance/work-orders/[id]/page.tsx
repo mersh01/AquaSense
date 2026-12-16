@@ -1,13 +1,17 @@
 "use client";
 
+import { listInventoryItems, listStockLocations, type InventoryItem, type StockLocation } from "@/lib/api/inventory";
 import {
   assignWorkOrderTechnician,
   getWorkOrder,
   listAssignableTechnicians,
+  listWorkOrderEvidence,
   listWorkOrderStatusHistory,
+  recordWorkOrderEvidence,
   updateWorkOrderStatus,
   type AssignableTechnician,
   type WorkOrder,
+  type WorkOrderEvidence,
   type WorkOrderStatusHistoryEntry,
 } from "@/lib/api/maintenance";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
@@ -41,6 +45,15 @@ export default function WorkOrderDetailPage() {
   const [technicians, setTechnicians] = useState<AssignableTechnician[]>([]);
   const [selectedTechnician, setSelectedTechnician] = useState("");
   const [assignNotes, setAssignNotes] = useState("");
+  const [evidence, setEvidence] = useState<WorkOrderEvidence[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+  const [stockLocations, setStockLocations] = useState<StockLocation[]>([]);
+  const [inspectionNotes, setInspectionNotes] = useState("");
+  const [installationDetails, setInstallationDetails] = useState("");
+  const [photoUri, setPhotoUri] = useState("");
+  const [partItemId, setPartItemId] = useState("");
+  const [partLocationId, setPartLocationId] = useState("");
+  const [partQuantity, setPartQuantity] = useState("1");
 
   const load = useCallback(
     async (activeTenantId: string) => {
@@ -59,18 +72,25 @@ export default function WorkOrderDetailPage() {
           permissions === null ||
           hasPermission(permissions.permissionCodes, Permission.maintenanceWorkOrderManage);
         setCanManage(manage);
-        const [order, hist] = await Promise.all([
+        const [order, hist, evidenceRows] = await Promise.all([
           getWorkOrder(activeTenantId, workOrderId),
           listWorkOrderStatusHistory(activeTenantId, workOrderId),
+          listWorkOrderEvidence(activeTenantId, workOrderId).catch(() => []),
         ]);
         setWorkOrder(order);
         setHistory(hist);
+        setEvidence(evidenceRows);
         setNewStatus(order.status);
-        if (manage && order.organizationUnitId) {
-          const candidates = await listAssignableTechnicians(
-            activeTenantId,
-            order.organizationUnitId,
-          );
+        if (manage) {
+          const [itemPage, locationPage, candidates] = await Promise.all([
+            listInventoryItems(activeTenantId),
+            listStockLocations(activeTenantId),
+            order.organizationUnitId
+              ? listAssignableTechnicians(activeTenantId, order.organizationUnitId)
+              : Promise.resolve([]),
+          ]);
+          setInventoryItems(itemPage.content.filter((i) => !i.tracksSerial));
+          setStockLocations(locationPage.content);
           setTechnicians(candidates);
         }
       } catch (loadError) {
@@ -162,6 +182,158 @@ export default function WorkOrderDetailPage() {
             </div>
           ) : null}
         </dl>
+      ) : null}
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-medium text-slate-800">Field evidence</h2>
+        {evidence.length === 0 ? (
+          <p className="text-sm text-slate-500">No field evidence recorded yet.</p>
+        ) : (
+          <ul className="space-y-3 text-sm">
+            {evidence.map((row) => (
+              <li key={row.id} className="rounded border border-slate-100 p-3">
+                <p className="text-xs text-slate-500">{new Date(row.recordedAt).toLocaleString()}</p>
+                {row.inspectionNotes ? <p className="mt-1">{row.inspectionNotes}</p> : null}
+                {row.installationDetails ? (
+                  <p className="mt-1 text-slate-600">{row.installationDetails}</p>
+                ) : null}
+                {row.photos.length > 0 ? (
+                  <ul className="mt-2 text-xs font-mono text-indigo-800">
+                    {row.photos.map((p) => (
+                      <li key={p.id}>{p.storageUri}</li>
+                    ))}
+                  </ul>
+                ) : null}
+                {row.partsUsed.length > 0 ? (
+                  <p className="mt-2 text-xs text-slate-600">
+                    Parts issued: {row.partsUsed.length} (movement IDs recorded)
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {canManage && tenantId ? (
+        <form
+          className="max-w-lg space-y-3 rounded-lg border border-violet-200 p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSubmitting(true);
+            void recordWorkOrderEvidence(tenantId, workOrderId, {
+              inspectionNotes: inspectionNotes.trim() || undefined,
+              installationDetails: installationDetails.trim() || undefined,
+              photos: photoUri.trim()
+                ? [{ storageUri: photoUri.trim(), caption: "Field photo" }]
+                : undefined,
+              partsUsed:
+                partItemId && partLocationId && partQuantity.trim()
+                  ? [
+                      {
+                        inventoryItemId: partItemId,
+                        stockLocationId: partLocationId,
+                        quantity: partQuantity.trim(),
+                      },
+                    ]
+                  : undefined,
+            })
+              .then(() => listWorkOrderEvidence(tenantId, workOrderId))
+              .then(setEvidence)
+              .then(() => {
+                setInspectionNotes("");
+                setInstallationDetails("");
+                setPhotoUri("");
+              })
+              .catch((submitError) =>
+                setError(
+                  submitError instanceof Error ? submitError.message : "Failed to record evidence",
+                ),
+              )
+              .finally(() => setSubmitting(false));
+          }}
+        >
+          <h2 className="text-lg font-medium text-slate-800">Record field evidence</h2>
+          <p className="text-xs text-slate-600">
+            Photo URI references external object storage (upload pipeline deferred). Parts issue stock automatically.
+          </p>
+          <label className="block text-sm">
+            <span className="text-slate-600">Inspection notes</span>
+            <textarea
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              rows={2}
+              value={inspectionNotes}
+              onChange={(e) => setInspectionNotes(e.target.value)}
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-slate-600">Installation / replacement details</span>
+            <textarea
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              rows={2}
+              value={installationDetails}
+              onChange={(e) => setInstallationDetails(e.target.value)}
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-slate-600">Photo storage URI (optional)</span>
+            <input
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-xs"
+              value={photoUri}
+              onChange={(e) => setPhotoUri(e.target.value)}
+              placeholder="s3://bucket/key.jpg"
+            />
+          </label>
+          {inventoryItems.length > 0 && stockLocations.length > 0 ? (
+            <div className="grid gap-2 sm:grid-cols-3">
+              <label className="block text-sm sm:col-span-2">
+                <span className="text-slate-600">Part (optional)</span>
+                <select
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                  value={partItemId}
+                  onChange={(e) => setPartItemId(e.target.value)}
+                >
+                  <option value="">None</option>
+                  {inventoryItems.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.itemCode}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm">
+                <span className="text-slate-600">Qty</span>
+                <input
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                  value={partQuantity}
+                  onChange={(e) => setPartQuantity(e.target.value)}
+                />
+              </label>
+              <label className="block text-sm sm:col-span-3">
+                <span className="text-slate-600">From location</span>
+                <select
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                  value={partLocationId}
+                  onChange={(e) => setPartLocationId(e.target.value)}
+                >
+                  <option value="">Select…</option>
+                  {stockLocations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.code}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ) : null}
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded bg-violet-700 px-3 py-1.5 text-sm text-white hover:bg-violet-800 disabled:opacity-50"
+          >
+            {submitting ? "Saving…" : "Save evidence"}
+          </button>
+        </form>
       ) : null}
 
       <section className="space-y-3">

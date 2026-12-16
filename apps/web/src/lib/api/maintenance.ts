@@ -163,6 +163,61 @@ export async function listAssignableTechnicians(
   return response.json() as Promise<AssignableTechnician[]>;
 }
 
+export type WorkOrderEvidence = {
+  id: string;
+  workOrderId: string;
+  inspectionNotes: string | null;
+  installationDetails: string | null;
+  recordedBy: string;
+  recordedAt: string;
+  photos: { id: string; storageUri: string; caption: string | null }[];
+  partsUsed: {
+    id: string;
+    inventoryItemId: string;
+    stockLocationId: string;
+    quantity: string;
+    stockMovementId: string | null;
+    notes: string | null;
+  }[];
+};
+
+export async function listWorkOrderEvidence(
+  tenantId: string,
+  workOrderId: string,
+): Promise<WorkOrderEvidence[]> {
+  const response = await tenantFetch(tenantId, `maintenance/work-orders/${workOrderId}/evidence`);
+  if (!response.ok) {
+    throw new Error(`Failed to load work order evidence (${response.status})`);
+  }
+  return response.json() as Promise<WorkOrderEvidence[]>;
+}
+
+export async function recordWorkOrderEvidence(
+  tenantId: string,
+  workOrderId: string,
+  body: {
+    inspectionNotes?: string;
+    installationDetails?: string;
+    photos?: { storageUri: string; caption?: string }[];
+    partsUsed?: {
+      inventoryItemId: string;
+      stockLocationId: string;
+      quantity: string;
+      notes?: string;
+    }[];
+  },
+): Promise<WorkOrderEvidence> {
+  const response = await tenantFetch(tenantId, `maintenance/work-orders/${workOrderId}/evidence`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to record work order evidence (${response.status})`);
+  }
+  return response.json() as Promise<WorkOrderEvidence>;
+}
+
 export async function assignWorkOrderTechnician(
   tenantId: string,
   workOrderId: string,

@@ -1,0 +1,189 @@
+package com.aquasense.maintenance.application;
+
+import com.aquasense.inventory.api.InventoryStockIssueApi;
+import com.aquasense.maintenance.infrastructure.WorkOrderEntity;
+import com.aquasense.maintenance.infrastructure.WorkOrderEvidencePhotoEntity;
+import com.aquasense.maintenance.infrastructure.WorkOrderEvidencePhotoRepository;
+import com.aquasense.maintenance.infrastructure.WorkOrderFieldEvidenceEntity;
+import com.aquasense.maintenance.infrastructure.WorkOrderFieldEvidenceRepository;
+import com.aquasense.maintenance.infrastructure.WorkOrderPartUsedEntity;
+import com.aquasense.maintenance.infrastructure.WorkOrderPartUsedRepository;
+import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
+import com.aquasense.shared.tenant.TenantContext;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class WorkOrderEvidenceService {
+
+    private final WorkOrderManagementService workOrderManagementService;
+    private final WorkOrderFieldEvidenceRepository evidenceRepository;
+    private final WorkOrderEvidencePhotoRepository photoRepository;
+    private final WorkOrderPartUsedRepository partUsedRepository;
+    private final InventoryStockIssueApi inventoryStockIssueApi;
+    private final MaintenanceAccessContext maintenanceAccessContext;
+    private final OrganizationUnitAccessEvaluator unitAccessEvaluator;
+
+    public WorkOrderEvidenceService(
+            WorkOrderManagementService workOrderManagementService,
+            WorkOrderFieldEvidenceRepository evidenceRepository,
+            WorkOrderEvidencePhotoRepository photoRepository,
+            WorkOrderPartUsedRepository partUsedRepository,
+            InventoryStockIssueApi inventoryStockIssueApi,
+            MaintenanceAccessContext maintenanceAccessContext,
+            OrganizationUnitAccessEvaluator unitAccessEvaluator) {
+        this.workOrderManagementService = workOrderManagementService;
+        this.evidenceRepository = evidenceRepository;
+        this.photoRepository = photoRepository;
+        this.partUsedRepository = partUsedRepository;
+        this.inventoryStockIssueApi = inventoryStockIssueApi;
+        this.maintenanceAccessContext = maintenanceAccessContext;
+        this.unitAccessEvaluator = unitAccessEvaluator;
+    }
+
+    @Transactional(readOnly = true)
+    public List<EvidenceView> listForWorkOrder(UUID workOrderId) {
+        WorkOrderEntity workOrder = workOrderManagementService.get(workOrderId);
+        UUID tenantId = workOrder.getTenantId();
+        return evidenceRepository.findByTenantIdAndWorkOrderIdOrderByRecordedAtDesc(tenantId, workOrderId).stream()
+                .map(entity -> toView(tenantId, entity))
+                .toList();
+    }
+
+    @Transactional
+    public EvidenceView record(
+            UUID workOrderId,
+            String inspectionNotes,
+            String installationDetails,
+            List<PhotoInput> photos,
+            List<PartInput> partsUsed) {
+        WorkOrderEntity workOrder = workOrderManagementService.get(workOrderId);
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = maintenanceAccessContext.requireUserId(tenantId);
+        unitAccessEvaluator.assertCanManage(userId, tenantId, workOrder.getOrganizationUnitId());
+
+        boolean hasContent = (inspectionNotes != null && !inspectionNotes.isBlank())
+                || (installationDetails != null && !installationDetails.isBlank())
+                || (photos != null && !photos.isEmpty())
+                || (partsUsed != null && !partsUsed.isEmpty());
+        if (!hasContent) {
+            throw new EmptyWorkOrderEvidenceException();
+        }
+
+        WorkOrderFieldEvidenceEntity evidence = new WorkOrderFieldEvidenceEntity();
+        evidence.setTenantId(tenantId);
+        evidence.setWorkOrderId(workOrderId);
+        evidence.setInspectionNotes(inspectionNotes);
+        evidence.setInstallationDetails(installationDetails);
+        evidence.setRecordedBy(userId);
+        WorkOrderFieldEvidenceEntity savedEvidence = evidenceRepository.save(evidence);
+
+        List<WorkOrderEvidencePhotoEntity> savedPhotos = new ArrayList<>();
+        if (photos != null) {
+            for (PhotoInput photo : photos) {
+                WorkOrderEvidencePhotoEntity entity = new WorkOrderEvidencePhotoEntity();
+                entity.setTenantId(tenantId);
+                entity.setEvidenceId(savedEvidence.getId());
+                entity.setStorageUri(photo.storageUri());
+                entity.setCaption(photo.caption());
+                savedPhotos.add(photoRepository.save(entity));
+            }
+        }
+
+        List<WorkOrderPartUsedEntity> savedParts = new ArrayList<>();
+        String reference = "WO-" + workOrderId;
+        if (partsUsed != null) {
+            for (PartInput part : partsUsed) {
+                InventoryStockIssueApi.StockIssueResult issue = inventoryStockIssueApi.issueQuantity(
+                        part.inventoryItemId(),
+                        part.stockLocationId(),
+                        part.quantity(),
+                        reference,
+                        part.notes() != null ? part.notes() : "Work order parts used");
+                WorkOrderPartUsedEntity entity = new WorkOrderPartUsedEntity();
+                entity.setTenantId(tenantId);
+                entity.setWorkOrderId(workOrderId);
+                entity.setEvidenceId(savedEvidence.getId());
+                entity.setInventoryItemId(part.inventoryItemId());
+                entity.setStockLocationId(part.stockLocationId());
+                entity.setQuantity(part.quantity());
+                entity.setStockMovementId(issue.stockMovementId());
+                entity.setNotes(part.notes());
+                savedParts.add(partUsedRepository.save(entity));
+            }
+        }
+
+        return new EvidenceView(
+                savedEvidence.getId(),
+                savedEvidence.getWorkOrderId(),
+                savedEvidence.getInspectionNotes(),
+                savedEvidence.getInstallationDetails(),
+                savedEvidence.getRecordedBy(),
+                savedEvidence.getRecordedAt(),
+                savedPhotos.stream()
+                        .map(p -> new PhotoView(p.getId(), p.getStorageUri(), p.getCaption()))
+                        .toList(),
+                savedParts.stream()
+                        .map(p -> new PartView(
+                                p.getId(),
+                                p.getInventoryItemId(),
+                                p.getStockLocationId(),
+                                p.getQuantity(),
+                                p.getStockMovementId(),
+                                p.getNotes()))
+                        .toList());
+    }
+
+    private EvidenceView toView(UUID tenantId, WorkOrderFieldEvidenceEntity entity) {
+        List<WorkOrderEvidencePhotoEntity> photos =
+                photoRepository.findByTenantIdAndEvidenceIdOrderByIdAsc(tenantId, entity.getId());
+        List<WorkOrderPartUsedEntity> parts =
+                partUsedRepository.findByTenantIdAndEvidenceIdOrderByIdAsc(tenantId, entity.getId());
+        return new EvidenceView(
+                entity.getId(),
+                entity.getWorkOrderId(),
+                entity.getInspectionNotes(),
+                entity.getInstallationDetails(),
+                entity.getRecordedBy(),
+                entity.getRecordedAt(),
+                photos.stream().map(p -> new PhotoView(p.getId(), p.getStorageUri(), p.getCaption())).toList(),
+                parts.stream()
+                        .map(p -> new PartView(
+                                p.getId(),
+                                p.getInventoryItemId(),
+                                p.getStockLocationId(),
+                                p.getQuantity(),
+                                p.getStockMovementId(),
+                                p.getNotes()))
+                        .toList());
+    }
+
+    public record PhotoInput(String storageUri, String caption) {}
+
+    public record PartInput(UUID inventoryItemId, UUID stockLocationId, BigDecimal quantity, String notes) {}
+
+    public record PhotoView(UUID id, String storageUri, String caption) {}
+
+    public record PartView(
+            UUID id,
+            UUID inventoryItemId,
+            UUID stockLocationId,
+            BigDecimal quantity,
+            UUID stockMovementId,
+            String notes) {}
+
+    public record EvidenceView(
+            UUID id,
+            UUID workOrderId,
+            String inspectionNotes,
+            String installationDetails,
+            UUID recordedBy,
+            java.time.Instant recordedAt,
+            List<PhotoView> photos,
+            List<PartView> partsUsed) {}
+}

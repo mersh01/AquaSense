@@ -13,12 +13,13 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, technician assignment, **108 tests**) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, work order field evidence, **109 tests**) |
 | Web | `npm run typecheck` | `apps/web` (inventory admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (maintenance admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments org breakdown + maintenance assign) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (inventory movements + maintenance request create) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (transfer/adjustment, serial link, WO create) | **PASS** (2026-12-16) |
+| Web | `npm run typecheck` | `apps/web` (work order field evidence UI) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (org-scoped receivables aging) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments receivables aging) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (invoice balance in list) | **PASS** (2026-12-16) |
@@ -31,7 +32,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (108 tests)
+### Backend test classes (109 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -97,6 +98,7 @@
 | `MaintenanceRequestWorkOrderIntegrationTest` | Maintenance request from connection; work order lifecycle and status history |
 | `MaintenanceTenantIsolationIntegrationTest` | Cross-tenant maintenance list denied |
 | `MaintenanceTechnicianAssignmentIntegrationTest` | Rejects non-member assignee; lists assignable technicians |
+| `MaintenanceWorkOrderEvidenceIntegrationTest` | Evidence with photo ref and parts issue reduces stock balance |
 | `PaymentReceivablesTenantIsolationIntegrationTest` | Receivables aging denied when tenant header mismatches membership |
 | `PaymentRefundIntegrationTest` | Allocation reversal; unapplied refund; pending refund maker-checker approve |
 | `PaymentRefundTenantIsolationIntegrationTest` | Cross-tenant refund denied |

@@ -5,6 +5,7 @@
             "device :: api",
             "authorization :: api",
             "identity :: api",
+            "inventory :: api",
             "organization :: api",
             "platform :: api",
             "shared"

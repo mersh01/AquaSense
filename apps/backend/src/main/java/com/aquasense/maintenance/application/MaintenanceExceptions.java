@@ -53,3 +53,10 @@ class UnauthorizedTechnicianAssignmentException extends RuntimeException {
         super(message);
     }
 }
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class EmptyWorkOrderEvidenceException extends RuntimeException {
+    EmptyWorkOrderEvidenceException() {
+        super("Work order evidence requires inspection notes, installation details, photos, or parts used");
+    }
+}
