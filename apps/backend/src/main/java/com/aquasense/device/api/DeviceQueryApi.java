@@ -17,5 +17,9 @@ public interface DeviceQueryApi {
      */
     DeviceRef requireActiveDeviceForServiceConnection(UUID tenantId, UUID serviceConnectionId);
 
+    Optional<DeviceSerialRef> findSerialByDeviceId(UUID tenantId, UUID deviceId);
+
     record DeviceRef(UUID id, String externalDeviceId, String status, Instant lastSeenAt) {}
+
+    record DeviceSerialRef(UUID id, String serialNumber, String status) {}
 }

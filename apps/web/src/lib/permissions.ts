@@ -30,6 +30,9 @@ export const Permission = {
   paymentRefundApprove: "payment.refund.approve",
   paymentReconcile: "payment.reconcile",
   tariffRead: "tariff.read",
+  inventoryItemRead: "inventory.item.read",
+  inventoryMovementRead: "inventory.movement.read",
+  inventorySerialRead: "inventory.serial.read",
 } as const;
 
 export function hasPermission(

@@ -75,6 +75,38 @@ public class StockMovementService {
     }
 
     @Transactional
+    public StockMovementEntity recordSerialUnitReceipt(
+            UUID inventoryItemId, UUID stockLocationId, String referenceNumber, String notes) {
+        InventoryItemEntity item = requireActiveSerialItem(inventoryItemId);
+        requireActiveManageableLocation(stockLocationId);
+        increaseBalance(item.getId(), stockLocationId, BigDecimal.ONE);
+        return saveMovement(
+                item.getId(),
+                stockLocationId,
+                StockMovementEntity.TYPE_RECEIPT,
+                BigDecimal.ONE,
+                referenceNumber,
+                notes,
+                null);
+    }
+
+    @Transactional
+    public StockMovementEntity recordSerialUnitIssue(
+            UUID inventoryItemId, UUID stockLocationId, String referenceNumber, String notes) {
+        InventoryItemEntity item = requireActiveSerialItem(inventoryItemId);
+        requireActiveManageableLocation(stockLocationId);
+        decreaseBalance(item.getId(), stockLocationId, BigDecimal.ONE);
+        return saveMovement(
+                item.getId(),
+                stockLocationId,
+                StockMovementEntity.TYPE_ISSUE,
+                BigDecimal.ONE,
+                referenceNumber,
+                notes,
+                null);
+    }
+
+    @Transactional
     public StockMovementEntity recordIssue(
             UUID inventoryItemId, UUID stockLocationId, BigDecimal quantity, String referenceNumber, String notes) {
         validateQuantity(quantity);
@@ -205,6 +237,20 @@ public class StockMovementService {
         balance.setId(new StockBalanceEntity.StockBalanceId(tenantId, itemId, locationId));
         balance.setQuantityOnHand(BigDecimal.ZERO);
         return balance;
+    }
+
+    private InventoryItemEntity requireActiveSerialItem(UUID itemId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        InventoryItemEntity item = inventoryItemRepository
+                .findByTenantIdAndId(tenantId, itemId)
+                .orElseThrow(() -> new InventoryItemNotFoundException(itemId));
+        if (!InventoryItemEntity.STATUS_ACTIVE.equals(item.getStatus())) {
+            throw new InactiveInventoryResourceException("Inventory item is not active: " + itemId);
+        }
+        if (!item.isTracksSerial()) {
+            throw new NonSerialInventoryItemException(itemId);
+        }
+        return item;
     }
 
     private InventoryItemEntity requireActiveQuantityItem(UUID itemId) {

@@ -68,3 +68,41 @@ class InactiveInventoryResourceException extends RuntimeException {
         super(message);
     }
 }
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class InventorySerialUnitNotFoundException extends RuntimeException {
+    InventorySerialUnitNotFoundException(UUID unitId) {
+        super("Serialized inventory unit not found: " + unitId);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class DuplicateSerialNumberException extends RuntimeException {
+    DuplicateSerialNumberException(String serialNumber) {
+        super("Serial number already exists in tenant: " + serialNumber);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class SerialDeviceMismatchException extends RuntimeException {
+    SerialDeviceMismatchException(String serialNumber, String deviceSerial) {
+        super("Device serial "
+                + deviceSerial
+                + " does not match inventory unit serial "
+                + serialNumber);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class NonSerialInventoryItemException extends RuntimeException {
+    NonSerialInventoryItemException(UUID itemId) {
+        super("Inventory item does not track serial numbers: " + itemId);
+    }
+}
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class UnknownDeviceForSerialLinkException extends RuntimeException {
+    UnknownDeviceForSerialLinkException(UUID deviceId) {
+        super("Device not found for serial link: " + deviceId);
+    }
+}

@@ -18,6 +18,7 @@ export function AdminNav() {
   const [devicesVisible, setDevicesVisible] = useState(true);
   const [billingVisible, setBillingVisible] = useState(true);
   const [paymentsVisible, setPaymentsVisible] = useState(true);
+  const [inventoryVisible, setInventoryVisible] = useState(true);
 
   useEffect(() => {
     function refresh() {
@@ -29,6 +30,7 @@ export function AdminNav() {
         setDevicesVisible(true);
         setBillingVisible(true);
         setPaymentsVisible(true);
+        setInventoryVisible(true);
         return;
       }
       void fetchCurrentUserPermissions(tenantId)
@@ -45,6 +47,11 @@ export function AdminNav() {
               hasPermission(result.permissionCodes, Permission.billingPeriodRead),
           );
           setPaymentsVisible(hasPermission(result.permissionCodes, Permission.paymentRead));
+          setInventoryVisible(
+            hasPermission(result.permissionCodes, Permission.inventoryItemRead) ||
+              hasPermission(result.permissionCodes, Permission.inventoryMovementRead) ||
+              hasPermission(result.permissionCodes, Permission.inventorySerialRead),
+          );
         })
         .catch(() => {
           setOrganizationVisible(true);
@@ -53,6 +60,7 @@ export function AdminNav() {
           setDevicesVisible(true);
           setBillingVisible(true);
           setPaymentsVisible(true);
+          setInventoryVisible(true);
         });
     }
     refresh();
@@ -66,13 +74,19 @@ export function AdminNav() {
     !connectionsVisible &&
     !devicesVisible &&
     !billingVisible &&
-    !paymentsVisible
+    !paymentsVisible &&
+    !inventoryVisible
   ) {
     return null;
   }
 
   return (
     <>
+      {inventoryVisible ? (
+        <Link href="/admin/inventory" className="text-slate-600 hover:text-sky-800">
+          Inventory
+        </Link>
+      ) : null}
       {paymentsVisible ? (
         <Link href="/admin/payments" className="text-slate-600 hover:text-sky-800">
           Payments

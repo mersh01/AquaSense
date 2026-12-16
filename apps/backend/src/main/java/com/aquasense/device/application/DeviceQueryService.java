@@ -69,6 +69,14 @@ public class DeviceQueryService implements DeviceQueryApi {
                 .orElseThrow(() -> new NoActiveMeterOnConnectionException(serviceConnectionId));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<DeviceSerialRef> findSerialByDeviceId(UUID tenantId, UUID deviceId) {
+        return deviceRepository
+                .findByTenantIdAndId(tenantId, deviceId)
+                .map(d -> new DeviceSerialRef(d.getId(), d.getSerialNumber(), d.getStatus()));
+    }
+
     private DeviceRef toRef(com.aquasense.device.infrastructure.DeviceEntity d) {
         return new DeviceRef(d.getId(), d.getExternalDeviceId(), d.getStatus(), d.getLastSeenAt());
     }

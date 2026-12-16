@@ -86,7 +86,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-INV-001 | The system shall manage item catalog, units, serial tracking and stock locations. | F | INV | 10 | IN_PROGRESS | `V035` item catalog + stock locations APIs; serial flag on items; movements/balances deferred (FR-INV-002/003) |
 | FR-INV-002 | The system shall record receipts, issues, transfers and adjustments with source references. | F | INV | 10 | IN_PROGRESS | `V036`; `POST .../inventory/movements/{receipt,issue,transfer,adjustment}` with `referenceNumber`; transfer pair linkage |
 | FR-INV-003 | The system shall maintain stock balances consistent with movement history. | F | INV | 10 | IN_PROGRESS | `stock_balances` updated in same TX as movements; insufficient stock rejected; list balances API |
-| FR-INV-004 | The system shall link serialized meter stock to device registration and installation. | F | INV | 10 | NOT_STARTED | — |
+| FR-INV-004 | The system shall link serialized meter stock to device registration and installation. | F | INV | 10 | IN_PROGRESS | `V037` serial units; receive + device link; issue movement on install; installation workflow UI deferred |
 | FR-INV-005 | The system shall support stock counts, variance approval and low-stock alerts. | F | INV | 10 | IN_PROGRESS | `GET /api/v1/inventory/balances/low-stock` vs item `minimumStock`; stock counts/variance approval deferred |
 | FR-MNT-001 | The system shall create maintenance requests and work orders linked to device, connection or asset. | F | MNT | 10 | NOT_STARTED | — |
 | FR-MNT-002 | The system shall assign technicians based on authorized scope and availability information. | F | MNT | 10 | NOT_STARTED | — |

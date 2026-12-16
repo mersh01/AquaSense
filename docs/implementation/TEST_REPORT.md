@@ -13,7 +13,8 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, inventory low-stock query, **104 tests**) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, serial stock device link, **105 tests**) |
+| Web | `npm run typecheck` | `apps/web` (inventory admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (org-scoped receivables aging) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments receivables aging) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (invoice balance in list) | **PASS** (2026-12-16) |
@@ -26,7 +27,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (104 tests)
+### Backend test classes (105 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -88,6 +89,7 @@
 | `InventoryStockLocationIntegrationTest` | Stock location tied to organization unit |
 | `StockMovementIntegrationTest` | Receipt/issue/transfer balances; serial item rejection; insufficient stock |
 | `StockMovementTenantIsolationIntegrationTest` | Cross-tenant balance listing denied |
+| `InventorySerialDeviceLinkIntegrationTest` | Serial receive; link to device with matching serial |
 | `PaymentReceivablesTenantIsolationIntegrationTest` | Receivables aging denied when tenant header mismatches membership |
 | `PaymentRefundIntegrationTest` | Allocation reversal; unapplied refund; pending refund maker-checker approve |
 | `PaymentRefundTenantIsolationIntegrationTest` | Cross-tenant refund denied |
