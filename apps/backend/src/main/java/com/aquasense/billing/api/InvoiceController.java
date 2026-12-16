@@ -95,7 +95,7 @@ public class InvoiceController {
             @RequestParam(required = false) UUID billingPeriodId,
             @RequestParam(required = false) UUID customerId) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-        Page<InvoiceEntity> result = queryService.list(
+        Page<BillingInvoiceQueryService.InvoiceListSummary> result = queryService.list(
                 billingPeriodId,
                 customerId,
                 PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
@@ -163,7 +163,7 @@ public class InvoiceController {
             long totalElements,
             int totalPages) {
 
-        static PagedInvoiceResponse from(Page<InvoiceEntity> page) {
+        static PagedInvoiceResponse from(Page<BillingInvoiceQueryService.InvoiceListSummary> page) {
             return new PagedInvoiceResponse(
                     page.getContent().stream().map(InvoiceSummaryResponse::from).toList(),
                     page.getNumber(),
@@ -181,11 +181,14 @@ public class InvoiceController {
             LocalDate issueDate,
             LocalDate dueDate,
             BigDecimal totalAmount,
+            BigDecimal paidAmount,
+            BigDecimal balanceDue,
             String currencyCode,
             String status,
             Instant createdAt) {
 
-        static InvoiceSummaryResponse from(InvoiceEntity entity) {
+        static InvoiceSummaryResponse from(BillingInvoiceQueryService.InvoiceListSummary summary) {
+            InvoiceEntity entity = summary.invoice();
             return new InvoiceSummaryResponse(
                     entity.getId(),
                     entity.getInvoiceNumber(),
@@ -194,6 +197,8 @@ public class InvoiceController {
                     entity.getIssueDate(),
                     entity.getDueDate(),
                     entity.getTotalAmount(),
+                    entity.getPaidAmount(),
+                    summary.balanceDue(),
                     entity.getCurrencyCode(),
                     entity.getStatus(),
                     entity.getCreatedAt());

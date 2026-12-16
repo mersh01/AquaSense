@@ -322,6 +322,7 @@ export default function BillingAdminPage() {
                 <tr className="border-b border-slate-200 text-left text-slate-600">
                   <th className="py-2 pr-2">Number</th>
                   <th className="py-2 pr-2">Total</th>
+                  <th className="py-2 pr-2">Balance due</th>
                   <th className="py-2 pr-2">Status</th>
                   <th className="py-2 pr-2">Issue date</th>
                 </tr>
@@ -339,6 +340,9 @@ export default function BillingAdminPage() {
                     </td>
                     <td className="py-2 pr-2">
                       {inv.totalAmount} {inv.currencyCode}
+                    </td>
+                    <td className="py-2 pr-2">
+                      {inv.balanceDue} {inv.currencyCode}
                     </td>
                     <td className="py-2 pr-2">{inv.status}</td>
                     <td className="py-2 pr-2">{inv.issueDate}</td>

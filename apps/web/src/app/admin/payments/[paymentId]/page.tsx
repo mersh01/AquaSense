@@ -140,7 +140,7 @@ export default function PaymentDetailPage() {
                     <option value="">Select invoice…</option>
                     {openInvoices.map((inv) => (
                       <option key={inv.id} value={inv.id}>
-                        {inv.invoiceNumber} · {inv.totalAmount} {inv.currencyCode}
+                        {inv.invoiceNumber} · balance {inv.balanceDue} {inv.currencyCode}
                       </option>
                     ))}
                   </select>

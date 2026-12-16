@@ -56,17 +56,19 @@
 - **Tiered tariffs (FR-BIL-001 partial)**: `V028` allows `TIERED` rules; `POST /api/v1/tariff-plans` accepts `tiers[]`; increasing-block charge in preview/issuance via `TariffConsumptionChargeCalculator`; `BillingTieredTariffIntegrationTest`.
 - **Payment detail and allocation UI (FR-PAY-003 partial)**: `/admin/payments/[paymentId]` with unapplied balance form; invoice picker via `GET /api/v1/billing/invoices?customerId=`; payment list shows unapplied amounts.
 - **Invoice adjustment approval (FR-BIL-007 / FR-IAM-009 partial)**: `V029` adjustment `status` (`PENDING`/`APPLIED`); tenant `general.billingAdjustmentsRequireApproval`; `POST .../adjustments/{id}/approve` with maker-checker; `billing.invoice.adjust.approve`; balance due counts applied adjustments only; web approve action.
+- **Invoice list balance due (FR-BIL-004 partial)**: `GET /api/v1/billing/invoices` includes `paidAmount` and `balanceDue` (batch-loaded adjustments); billing admin and payment allocation UI use balance.
+- **Tiered tariff issuance (FR-BIL-001 partial)**: `BillingTieredTariffInvoiceIntegrationTest` verifies issued invoice subtotal/total for increasing-block tiers.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (85 tests) |
-| Web `typecheck` | **Passed** (adjustment approval UI) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (87 tests) |
+| Web `typecheck` | **Passed** (invoice list balance due) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
-3. Payment provider callbacks (FR-PAY-002, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04); tiered tariff invoice issuance verification.
+3. Payment provider callbacks (FR-PAY-002, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
 4. Extended protocol validation (schema versioning, sequence gap / rollover rules); tariff versioning / customer-class assignment workflows.

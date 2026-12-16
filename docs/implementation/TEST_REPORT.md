@@ -13,7 +13,8 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, invoice adjustment approval) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, tiered invoice + list balance due) |
+| Web | `npm run typecheck` | `apps/web` (invoice balance in list) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (adjustment approval) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payment detail page) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments admin) | **PASS** (2026-12-16) |
@@ -23,7 +24,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (85 tests)
+### Backend test classes (87 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -58,6 +59,7 @@
 | `TariffPlanIntegrationTest` | Create, list, and get tariff plan with linear rule |
 | `TariffPlanTenantIsolationIntegrationTest` | Cross-tenant tariff plan access denied |
 | `BillingTieredTariffIntegrationTest` | Tiered block tariff on charge preview |
+| `BillingTieredTariffInvoiceIntegrationTest` | Tiered tariff applied on issued invoice |
 | `TariffConsumptionChargeCalculatorTest` | Linear and tiered charge math |
 | `TenantSettingsQueryServiceTest` | Parses and clamps `deviceOfflineThresholdHours` |
 | `BillingChargePreviewIntegrationTest` | Linear charge preview from consumption and tariff |

@@ -43,6 +43,8 @@ export type InvoiceSummary = {
   issueDate: string;
   dueDate: string;
   totalAmount: string;
+  paidAmount: string;
+  balanceDue: string;
   currencyCode: string;
   status: string;
   createdAt: string;

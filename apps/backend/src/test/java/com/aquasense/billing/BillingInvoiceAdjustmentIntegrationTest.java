@@ -292,6 +292,20 @@ class BillingInvoiceAdjustmentIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
         assertThat(objectMapper.readTree(list.getResponse().getContentAsString())).hasSize(2);
+
+        MvcResult invoiceList = mockMvc.perform(get("/api/v1/billing/invoices")
+                        .param("billingPeriodId", billingPeriodId.toString())
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper
+                        .readTree(invoiceList.getResponse().getContentAsString())
+                        .get("content")
+                        .get(0)
+                        .get("balanceDue")
+                        .decimalValue())
+                .isEqualByComparingTo("8.50");
     }
 
     @Test
