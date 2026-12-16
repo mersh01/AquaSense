@@ -187,13 +187,7 @@ class GisWorkOrderMapSyncIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void syncCreatesLinkedWorkOrderAsset() throws Exception {
-        mockMvc.perform(post("/api/v1/gis/sync/work-orders/{id}", workOrderId)
-                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
-                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
-                        .with(csrf()))
-                .andExpect(status().isOk());
-
+    void patchAutoSyncsLinkedWorkOrderAsset() throws Exception {
         MvcResult assets = mockMvc.perform(get("/api/v1/gis/assets")
                         .param("assetType", "WORK_ORDER")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))

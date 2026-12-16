@@ -2,7 +2,9 @@ package com.aquasense.maintenance.application;
 
 import com.aquasense.maintenance.api.WorkOrderLocationApi;
 import com.aquasense.maintenance.infrastructure.WorkOrderRepository;
+import com.aquasense.shared.events.GeographicMapLinkLocationSavedEvent;
 import com.aquasense.shared.tenant.TenantContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,9 +16,12 @@ import java.util.UUID;
 public class WorkOrderSiteLocationService implements WorkOrderLocationApi {
 
     private final WorkOrderRepository workOrderRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public WorkOrderSiteLocationService(WorkOrderRepository workOrderRepository) {
+    public WorkOrderSiteLocationService(
+            WorkOrderRepository workOrderRepository, ApplicationEventPublisher eventPublisher) {
         this.workOrderRepository = workOrderRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -55,6 +60,8 @@ public class WorkOrderSiteLocationService implements WorkOrderLocationApi {
         workOrder.setSiteLocationSource(locationSource);
         workOrder.setSiteLocationAccuracyMeters(accuracyMeters);
         workOrderRepository.save(workOrder);
+        eventPublisher.publishEvent(new GeographicMapLinkLocationSavedEvent(
+                tenantId, GeographicMapLinkLocationSavedEvent.LinkType.WORK_ORDER, workOrderId));
     }
 
     private static void validatePointCoordinates(BigDecimal latitude, BigDecimal longitude) {

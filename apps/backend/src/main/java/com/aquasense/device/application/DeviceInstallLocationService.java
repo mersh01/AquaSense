@@ -4,7 +4,9 @@ import com.aquasense.customer.api.ServiceConnectionQueryApi;
 import com.aquasense.device.api.DeviceInstallLocationApi;
 import com.aquasense.device.infrastructure.DeviceInstallationRepository;
 import com.aquasense.device.infrastructure.DeviceRepository;
+import com.aquasense.shared.events.GeographicMapLinkLocationSavedEvent;
 import com.aquasense.shared.tenant.TenantContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,14 +20,17 @@ public class DeviceInstallLocationService implements DeviceInstallLocationApi {
     private final DeviceRepository deviceRepository;
     private final DeviceInstallationRepository installationRepository;
     private final ServiceConnectionQueryApi serviceConnectionQueryApi;
+    private final ApplicationEventPublisher eventPublisher;
 
     public DeviceInstallLocationService(
             DeviceRepository deviceRepository,
             DeviceInstallationRepository installationRepository,
-            ServiceConnectionQueryApi serviceConnectionQueryApi) {
+            ServiceConnectionQueryApi serviceConnectionQueryApi,
+            ApplicationEventPublisher eventPublisher) {
         this.deviceRepository = deviceRepository;
         this.installationRepository = installationRepository;
         this.serviceConnectionQueryApi = serviceConnectionQueryApi;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -65,6 +70,8 @@ public class DeviceInstallLocationService implements DeviceInstallLocationApi {
         device.setInstallLocationSource(locationSource);
         device.setInstallLocationAccuracyMeters(accuracyMeters);
         deviceRepository.save(device);
+        eventPublisher.publishEvent(new GeographicMapLinkLocationSavedEvent(
+                tenantId, GeographicMapLinkLocationSavedEvent.LinkType.DEVICE, deviceId));
     }
 
     private Optional<UUID> resolveActiveInstallationOrgUnit(UUID tenantId, UUID deviceId) {

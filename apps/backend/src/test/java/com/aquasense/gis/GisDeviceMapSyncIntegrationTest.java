@@ -183,13 +183,7 @@ class GisDeviceMapSyncIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void syncCreatesLinkedMeterAssetAndIdempotentResync() throws Exception {
-        mockMvc.perform(post("/api/v1/gis/sync/devices/{id}", deviceId)
-                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
-                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
-                        .with(csrf()))
-                .andExpect(status().isOk());
-
+    void patchAutoSyncsLinkedMeterAsset_andManualResyncIsIdempotent() throws Exception {
         MvcResult assets = mockMvc.perform(get("/api/v1/gis/assets")
                         .param("assetType", "METER")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))

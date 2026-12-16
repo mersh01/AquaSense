@@ -156,13 +156,7 @@ class GisServiceConnectionMapSyncIntegrationTest extends PostgresIntegrationTest
     }
 
     @Test
-    void syncCreatesLinkedServiceConnectionAsset() throws Exception {
-        mockMvc.perform(post("/api/v1/gis/sync/service-connections/{id}", connectionId)
-                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
-                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
-                        .with(csrf()))
-                .andExpect(status().isOk());
-
+    void patchAutoSyncsLinkedServiceConnectionAsset() throws Exception {
         MvcResult assets = mockMvc.perform(get("/api/v1/gis/assets")
                         .param("assetType", "SERVICE_CONNECTION")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
