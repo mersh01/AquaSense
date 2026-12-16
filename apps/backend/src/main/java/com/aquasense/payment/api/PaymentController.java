@@ -6,6 +6,7 @@ import com.aquasense.payment.application.PaymentAllocationService;
 import com.aquasense.payment.application.FinancialLedgerService;
 import com.aquasense.payment.application.PaymentCollectionSummaryService;
 import com.aquasense.payment.application.PaymentRefundService;
+import com.aquasense.payment.application.PaymentStatementReconciliationService;
 import com.aquasense.payment.infrastructure.FinancialLedgerEntryEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -50,6 +51,7 @@ public class PaymentController {
     private final PaymentCollectionSummaryService paymentCollectionSummaryService;
     private final PaymentRefundService paymentRefundService;
     private final FinancialLedgerService financialLedgerService;
+    private final PaymentStatementReconciliationService paymentStatementReconciliationService;
 
     public PaymentController(
             ManualPaymentRecordingService manualPaymentRecordingService,
@@ -58,7 +60,8 @@ public class PaymentController {
             BillingReceivablesQueryApi billingReceivablesQueryApi,
             PaymentCollectionSummaryService paymentCollectionSummaryService,
             PaymentRefundService paymentRefundService,
-            FinancialLedgerService financialLedgerService) {
+            FinancialLedgerService financialLedgerService,
+            PaymentStatementReconciliationService paymentStatementReconciliationService) {
         this.manualPaymentRecordingService = manualPaymentRecordingService;
         this.paymentQueryService = paymentQueryService;
         this.paymentAllocationService = paymentAllocationService;
@@ -66,6 +69,7 @@ public class PaymentController {
         this.paymentCollectionSummaryService = paymentCollectionSummaryService;
         this.paymentRefundService = paymentRefundService;
         this.financialLedgerService = financialLedgerService;
+        this.paymentStatementReconciliationService = paymentStatementReconciliationService;
     }
 
     @GetMapping
@@ -203,6 +207,17 @@ public class PaymentController {
         return toDetailResponse(paymentId, paymentRefundService.approve(paymentId, refundId));
     }
 
+    @PostMapping("/{paymentId}/reconcile")
+    @ResponseStatus(HttpStatus.OK)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.reconcile')")
+    PaymentReconciliationRecordResponse reconcilePayment(
+            @PathVariable UUID paymentId, @Valid @RequestBody ReconcilePaymentRequest request) {
+        return PaymentReconciliationRecordResponse.from(paymentStatementReconciliationService.reconcilePayment(
+                paymentId,
+                new PaymentStatementReconciliationService.ReconcilePaymentCommand(
+                        request.reconciliationReference(), request.notes())));
+    }
+
     @PostMapping("/{paymentId}/refunds/{refundId}/reject")
     @ResponseStatus(HttpStatus.OK)
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.refund.approve')")
@@ -241,6 +256,31 @@ public class PaymentController {
     public record RefundAllocationRequest(@NotNull UUID invoiceId, @NotNull BigDecimal reversedAmount) {}
 
     public record RejectRefundRequest(@NotBlank @Size(max = 500) String reason) {}
+
+    public record ReconcilePaymentRequest(
+            @NotBlank @Size(max = 200) String reconciliationReference, String notes) {}
+
+    public record PaymentReconciliationRecordResponse(
+            UUID id,
+            UUID paymentTransactionId,
+            String reconciliationReference,
+            String status,
+            String notes,
+            UUID reconciledByUserId,
+            Instant reconciledAt) {
+
+        static PaymentReconciliationRecordResponse from(
+                PaymentStatementReconciliationService.PaymentReconciliationView view) {
+            return new PaymentReconciliationRecordResponse(
+                    view.id(),
+                    view.paymentTransactionId(),
+                    view.reconciliationReference(),
+                    view.status(),
+                    view.notes(),
+                    view.reconciledByUserId(),
+                    view.reconciledAt());
+        }
+    }
 
     public record PaymentDetailResponse(
             UUID id,

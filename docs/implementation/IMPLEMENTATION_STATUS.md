@@ -65,13 +65,14 @@
 - **Payment refunds (FR-PAY-005 partial)**: `V031` immutable `payment_refunds` + `payment_refund_allocations`; `POST /api/v1/payments/{id}/refunds` (`payment.refund`); reverses invoice `paid_amount` via `BillingInvoicePaymentApi.reversePaymentAllocation`; statuses `PARTIALLY_REFUNDED`/`REFUNDED`; net allocated/unapplied on payment reads; web unapplied refund form; `PaymentRefundIntegrationTest`.
 - **Financial ledger (FR-PAY-006 partial)**: `V032` `financial_ledger_entries`; invoice issue/cancel events + payment/refund recording; `GET /api/v1/payments/ledger` + `GET /api/v1/payments/ledger/reconciliation` + `GET /api/v1/payments/ledger/export` (CSV, 5k rows); Payments page ledger/reconciliation panel + CSV download; `PaymentFinancialLedgerIntegrationTest`.
 - **Refund approval (FR-PAY-005 / FR-IAM-009 partial)**: `V033` refund `status` (`PENDING`/`COMPLETED`/`REJECTED`); tenant `general.paymentRefundsRequireApproval`; `POST .../refunds/{id}/approve|reject` (`payment.refund.approve`); pending reserves balance without invoice reversal; payment detail includes `refunds[]`; web approve/reject + allocation-reversal refund form; `PaymentRefundIntegrationTest` maker-checker case.
+- **Provider statement reconciliation (FR-PAY-004 partial)**: `V034` `payment_statement_batches`, `payment_statement_lines`, `payment_reconciliations`; `payment.reconcile`; `POST /api/v1/payments/reconciliation/statements`, `.../batches/{id}/match`, `GET .../batches/{id}`; `POST /api/v1/payments/{id}/reconcile`; unmatched internal payments in period; `PaymentStatementReconciliationIntegrationTest` + tenant isolation.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (96 tests) |
-| Web `typecheck` | **Passed** (refund approval + ledger export UI) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (98 tests) |
+| Web `typecheck` | **Passed** (statement reconciliation UI) |
 
 ## Next tasks
 

@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -56,4 +57,20 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
             @Param("fromInstant") Instant fromInstant,
             @Param("toExclusive") Instant toExclusive,
             @Param("customerId") UUID customerId);
+
+    @Query(
+            """
+            SELECT p FROM PaymentTransactionEntity p
+            WHERE p.tenantId = :tenantId
+              AND p.provider = :provider
+              AND p.receivedAt >= :fromInstant
+              AND p.receivedAt < :toExclusive
+              AND p.status IN ('VERIFIED', 'PARTIALLY_REFUNDED', 'REFUNDED')
+            ORDER BY p.receivedAt ASC
+            """)
+    List<PaymentTransactionEntity> findSettledByProviderReceivedBetween(
+            @Param("tenantId") UUID tenantId,
+            @Param("provider") String provider,
+            @Param("fromInstant") Instant fromInstant,
+            @Param("toExclusive") Instant toExclusive);
 }

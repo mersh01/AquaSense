@@ -5,13 +5,16 @@ import {
   getCollectionSummary,
   getLedgerReconciliation,
   getReceivablesAging,
+  importPaymentStatement,
   listLedgerEntries,
   listPayments,
+  matchPaymentStatementBatch,
   type CollectionSummary,
   type LedgerEntry,
   type LedgerReconciliation,
   type PaymentSummary,
   type ReceivablesAging,
+  type StatementBatch,
 } from "@/lib/api/payments";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
@@ -28,6 +31,11 @@ export default function PaymentsPage() {
   const [reconciliation, setReconciliation] = useState<LedgerReconciliation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState(true);
+  const [canReconcile, setCanReconcile] = useState(false);
+  const [statementBatch, setStatementBatch] = useState<StatementBatch | null>(null);
+  const [statementJson, setStatementJson] = useState(
+    '[{"providerReference":"RCPT-EXAMPLE","amount":"10.00","transactionAt":"2026-08-15T12:00:00Z"}]',
+  );
 
   useEffect(() => {
     const id = getDevTenantId();
@@ -51,6 +59,7 @@ export default function PaymentsPage() {
         setReconciliation(ledgerRecon);
         if (permissions !== null) {
           setVisible(hasPermission(permissions.permissionCodes, Permission.paymentRead));
+          setCanReconcile(hasPermission(permissions.permissionCodes, Permission.paymentReconcile));
         }
       })
       .catch((loadError) =>
@@ -150,6 +159,73 @@ export default function PaymentsPage() {
               <dd className="font-medium text-slate-900">{aging.buckets.daysOver90}</dd>
             </div>
           </dl>
+        </section>
+      ) : null}
+      {canReconcile && tenantId ? (
+        <section className="space-y-3 rounded border border-indigo-200 p-4 text-sm">
+          <h2 className="text-base font-medium text-slate-800">Provider statement reconciliation</h2>
+          <p className="text-slate-600">
+            Import a provider statement batch (JSON array of lines), then run matching to record discrepancies.
+          </p>
+          <textarea
+            className="w-full rounded border border-slate-300 p-2 font-mono text-xs"
+            rows={4}
+            value={statementJson}
+            onChange={(event) => setStatementJson(event.target.value)}
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="rounded bg-indigo-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-900"
+              onClick={() => {
+                try {
+                  const lines = JSON.parse(statementJson) as {
+                    providerReference: string;
+                    amount: string;
+                    transactionAt: string;
+                  }[];
+                  const ref = `STMT-${new Date().toISOString().slice(0, 10)}`;
+                  void importPaymentStatement(tenantId, {
+                    provider: "MANUAL",
+                    statementReference: ref,
+                    periodFrom: "2026-08-01",
+                    periodTo: "2026-08-31",
+                    lines,
+                  })
+                    .then((batch) => setStatementBatch(batch))
+                    .catch((err) =>
+                      setError(err instanceof Error ? err.message : "Import failed"),
+                    );
+                } catch {
+                  setError("Statement lines must be valid JSON");
+                }
+              }}
+            >
+              Import statement
+            </button>
+            {statementBatch ? (
+              <button
+                type="button"
+                className="rounded bg-slate-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                onClick={() => {
+                  void matchPaymentStatementBatch(tenantId, statementBatch.id)
+                    .then((batch) => setStatementBatch(batch))
+                    .catch((err) =>
+                      setError(err instanceof Error ? err.message : "Match failed"),
+                    );
+                }}
+              >
+                Run matching
+              </button>
+            ) : null}
+          </div>
+          {statementBatch ? (
+            <p className="text-slate-700">
+              Batch {statementBatch.statementReference} · {statementBatch.status} · matched{" "}
+              {statementBatch.matchedCount} · discrepancies {statementBatch.discrepancyCount} · unmatched internal{" "}
+              {statementBatch.unmatchedInternalCount}
+            </p>
+          ) : null}
         </section>
       ) : null}
       <table className="w-full border-collapse text-sm">

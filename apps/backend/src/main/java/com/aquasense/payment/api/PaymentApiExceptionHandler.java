@@ -4,6 +4,10 @@ import com.aquasense.billing.api.InvoiceAllocationExceedsBalanceDueException;
 import com.aquasense.billing.api.InvoiceNotPayableForPaymentException;
 import com.aquasense.billing.api.UnknownInvoiceException;
 import com.aquasense.payment.application.DuplicatePaymentReferenceException;
+import com.aquasense.payment.application.DuplicatePaymentStatementException;
+import com.aquasense.payment.application.PaymentAlreadyReconciledException;
+import com.aquasense.payment.application.PaymentNotReconcilableException;
+import com.aquasense.payment.application.UnknownPaymentStatementBatchException;
 import com.aquasense.payment.application.PaymentUnappliedBalanceException;
 import com.aquasense.payment.application.InvalidPaymentAllocationException;
 import com.aquasense.payment.application.InvalidPaymentCallbackSignatureException;
@@ -24,7 +28,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.net.URI;
 
-@RestControllerAdvice(basePackageClasses = {PaymentController.class, PaymentCallbackController.class})
+@RestControllerAdvice(
+        basePackageClasses = {
+            PaymentController.class,
+            PaymentCallbackController.class,
+            PaymentReconciliationController.class
+        })
 public class PaymentApiExceptionHandler {
 
     @ExceptionHandler(InvalidPaymentCallbackSignatureException.class)
@@ -92,6 +101,35 @@ public class PaymentApiExceptionHandler {
         problem.setType(URI.create("https://api.aquasense.local/problems/payment.not_found"));
         problem.setInstance(URI.create(request.getRequestURI()));
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+    }
+
+    @ExceptionHandler(DuplicatePaymentStatementException.class)
+    ResponseEntity<ProblemDetail> handleDuplicateStatement(
+            DuplicatePaymentStatementException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle(HttpStatus.CONFLICT.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/payment.statement_duplicate"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+    }
+
+    @ExceptionHandler(UnknownPaymentStatementBatchException.class)
+    ResponseEntity<ProblemDetail> handleStatementBatchNotFound(
+            UnknownPaymentStatementBatchException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle(HttpStatus.NOT_FOUND.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/payment.statement_batch_not_found"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+    }
+
+    @ExceptionHandler({PaymentAlreadyReconciledException.class, PaymentNotReconcilableException.class})
+    ResponseEntity<ProblemDetail> handlePaymentReconcile(RuntimeException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/payment.reconcile_invalid"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
     }
 
     @ExceptionHandler(DuplicatePaymentReferenceException.class)

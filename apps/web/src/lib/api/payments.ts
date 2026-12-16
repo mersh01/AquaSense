@@ -130,6 +130,54 @@ export type LedgerReconciliation = {
   difference: string;
 };
 
+export type StatementBatch = {
+  id: string;
+  provider: string;
+  statementReference: string;
+  periodFrom: string;
+  periodTo: string;
+  status: string;
+  matchedCount: number;
+  discrepancyCount: number;
+  unmatchedInternalCount: number;
+};
+
+export async function importPaymentStatement(
+  tenantId: string,
+  body: {
+    provider: string;
+    statementReference: string;
+    periodFrom: string;
+    periodTo: string;
+    lines: { providerReference: string; amount: string; transactionAt: string }[];
+  },
+): Promise<StatementBatch> {
+  const response = await tenantFetch(tenantId, "payments/reconciliation/statements", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Statement import failed (${response.status})`);
+  }
+  return response.json() as Promise<StatementBatch>;
+}
+
+export async function matchPaymentStatementBatch(
+  tenantId: string,
+  batchId: string,
+): Promise<StatementBatch> {
+  const response = await tenantFetch(tenantId, `payments/reconciliation/batches/${batchId}/match`, {
+    method: "POST",
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Statement match failed (${response.status})`);
+  }
+  return response.json() as Promise<StatementBatch>;
+}
+
 export async function downloadLedgerExport(tenantId: string, options?: { customerId?: string }): Promise<void> {
   const params = new URLSearchParams();
   if (options?.customerId) {
