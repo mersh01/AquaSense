@@ -6,6 +6,7 @@ import com.aquasense.customer.api.CustomerUserLinkQueryApi;
 import com.aquasense.customer.api.ServiceConnectionQueryApi;
 import com.aquasense.device.api.DeviceQueryApi;
 import com.aquasense.identity.api.UserIdentityApi;
+import com.aquasense.maintenance.api.MaintenanceCustomerRequestApi;
 import com.aquasense.portal.application.CustomerPortalExceptions.CustomerPortalNotLinkedException;
 import com.aquasense.portal.application.CustomerPortalExceptions.CustomerPortalResourceNotFoundException;
 import com.aquasense.portal.application.CustomerPortalExceptions.InvalidPortalDateRangeException;
@@ -40,6 +41,7 @@ public class CustomerPortalService {
     private final DeviceQueryApi deviceQueryApi;
     private final TelemetryConsumptionQueryApi telemetryConsumptionQueryApi;
     private final BillingInvoiceQueryApi billingInvoiceQueryApi;
+    private final MaintenanceCustomerRequestApi maintenanceCustomerRequestApi;
 
     public CustomerPortalService(
             UserIdentityApi userIdentityApi,
@@ -48,7 +50,8 @@ public class CustomerPortalService {
             ServiceConnectionQueryApi serviceConnectionQueryApi,
             DeviceQueryApi deviceQueryApi,
             TelemetryConsumptionQueryApi telemetryConsumptionQueryApi,
-            BillingInvoiceQueryApi billingInvoiceQueryApi) {
+            BillingInvoiceQueryApi billingInvoiceQueryApi,
+            MaintenanceCustomerRequestApi maintenanceCustomerRequestApi) {
         this.userIdentityApi = userIdentityApi;
         this.customerUserLinkQueryApi = customerUserLinkQueryApi;
         this.customerQueryApi = customerQueryApi;
@@ -56,6 +59,7 @@ public class CustomerPortalService {
         this.deviceQueryApi = deviceQueryApi;
         this.telemetryConsumptionQueryApi = telemetryConsumptionQueryApi;
         this.billingInvoiceQueryApi = billingInvoiceQueryApi;
+        this.maintenanceCustomerRequestApi = maintenanceCustomerRequestApi;
     }
 
     @Transactional(readOnly = true)
@@ -139,6 +143,45 @@ public class CustomerPortalService {
         return billingInvoiceQueryApi
                 .findIssuedInvoiceForCustomer(tenantId, customerId, invoiceId)
                 .orElseThrow(() -> new CustomerPortalResourceNotFoundException("Invoice", invoiceId));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MaintenanceCustomerRequestApi.CustomerServiceRequestRef> listServiceRequests(Pageable pageable) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID customerId = requireLinkedCustomerId(tenantId);
+        List<UUID> connectionIds = serviceConnectionQueryApi.listConnectionsForCustomer(tenantId, customerId).stream()
+                .map(ServiceConnectionQueryApi.CustomerConnectionRef::id)
+                .toList();
+        return maintenanceCustomerRequestApi.listForConnections(tenantId, connectionIds, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public MaintenanceCustomerRequestApi.CustomerServiceRequestRef getServiceRequest(UUID requestId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID customerId = requireLinkedCustomerId(tenantId);
+        List<UUID> connectionIds = serviceConnectionQueryApi.listConnectionsForCustomer(tenantId, customerId).stream()
+                .map(ServiceConnectionQueryApi.CustomerConnectionRef::id)
+                .toList();
+        return maintenanceCustomerRequestApi
+                .findForConnections(tenantId, requestId, connectionIds)
+                .orElseThrow(() -> new CustomerPortalResourceNotFoundException("Service request", requestId));
+    }
+
+    @Transactional
+    public MaintenanceCustomerRequestApi.CustomerServiceRequestRef submitServiceRequest(
+            UUID serviceConnectionId, String issueType, String description, String priority) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = requireUserId(tenantId);
+        UUID customerId = customerUserLinkQueryApi
+                .findActiveCustomerIdForUser(tenantId, userId)
+                .orElseThrow(CustomerPortalNotLinkedException::new);
+        serviceConnectionQueryApi
+                .findConnection(tenantId, serviceConnectionId)
+                .filter(c -> c.customerId().equals(customerId))
+                .orElseThrow(() -> new CustomerPortalResourceNotFoundException(
+                        "Service connection", serviceConnectionId));
+        return maintenanceCustomerRequestApi.createForConnection(
+                tenantId, userId, serviceConnectionId, issueType, description, priority);
     }
 
     private UUID requireLinkedCustomerId(UUID tenantId) {

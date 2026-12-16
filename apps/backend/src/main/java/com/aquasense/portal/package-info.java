@@ -5,6 +5,7 @@
             "customer :: api",
             "device :: api",
             "identity :: api",
+            "maintenance :: api",
             "shared",
             "telemetry :: api"
         })

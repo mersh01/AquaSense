@@ -5,10 +5,13 @@ import {
   getPortalConsumption,
   getPortalInvoice,
   listPortalInvoices,
+  listPortalServiceRequests,
+  submitPortalServiceRequest,
   type PortalAccountOverview,
   type PortalConsumptionView,
   type PortalInvoiceDetail,
   type PortalInvoiceSummary,
+  type PortalServiceRequest,
 } from "@/lib/api/portal";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { useCallback, useEffect, useState } from "react";
@@ -20,6 +23,10 @@ export default function CustomerPortalPage() {
   const [consumption, setConsumption] = useState<PortalConsumptionView | null>(null);
   const [invoices, setInvoices] = useState<PortalInvoiceSummary[]>([]);
   const [selectedInvoice, setSelectedInvoice] = useState<PortalInvoiceDetail | null>(null);
+  const [serviceRequests, setServiceRequests] = useState<PortalServiceRequest[]>([]);
+  const [issueType, setIssueType] = useState("LEAK_REPORT");
+  const [priority, setPriority] = useState("NORMAL");
+  const [reqDescription, setReqDescription] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,12 +34,14 @@ export default function CustomerPortalPage() {
     setLoading(true);
     setError(null);
     try {
-      const [accountData, invoicePage] = await Promise.all([
+      const [accountData, invoicePage, reqPage] = await Promise.all([
         getPortalAccount(activeTenantId),
         listPortalInvoices(activeTenantId, 0, 20),
+        listPortalServiceRequests(activeTenantId, 0, 20).catch(() => ({ content: [] })),
       ]);
       setOverview(accountData);
       setInvoices(invoicePage.content);
+      setServiceRequests(reqPage.content);
       if (accountData.connections.length > 0) {
         const firstConnId = accountData.connections[0].id;
         setSelectedConnectionId(firstConnId);
@@ -80,6 +89,25 @@ export default function CustomerPortalPage() {
       setSelectedInvoice(detail);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load invoice detail");
+    }
+  }
+
+  async function handleSubmitServiceRequest(e: React.FormEvent) {
+    e.preventDefault();
+    if (!tenantId || !selectedConnectionId || !reqDescription.trim()) return;
+    setError(null);
+    try {
+      await submitPortalServiceRequest(tenantId, {
+        serviceConnectionId: selectedConnectionId,
+        issueType,
+        description: reqDescription.trim(),
+        priority,
+      });
+      setReqDescription("");
+      const updated = await listPortalServiceRequests(tenantId, 0, 20);
+      setServiceRequests(updated.content);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to submit service request");
     }
   }
 
@@ -263,6 +291,76 @@ export default function CustomerPortalPage() {
               </table>
             </section>
           )}
+
+          <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-4">
+            <h2 className="text-lg font-medium text-slate-900">Service Requests</h2>
+            {selectedConnectionId && (
+              <form onSubmit={(e) => void handleSubmitServiceRequest(e)} className="grid gap-3 sm:grid-cols-4">
+                <select
+                  value={issueType}
+                  onChange={(e) => setIssueType(e.target.value)}
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                >
+                  <option value="LEAK_REPORT">LEAK_REPORT</option>
+                  <option value="METER_CHECK">METER_CHECK</option>
+                  <option value="RECONNECTION">RECONNECTION</option>
+                  <option value="OTHER">OTHER</option>
+                </select>
+                <select
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value)}
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                >
+                  <option value="LOW">LOW</option>
+                  <option value="NORMAL">NORMAL</option>
+                  <option value="HIGH">HIGH</option>
+                  <option value="URGENT">URGENT</option>
+                </select>
+                <input
+                  type="text"
+                  required
+                  value={reqDescription}
+                  onChange={(e) => setReqDescription(e.target.value)}
+                  placeholder="Describe the issue..."
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                />
+                <button
+                  type="submit"
+                  className="rounded-md bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
+                >
+                  Submit Request
+                </button>
+              </form>
+            )}
+            {serviceRequests.length === 0 ? (
+              <p className="text-sm text-slate-500">No service requests submitted yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200 text-sm">
+                  <thead>
+                    <tr className="text-left text-slate-500">
+                      <th className="py-2 pr-4">Issue Type</th>
+                      <th className="py-2 pr-4">Priority</th>
+                      <th className="py-2 pr-4">Request Status</th>
+                      <th className="py-2 pr-4">Work Order Progress</th>
+                      <th className="py-2">Description</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {serviceRequests.map((req) => (
+                      <tr key={req.id}>
+                        <td className="py-2 pr-4 font-medium text-slate-900">{req.issueType}</td>
+                        <td className="py-2 pr-4">{req.priority}</td>
+                        <td className="py-2 pr-4">{req.status}</td>
+                        <td className="py-2 pr-4">{req.workOrderStatus ?? "PENDING_DISPATCH"}</td>
+                        <td className="py-2">{req.description}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         </>
       )}
     </div>

@@ -238,6 +238,48 @@ class CustomerPortalIntegrationTest extends PostgresIntegrationTest {
                         .with(TenantTestAuthentication.memberOfTenantAs(tenantId, portalUserA))
                         .with(TenantTestAuthentication.withTenantHeader(otherTenantId)))
                 .andExpect(status().isForbidden());
+
+        // FR-POR-002: Customer submits service request for own connection and views progress
+        MvcResult createdReq = mockMvc.perform(post("/api/v1/me/portal/service-requests")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, portalUserA))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(
+                                """
+                                {"serviceConnectionId":"%s","issueType":"LEAK_REPORT","description":"Meter box dripping","priority":"HIGH"}
+                                """,
+                                connectionAId))
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID reqId = UUID.fromString(
+                objectMapper.readTree(createdReq.getResponse().getContentAsString()).get("id").asText());
+
+        MvcResult listedReqs = mockMvc.perform(get("/api/v1/me/portal/service-requests")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, portalUserA))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(listedReqs.getResponse().getContentAsString()).get("content"))
+                .hasSize(1);
+
+        mockMvc.perform(get("/api/v1/me/portal/service-requests/{id}", reqId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, portalUserA))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk());
+
+        // Cannot submit service request for Customer B's connection
+        mockMvc.perform(post("/api/v1/me/portal/service-requests")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, portalUserA))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(
+                                """
+                                {"serviceConnectionId":"%s","issueType":"LEAK_REPORT","description":"Other conn","priority":"NORMAL"}
+                                """,
+                                connectionBId))
+                        .with(csrf()))
+                .andExpect(status().isNotFound());
     }
 
     private UUID createCustomer(String customerNumber, String fullName) throws Exception {

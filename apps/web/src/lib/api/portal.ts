@@ -174,3 +174,61 @@ export async function getPortalInvoice(
   }
   return res.json();
 }
+
+export type PortalServiceRequest = {
+  id: string;
+  serviceConnectionId: string;
+  issueType: string;
+  description: string;
+  priority: string;
+  status: string;
+  workOrderId: string | null;
+  workOrderStatus: string | null;
+  workOrderScheduledAt: string | null;
+  workOrderCompletedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PagedPortalServiceRequests = {
+  content: PortalServiceRequest[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export async function listPortalServiceRequests(
+  tenantId: string,
+  page = 0,
+  size = 20,
+): Promise<PagedPortalServiceRequests> {
+  const res = await tenantFetch(
+    tenantId,
+    `me/portal/service-requests?page=${page}&size=${size}`,
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to load service requests (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function submitPortalServiceRequest(
+  tenantId: string,
+  payload: {
+    serviceConnectionId: string;
+    issueType: string;
+    description: string;
+    priority: string;
+  },
+): Promise<PortalServiceRequest> {
+  const res = await tenantFetch(tenantId, "me/portal/service-requests", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to submit service request (${res.status})`);
+  }
+  return res.json();
+}

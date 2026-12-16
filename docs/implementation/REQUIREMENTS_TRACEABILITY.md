@@ -111,7 +111,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-REP-004 | The system shall provide explicitly authorized national aggregates across participating tenants. | F | REP | 7 | NOT_STARTED | — |
 | FR-REP-005 | The system shall expose report freshness, units, coverage and metric definitions. | F | REP | 7 | NOT_STARTED | — |
 | FR-POR-001 | The system shall allow customer to view own account, validated consumption and issued invoices. | M | POR | 8 | PARTIAL | `V047` portal permissions; `portal` module `/api/v1/me/portal/{account,consumption,invoices}`; web `/portal`; `CustomerPortalIntegrationTest` |
-| FR-POR-002 | The system shall allow customers to submit service requests and view progress. | F | POR | 8 | NOT_STARTED | — |
+| FR-POR-002 | The system shall allow customers to submit service requests and view progress. | F | POR | 8 | VERIFIED | `V053` portal request permissions; `MaintenanceCustomerRequestApi`; `/api/v1/me/portal/service-requests`; web `/portal`; `CustomerPortalIntegrationTest` |
 | FR-POR-003 | The system shall allow payment initiation through approved provider and display verified status. | F | POR | 8 | NOT_STARTED | — |
 | FR-MOB-001 | The system shall provide technician access to assigned work orders and device information. | F | MOB | 12 | NOT_STARTED | — |
 | FR-MOB-002 | The system shall capture authorized field data offline in protected local storage. | F | MOB | 12 | NOT_STARTED | — |
