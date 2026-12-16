@@ -59,6 +59,9 @@ public class MeterReadingEntity {
     @Column(name = "payload_sha256", length = 64)
     private String payloadSha256;
 
+    @Column(name = "calculation_version", nullable = false, length = 50)
+    private String calculationVersion = "v1";
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -72,6 +75,9 @@ public class MeterReadingEntity {
         }
         if (ingestionChannel == null) {
             ingestionChannel = "HTTP_API";
+        }
+        if (calculationVersion == null) {
+            calculationVersion = "v1";
         }
         createdAt = Instant.now();
     }
@@ -166,5 +172,13 @@ public class MeterReadingEntity {
 
     public String getPayloadSha256() {
         return payloadSha256;
+    }
+
+    public String getCalculationVersion() {
+        return calculationVersion;
+    }
+
+    public void setCalculationVersion(String calculationVersion) {
+        this.calculationVersion = calculationVersion;
     }
 }

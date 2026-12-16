@@ -91,12 +91,13 @@
 - **Reporting indicators (FR-REP-001)**: `V050` `report.dashboard.read`; `reporting` module `GET /api/v1/reports/indicators` (tenant-wide + org subtree reconciled against source records); `ReportingIndicatorsIntegrationTest`; web `/admin/reports`.
 - **Audit immutability and secret redaction (FR-AUD-002)**: `V051` `trg_audit_logs_immutable` trigger blocking UPDATE/DELETE; `AuditSecretRedactor` redacting sensitive keys in `oldValues`/`newValues`; `GET /api/v1/audit-logs` (`audit.log.read`); `AuditImmutabilityAndRedactionIntegrationTest`.
 - **Membership & role revocation (FR-IAM-007 partial)**: `DELETE /api/v1/platform/tenants/{id}/memberships/{userId}` (`REVOKED`) + `GET/DELETE /api/v1/user-roles` (`role.read`/`role.manage`); `MembershipAndRoleRevocationIntegrationTest`.
+- **Reading lifecycle & corrections (FR-MET-001, FR-MET-005)**: `V052` reading statuses + `meter_reading_corrections` (`calculation_version`, `original_value`, `reason`, `actor_user_id`); `POST/GET /api/v1/telemetry/readings/{id}/correct|corrections`; `MeterReadingCorrectionIntegrationTest`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (126 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (127 tests) |
 | Web `lint` + `typecheck` | **Passed** (reports `/admin/reports` + alerts `/admin/alerts`) |
 
 ## Next tasks

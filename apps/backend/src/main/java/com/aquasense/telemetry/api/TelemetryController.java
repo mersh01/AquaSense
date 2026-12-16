@@ -12,6 +12,8 @@ import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.telemetry.application.TelemetryDeviceScopeResolver;
 import com.aquasense.telemetry.application.TelemetryMeasuredRangeResolver;
 import com.aquasense.telemetry.application.TelemetryReadingQueryService;
+import com.aquasense.telemetry.application.MeterReadingCorrectionService;
+import com.aquasense.telemetry.infrastructure.MeterReadingCorrectionEntity;
 import com.aquasense.telemetry.infrastructure.MeterReadingEntity;
 import com.aquasense.telemetry.infrastructure.TelemetryIngestionFailureEntity;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -27,6 +29,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -53,6 +56,7 @@ public class TelemetryController {
     private final TelemetryDeviceScopeResolver deviceScopeResolver;
     private final TelemetryMeasuredRangeResolver measuredRangeResolver;
     private final TenantSettingsQueryApi tenantSettingsQueryApi;
+    private final MeterReadingCorrectionService correctionService;
 
     public TelemetryController(
             TelemetryIngestionService ingestionService,
@@ -63,7 +67,8 @@ public class TelemetryController {
             TelemetryConsumptionTotalService consumptionTotalService,
             TelemetryDeviceScopeResolver deviceScopeResolver,
             TelemetryMeasuredRangeResolver measuredRangeResolver,
-            TenantSettingsQueryApi tenantSettingsQueryApi) {
+            TenantSettingsQueryApi tenantSettingsQueryApi,
+            MeterReadingCorrectionService correctionService) {
         this.ingestionService = ingestionService;
         this.queryService = queryService;
         this.failureQueryService = failureQueryService;
@@ -73,6 +78,7 @@ public class TelemetryController {
         this.deviceScopeResolver = deviceScopeResolver;
         this.measuredRangeResolver = measuredRangeResolver;
         this.tenantSettingsQueryApi = tenantSettingsQueryApi;
+        this.correctionService = correctionService;
     }
 
     @PostMapping("/readings")
@@ -200,6 +206,7 @@ public class TelemetryController {
             String validationStatus,
             String ingestionChannel,
             String payloadSha256,
+            String calculationVersion,
             JsonNode rawPayload) {
         static MeterReadingResponse from(MeterReadingEntity entity, JsonNode rawPayload) {
             return new MeterReadingResponse(
@@ -213,6 +220,7 @@ public class TelemetryController {
                     entity.getValidationStatus(),
                     entity.getIngestionChannel(),
                     entity.getPayloadSha256(),
+                    entity.getCalculationVersion(),
                     rawPayload);
         }
 
@@ -351,4 +359,62 @@ public class TelemetryController {
                     page.getTotalPages());
         }
     }
+
+    @PostMapping("/readings/{readingId}/correct")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.correct')")
+    ReadingCorrectionResultResponse correctReading(
+            @PathVariable UUID readingId, @Valid @RequestBody CorrectReadingRequest request) {
+        MeterReadingCorrectionService.CorrectionResult result = correctionService.correct(
+                readingId,
+                request.correctedValue(),
+                request.correctedUnit(),
+                request.reason(),
+                request.calculationVersion());
+        return new ReadingCorrectionResultResponse(
+                MeterReadingResponse.from(result.reading()),
+                MeterReadingCorrectionResponse.from(result.correction()));
+    }
+
+    @GetMapping("/readings/{readingId}/corrections")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.read')")
+    java.util.List<MeterReadingCorrectionResponse> listReadingCorrections(@PathVariable UUID readingId) {
+        return correctionService.listCorrections(readingId).stream()
+                .map(MeterReadingCorrectionResponse::from)
+                .toList();
+    }
+
+    public record CorrectReadingRequest(
+            @NotNull BigDecimal correctedValue,
+            String correctedUnit,
+            @NotBlank String reason,
+            @Size(max = 50) String calculationVersion) {}
+
+    public record MeterReadingCorrectionResponse(
+            UUID id,
+            UUID meterReadingId,
+            BigDecimal originalValue,
+            BigDecimal correctedValue,
+            String originalUnit,
+            String correctedUnit,
+            String reason,
+            UUID actorUserId,
+            String calculationVersion,
+            Instant createdAt) {
+        static MeterReadingCorrectionResponse from(MeterReadingCorrectionEntity e) {
+            return new MeterReadingCorrectionResponse(
+                    e.getId(),
+                    e.getMeterReadingId(),
+                    e.getOriginalValue(),
+                    e.getCorrectedValue(),
+                    e.getOriginalUnit(),
+                    e.getCorrectedUnit(),
+                    e.getReason(),
+                    e.getActorUserId(),
+                    e.getCalculationVersion(),
+                    e.getCreatedAt());
+        }
+    }
+
+    public record ReadingCorrectionResultResponse(
+            MeterReadingResponse reading, MeterReadingCorrectionResponse correction) {}
 }

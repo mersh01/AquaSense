@@ -74,6 +74,7 @@ public class AuthorizationService implements AuthorizationApi {
             "device.credential.revoke",
             "telemetry.read",
             "telemetry.ingest",
+            "telemetry.correct",
             "billing.period.read",
             "billing.period.manage",
             "tariff.read",

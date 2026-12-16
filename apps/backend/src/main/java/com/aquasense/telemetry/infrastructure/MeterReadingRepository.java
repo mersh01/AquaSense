@@ -12,6 +12,8 @@ import java.util.UUID;
 
 public interface MeterReadingRepository extends JpaRepository<MeterReadingEntity, UUID> {
 
+    Optional<MeterReadingEntity> findByTenantIdAndId(UUID tenantId, UUID id);
+
     Optional<MeterReadingEntity> findByTenantIdAndDeviceIdAndMessageId(
             UUID tenantId, UUID deviceId, String messageId);
 
