@@ -5,6 +5,7 @@ import com.aquasense.platform.application.InvalidTenantLifecycleRequestException
 import com.aquasense.platform.application.PendingTenantLifecycleRequestException;
 import com.aquasense.platform.application.PlatformTenantLifecycleSelfApprovalException;
 import com.aquasense.platform.application.TenantNotFoundException;
+import com.aquasense.platform.api.TenantQuotaExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -18,9 +19,15 @@ import java.net.URI;
         basePackageClasses = {
             PlatformTenantController.class,
             PlatformTenantLifecycleController.class,
-            TenantSettingsController.class
+            TenantSettingsController.class,
+            TenantWorkloadController.class
         })
 public class PlatformApiExceptionHandler {
+
+    @ExceptionHandler(TenantQuotaExceededException.class)
+    ResponseEntity<ProblemDetail> handleQuotaExceeded(TenantQuotaExceededException ex, HttpServletRequest request) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "tenant.quota.exceeded", ex.getMessage(), request);
+    }
 
     @ExceptionHandler(DuplicateTenantCodeException.class)
     ResponseEntity<ProblemDetail> handleDuplicateTenant(DuplicateTenantCodeException ex, HttpServletRequest request) {

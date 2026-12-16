@@ -6,6 +6,7 @@ import com.aquasense.identity.infrastructure.TenantMembershipRepository;
 import com.aquasense.identity.infrastructure.UserEntity;
 import com.aquasense.identity.infrastructure.UserRepository;
 import com.aquasense.platform.api.TenantQueryApi;
+import com.aquasense.platform.api.TenantWorkloadQuotaApi;
 import com.aquasense.shared.events.TenantMembershipGrantedEvent;
 import com.aquasense.shared.tenant.TenantDatabaseSynchronization;
 import org.springframework.context.ApplicationEventPublisher;
@@ -26,18 +27,21 @@ public class TenantMembershipService implements TenantMembershipApi {
     private final TenantQueryApi tenantQueryApi;
     private final ApplicationEventPublisher eventPublisher;
     private final TenantDatabaseSynchronization tenantDatabaseSynchronization;
+    private final TenantWorkloadQuotaApi workloadQuotaApi;
 
     public TenantMembershipService(
             TenantMembershipRepository membershipRepository,
             UserRepository userRepository,
             TenantQueryApi tenantQueryApi,
             ApplicationEventPublisher eventPublisher,
-            TenantDatabaseSynchronization tenantDatabaseSynchronization) {
+            TenantDatabaseSynchronization tenantDatabaseSynchronization,
+            TenantWorkloadQuotaApi workloadQuotaApi) {
         this.membershipRepository = membershipRepository;
         this.userRepository = userRepository;
         this.tenantQueryApi = tenantQueryApi;
         this.eventPublisher = eventPublisher;
         this.tenantDatabaseSynchronization = tenantDatabaseSynchronization;
+        this.workloadQuotaApi = workloadQuotaApi;
     }
 
     @Override
@@ -74,6 +78,7 @@ public class TenantMembershipService implements TenantMembershipApi {
         if (membershipRepository.existsByTenantIdAndUserIdAndStatus(tenantId, userId, STATUS_ACTIVE)) {
             throw new MembershipAlreadyExistsException(tenantId, userId);
         }
+        workloadQuotaApi.assertCanAdd(tenantId, TenantWorkloadQuotaApi.WorkloadResource.TENANT_MEMBERSHIPS);
         TenantMembershipEntity entity = new TenantMembershipEntity();
         entity.setTenantId(tenantId);
         entity.setUserId(userId);

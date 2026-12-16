@@ -7,6 +7,7 @@ public final class TenantSettingsDefaults {
 
     public static final String KEY_GENERAL = "general";
     public static final String KEY_ORGANIZATION = "organization";
+    public static final String KEY_QUOTAS = "quotas";
 
     private TenantSettingsDefaults() {
     }
@@ -28,6 +29,17 @@ public final class TenantSettingsDefaults {
                         Map.entry("leakMinFlowM3PerHour", 0.5),
                         Map.entry("manualReadingsRequireApproval", false)));
         defaults.put(KEY_ORGANIZATION, Map.of("maxHierarchyDepth", 10));
+        defaults.put(
+                KEY_QUOTAS,
+                Map.of(
+                        "maxCustomers",
+                        100_000,
+                        "maxServiceConnections",
+                        100_000,
+                        "maxDevices",
+                        50_000,
+                        "maxTenantMemberships",
+                        1_000));
         return defaults;
     }
 }

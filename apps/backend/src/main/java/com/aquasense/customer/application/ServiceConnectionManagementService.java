@@ -8,6 +8,7 @@ import com.aquasense.customer.infrastructure.ServiceConnectionRepository;
 import com.aquasense.customer.infrastructure.ServiceConnectionStatusHistoryEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionStatusHistoryRepository;
 import com.aquasense.organization.api.OrganizationHierarchyApi;
+import com.aquasense.platform.api.TenantWorkloadQuotaApi;
 import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
 import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.data.domain.Page;
@@ -29,6 +30,7 @@ public class ServiceConnectionManagementService {
     private final OrganizationHierarchyApi organizationHierarchyApi;
     private final OrganizationUnitAccessEvaluator unitAccessEvaluator;
     private final CustomerAccessContext accessContext;
+    private final TenantWorkloadQuotaApi workloadQuotaApi;
 
     public ServiceConnectionManagementService(
             ServiceConnectionRepository connectionRepository,
@@ -37,7 +39,8 @@ public class ServiceConnectionManagementService {
             CustomerRepository customerRepository,
             OrganizationHierarchyApi organizationHierarchyApi,
             OrganizationUnitAccessEvaluator unitAccessEvaluator,
-            CustomerAccessContext accessContext) {
+            CustomerAccessContext accessContext,
+            TenantWorkloadQuotaApi workloadQuotaApi) {
         this.connectionRepository = connectionRepository;
         this.statusHistoryRepository = statusHistoryRepository;
         this.accountRepository = accountRepository;
@@ -45,6 +48,7 @@ public class ServiceConnectionManagementService {
         this.organizationHierarchyApi = organizationHierarchyApi;
         this.unitAccessEvaluator = unitAccessEvaluator;
         this.accessContext = accessContext;
+        this.workloadQuotaApi = workloadQuotaApi;
     }
 
     @Transactional(readOnly = true)
@@ -78,6 +82,7 @@ public class ServiceConnectionManagementService {
             String serviceType,
             String serviceAddress) {
         UUID tenantId = TenantContext.requireTenantId();
+        workloadQuotaApi.assertCanAdd(tenantId, TenantWorkloadQuotaApi.WorkloadResource.SERVICE_CONNECTIONS);
         UUID userId = accessContext.requireUserId(tenantId);
 
         if (!organizationHierarchyApi.unitExistsInTenant(tenantId, organizationUnitId)) {

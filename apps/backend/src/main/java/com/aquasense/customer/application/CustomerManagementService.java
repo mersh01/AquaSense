@@ -2,6 +2,7 @@ package com.aquasense.customer.application;
 
 import com.aquasense.customer.infrastructure.CustomerEntity;
 import com.aquasense.customer.infrastructure.CustomerRepository;
+import com.aquasense.platform.api.TenantWorkloadQuotaApi;
 import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,11 +18,15 @@ public class CustomerManagementService {
 
     private final CustomerRepository customerRepository;
     private final CustomerAccountManagementService accountManagementService;
+    private final TenantWorkloadQuotaApi workloadQuotaApi;
 
     public CustomerManagementService(
-            CustomerRepository customerRepository, CustomerAccountManagementService accountManagementService) {
+            CustomerRepository customerRepository,
+            CustomerAccountManagementService accountManagementService,
+            TenantWorkloadQuotaApi workloadQuotaApi) {
         this.customerRepository = customerRepository;
         this.accountManagementService = accountManagementService;
+        this.workloadQuotaApi = workloadQuotaApi;
     }
 
     @Transactional(readOnly = true)
@@ -54,6 +59,7 @@ public class CustomerManagementService {
             String email,
             String address) {
         UUID tenantId = TenantContext.requireTenantId();
+        workloadQuotaApi.assertCanAdd(tenantId, TenantWorkloadQuotaApi.WorkloadResource.CUSTOMERS);
         if (customerRepository.existsByTenantIdAndCustomerNumber(tenantId, customerNumber)) {
             throw new DuplicateCustomerNumberException(customerNumber);
         }

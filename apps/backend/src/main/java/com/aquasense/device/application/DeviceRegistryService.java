@@ -3,6 +3,7 @@ package com.aquasense.device.application;
 import com.aquasense.device.infrastructure.DeviceEntity;
 import com.aquasense.device.infrastructure.DeviceModelRepository;
 import com.aquasense.device.infrastructure.DeviceRepository;
+import com.aquasense.platform.api.TenantWorkloadQuotaApi;
 import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,10 +19,15 @@ public class DeviceRegistryService {
 
     private final DeviceRepository deviceRepository;
     private final DeviceModelRepository deviceModelRepository;
+    private final TenantWorkloadQuotaApi workloadQuotaApi;
 
-    public DeviceRegistryService(DeviceRepository deviceRepository, DeviceModelRepository deviceModelRepository) {
+    public DeviceRegistryService(
+            DeviceRepository deviceRepository,
+            DeviceModelRepository deviceModelRepository,
+            TenantWorkloadQuotaApi workloadQuotaApi) {
         this.deviceRepository = deviceRepository;
         this.deviceModelRepository = deviceModelRepository;
+        this.workloadQuotaApi = workloadQuotaApi;
     }
 
     @Transactional(readOnly = true)
@@ -45,6 +51,7 @@ public class DeviceRegistryService {
             String externalDeviceId,
             String firmwareVersion) {
         UUID tenantId = TenantContext.requireTenantId();
+        workloadQuotaApi.assertCanAdd(tenantId, TenantWorkloadQuotaApi.WorkloadResource.DEVICES);
         if (!deviceModelRepository.existsById(deviceModelId)) {
             throw new DeviceModelNotFoundException(deviceModelId);
         }

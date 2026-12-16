@@ -1,0 +1,120 @@
+package com.aquasense.platform.api;
+
+import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.support.PostgresIntegrationTest;
+import com.aquasense.support.TenantTestAuthentication;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.UUID;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class TenantWorkloadQuotaIntegrationTest extends PostgresIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private TenantManagementService tenantManagementService;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    private UUID tenantId;
+
+    @BeforeEach
+    void setUp() {
+        tenantId = tenantManagementService
+                .create(
+                        "Quota Utility",
+                        "TEN-Q-" + UUID.randomUUID().toString().substring(0, 8),
+                        "UTC",
+                        "ETB")
+                .getId();
+    }
+
+    @Test
+    @WithMockUser(roles = "PLATFORM_OPERATOR")
+    void platformCanSetQuotasAndReadWorkload() throws Exception {
+        mockMvc.perform(patch("/api/v1/platform/tenants/{id}/quotas", tenantId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "maxCustomers": 1,
+                                  "maxServiceConnections": 5,
+                                  "maxDevices": 2,
+                                  "maxTenantMemberships": 10
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxCustomers").value(1));
+
+        mockMvc.perform(get("/api/v1/platform/tenants/{id}/workload", tenantId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.usage.customers").value(0))
+                .andExpect(jsonPath("$.limits.maxCustomers").value(1));
+    }
+
+    @Test
+    @WithMockUser(roles = "PLATFORM_OPERATOR")
+    void customerCreateRejectedWhenQuotaExceeded() throws Exception {
+        mockMvc.perform(patch("/api/v1/platform/tenants/{id}/quotas", tenantId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "maxCustomers": 1,
+                                  "maxServiceConnections": null,
+                                  "maxDevices": null,
+                                  "maxTenantMemberships": null
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/customers")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerNumber": "CUS-1",
+                                  "customerType": "INDIVIDUAL",
+                                  "fullName": "First"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/customers")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerNumber": "CUS-2",
+                                  "customerType": "INDIVIDUAL",
+                                  "fullName": "Second"
+                                }
+                                """))
+                .andExpect(status().isUnprocessableEntity());
+    }
+}

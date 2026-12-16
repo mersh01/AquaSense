@@ -3,6 +3,9 @@ package com.aquasense.platform.api;
 import com.aquasense.audit.api.AuditRecordingApi;
 import com.aquasense.platform.application.TenantDataExportService;
 import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.platform.api.TenantWorkloadLimits;
+import com.aquasense.platform.api.TenantWorkloadQuotaApi;
+import com.aquasense.platform.api.TenantWorkloadSnapshot;
 import com.aquasense.platform.infrastructure.TenantEntity;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
@@ -34,16 +37,19 @@ public class PlatformTenantController {
 
     private final TenantManagementService tenantManagementService;
     private final TenantDataExportService tenantDataExportService;
+    private final TenantWorkloadQuotaApi workloadQuotaApi;
     private final AuditRecordingApi auditRecordingApi;
     private final ObjectMapper objectMapper;
 
     public PlatformTenantController(
             TenantManagementService tenantManagementService,
             TenantDataExportService tenantDataExportService,
+            TenantWorkloadQuotaApi workloadQuotaApi,
             AuditRecordingApi auditRecordingApi,
             ObjectMapper objectMapper) {
         this.tenantManagementService = tenantManagementService;
         this.tenantDataExportService = tenantDataExportService;
+        this.workloadQuotaApi = workloadQuotaApi;
         this.auditRecordingApi = auditRecordingApi;
         this.objectMapper = objectMapper;
     }
@@ -67,6 +73,24 @@ public class PlatformTenantController {
     @GetMapping("/{id}")
     TenantResponse get(@PathVariable UUID id) {
         return TenantResponse.from(tenantManagementService.get(id));
+    }
+
+    @GetMapping("/{id}/workload")
+    TenantWorkloadSnapshot workload(@PathVariable UUID id) {
+        tenantManagementService.get(id);
+        return workloadQuotaApi.getSnapshot(id);
+    }
+
+    @PatchMapping("/{id}/quotas")
+    TenantWorkloadLimits updateQuotas(@PathVariable UUID id, @Valid @RequestBody TenantWorkloadLimits limits) {
+        tenantManagementService.get(id);
+        TenantWorkloadLimits previous = workloadQuotaApi.getSnapshot(id).limits();
+        TenantWorkloadLimits updated = workloadQuotaApi.updateLimitsForTenant(id, limits);
+        Map<String, Object> before = quotaAuditMap(previous);
+        Map<String, Object> after = quotaAuditMap(updated);
+        auditRecordingApi.recordPlatformAction(
+                "TENANT_QUOTAS_UPDATED", "TENANT", id, before, after);
+        return updated;
     }
 
     @GetMapping(value = "/{id}/export", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -134,6 +158,15 @@ public class PlatformTenantController {
             @Size(max = 255) String contactEmail,
             @Size(max = 30) String contactPhone
     ) {
+    }
+
+    private static Map<String, Object> quotaAuditMap(TenantWorkloadLimits limits) {
+        Map<String, Object> map = new java.util.LinkedHashMap<>();
+        map.put("maxCustomers", limits.maxCustomers());
+        map.put("maxServiceConnections", limits.maxServiceConnections());
+        map.put("maxDevices", limits.maxDevices());
+        map.put("maxTenantMemberships", limits.maxTenantMemberships());
+        return map;
     }
 
     public record TenantResponse(
