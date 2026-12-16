@@ -3,6 +3,7 @@
         allowedDependencies = {
             "identity :: api",
             "organization :: api",
+            "platform :: api",
             "shared"
         })
 package com.aquasense.reporting;

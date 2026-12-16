@@ -42,6 +42,9 @@ public class TenantEntity {
     @Column(name = "currency_code", nullable = false, length = 3)
     private String currencyCode;
 
+    @Column(name = "national_reporting_participant", nullable = false)
+    private boolean nationalReportingParticipant = true;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -125,6 +128,14 @@ public class TenantEntity {
 
     public void setCurrencyCode(String currencyCode) {
         this.currencyCode = currencyCode;
+    }
+
+    public boolean isNationalReportingParticipant() {
+        return nationalReportingParticipant;
+    }
+
+    public void setNationalReportingParticipant(boolean nationalReportingParticipant) {
+        this.nationalReportingParticipant = nationalReportingParticipant;
     }
 
     public Instant getCreatedAt() {

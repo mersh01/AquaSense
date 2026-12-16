@@ -57,4 +57,12 @@ public class TenantQueryService implements TenantQueryApi {
                         entity.getId(), entity.getName(), entity.getCode(), entity.getStatus()))
                 .toList();
     }
+
+    @Override
+    public List<TenantSummary> listActiveNationalReportingParticipants() {
+        return tenantRepository.findByStatusAndNationalReportingParticipantTrue(TenantStatus.ACTIVE).stream()
+                .map(entity -> new TenantSummary(
+                        entity.getId(), entity.getName(), entity.getCode(), entity.getStatus()))
+                .toList();
+    }
 }

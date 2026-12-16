@@ -27,6 +27,46 @@ export type OperationalIndicators = {
   computedAt: string;
 };
 
+export type NationalIndicatorsReport = {
+  computedAt: string;
+  participatingTenantCount: number;
+  totals: {
+    totalCustomers: number;
+    totalConnections: number;
+    activeConnections: number;
+    installedMeters: number;
+    issuedInvoiceCount: number;
+    totalBilledAmount: string;
+    totalPaidAmount: string;
+    outstandingBilledAmount: string;
+    openAlertCount: number;
+  };
+  tenants: Array<{
+    tenantId: string;
+    tenantCode: string;
+    tenantName: string;
+    totalCustomers: number;
+    totalConnections: number;
+    activeConnections: number;
+    installedMeters: number;
+    issuedInvoiceCount: number;
+    totalBilledAmount: string;
+    totalPaidAmount: string;
+    outstandingBilledAmount: string;
+    openAlertCount: number;
+  }>;
+};
+
+export async function getNationalIndicators(): Promise<NationalIndicatorsReport> {
+  const res = await fetch("/api/backend/platform/reports/national-indicators", {
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to load national indicators (${res.status})`);
+  }
+  return res.json() as Promise<NationalIndicatorsReport>;
+}
+
 export async function getOperationalIndicators(
   tenantId: string,
   organizationUnitId?: string,
