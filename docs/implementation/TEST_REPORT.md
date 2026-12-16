@@ -13,6 +13,7 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, GIS location history FR-GIS-004, **141 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, telemetry ingestion replay FR-IOT-007, **140 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, GIS map features API + clustering, **138 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-16, home module links, support nav + SLA overdue) | **PASS** |
@@ -63,6 +64,7 @@
 | `DeviceCredentialRevocationIntegrationTest` | Credential revoke without secret leakage in API |
 | `TelemetryIngestionIntegrationTest` | Reading ingest, dedupe (200 on duplicate), and last_seen update |
 | `TelemetryIngestionReplayIntegrationTest` | Quarantine on validation failure; replay creates reading; discard; non-replayable 409 |
+| `GeographicAssetLocationHistoryIntegrationTest` | INITIAL history on create; PATCH location records CORRECTION with source/accuracy |
 | `TelemetryValidationIntegrationTest` | Rejects invalid readings (400) including negative sequence; no meter rows persisted |
 | `TelemetryConnectionScopeIntegrationTest` | Lists readings by `serviceConnectionId` via active installation |
 | `TelemetryProvenanceIntegrationTest` | Simulator channel/raw payload; out-of-order measuredAt |

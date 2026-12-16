@@ -102,12 +102,13 @@
 - **GIS foundation (FR-GIS-001 partial)**: `gis` module; `V055` geographic assets + service boundaries; point bbox query; GeoJSON validation; tenant RLS; `TenantContextFilter` includes `/api/v1/gis/`; `GeographicAssetIntegrationTest`, `GisTenantIsolationIntegrationTest`; web `/admin/gis`.
 - **GIS map query & preview (FR-GIS-002, FR-GIS-003 partial)**: `GET /api/v1/gis/map/features` (bbox, org subtree, clustering, boundaries); `OrganizationHierarchyApi.listAllUnitIdsInTenant`; `GisMapFeatureIntegrationTest`; `MapViewer` component on `/admin/gis`.
 - **Telemetry ingestion replay (FR-IOT-007 partial)**: `V056` `quarantine_payload` + replay lifecycle on `telemetry_ingestion_failures`; permission `telemetry.replay` (tenant admin); `POST /api/v1/telemetry/ingestion-failures/{id}/replay|discard`; failure list includes replay metadata; `TelemetryIngestionReplayIntegrationTest`.
+- **Geographic asset location history (FR-GIS-004 partial)**: `V057` immutable location history; INITIAL row on asset create; `PATCH /api/v1/gis/assets/{id}/location` + `GET .../location-history`; `GeographicAssetLocationHistoryIntegrationTest`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (140 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (141 tests) |
 | Web `typecheck` | **Passed** (`MapViewer` on `/admin/gis`) |
 
 ## Next tasks
@@ -115,4 +116,4 @@
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. Web UI for ingestion-failure replay; auto-sync device/customer/work-order locations to map layers; PostGIS-native storage (FR-GIS-004); national dashboard.
+4. Web UI for ingestion-failure replay and GIS location history; auto-sync device/customer/work-order locations to map layers; PostGIS-native storage; national dashboard.

@@ -2,6 +2,7 @@ package com.aquasense.gis.api;
 
 import com.aquasense.gis.application.GeographicAssetService;
 import com.aquasense.gis.infrastructure.GeographicAssetEntity;
+import com.aquasense.gis.infrastructure.GeographicAssetLocationHistoryEntity;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -11,6 +12,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -83,6 +85,38 @@ public class GeographicAssetController {
                 request.metadata()));
     }
 
+    @PatchMapping("/{assetId}/location")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"gis.asset.manage\")")
+    AssetResponse updateLocation(@PathVariable UUID assetId, @Valid @RequestBody UpdateLocationRequest request) {
+        return AssetResponse.from(geographicAssetService.updateLocation(
+                assetId,
+                request.latitude(),
+                request.longitude(),
+                request.locationSource(),
+                request.accuracyMeters(),
+                request.changeKind(),
+                request.notes()));
+    }
+
+    @GetMapping("/{assetId}/location-history")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"gis.asset.read\")")
+    PagedLocationHistoryResponse locationHistory(
+            @PathVariable UUID assetId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        PageRequest pageable = PageRequest.of(page, safeSize);
+        return PagedLocationHistoryResponse.from(geographicAssetService.listLocationHistory(assetId, pageable));
+    }
+
+    public record UpdateLocationRequest(
+            @NotNull BigDecimal latitude,
+            @NotNull BigDecimal longitude,
+            String locationSource,
+            BigDecimal accuracyMeters,
+            String changeKind,
+            String notes) {}
+
     public record CreateAssetRequest(
             @NotNull UUID organizationUnitId,
             @NotBlank String assetType,
@@ -130,6 +164,42 @@ public class GeographicAssetController {
         static PagedAssetsResponse from(Page<GeographicAssetEntity> page) {
             return new PagedAssetsResponse(
                     page.getContent().stream().map(AssetResponse::from).toList(),
+                    page.getNumber(),
+                    page.getSize(),
+                    page.getTotalElements(),
+                    page.getTotalPages());
+        }
+    }
+
+    public record LocationHistoryResponse(
+            UUID id,
+            Instant changedAt,
+            UUID changedByUserId,
+            String changeKind,
+            BigDecimal latitude,
+            BigDecimal longitude,
+            String locationSource,
+            BigDecimal accuracyMeters,
+            String notes) {
+        static LocationHistoryResponse from(GeographicAssetLocationHistoryEntity entity) {
+            return new LocationHistoryResponse(
+                    entity.getId(),
+                    entity.getChangedAt(),
+                    entity.getChangedByUserId(),
+                    entity.getChangeKind(),
+                    entity.getLatitude(),
+                    entity.getLongitude(),
+                    entity.getLocationSource(),
+                    entity.getAccuracyMeters(),
+                    entity.getNotes());
+        }
+    }
+
+    public record PagedLocationHistoryResponse(
+            List<LocationHistoryResponse> content, int page, int size, long totalElements, int totalPages) {
+        static PagedLocationHistoryResponse from(Page<GeographicAssetLocationHistoryEntity> page) {
+            return new PagedLocationHistoryResponse(
+                    page.getContent().stream().map(LocationHistoryResponse::from).toList(),
                     page.getNumber(),
                     page.getSize(),
                     page.getTotalElements(),

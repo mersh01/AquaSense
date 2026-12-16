@@ -1,6 +1,8 @@
 package com.aquasense.gis.application;
 
 import com.aquasense.gis.infrastructure.GeographicAssetEntity;
+import com.aquasense.gis.infrastructure.GeographicAssetLocationHistoryEntity;
+import com.aquasense.gis.infrastructure.GeographicAssetLocationHistoryRepository;
 import com.aquasense.gis.infrastructure.GeographicAssetRepository;
 import com.aquasense.organization.api.OrganizationHierarchyApi;
 import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
@@ -23,6 +25,7 @@ import static com.aquasense.gis.application.GisExceptions.InvalidGeometryExcepti
 public class GeographicAssetService {
 
     private final GeographicAssetRepository geographicAssetRepository;
+    private final GeographicAssetLocationHistoryRepository locationHistoryRepository;
     private final OrganizationHierarchyApi organizationHierarchyApi;
     private final OrganizationUnitAccessEvaluator unitAccessEvaluator;
     private final GisAccessContext gisAccessContext;
@@ -30,11 +33,13 @@ public class GeographicAssetService {
 
     public GeographicAssetService(
             GeographicAssetRepository geographicAssetRepository,
+            GeographicAssetLocationHistoryRepository locationHistoryRepository,
             OrganizationHierarchyApi organizationHierarchyApi,
             OrganizationUnitAccessEvaluator unitAccessEvaluator,
             GisAccessContext gisAccessContext,
             ObjectMapper objectMapper) {
         this.geographicAssetRepository = geographicAssetRepository;
+        this.locationHistoryRepository = locationHistoryRepository;
         this.organizationHierarchyApi = organizationHierarchyApi;
         this.unitAccessEvaluator = unitAccessEvaluator;
         this.gisAccessContext = gisAccessContext;
@@ -110,7 +115,105 @@ public class GeographicAssetService {
         entity.setLocationSource(locationSource);
         entity.setAccuracyMeters(accuracyMeters);
         entity.setMetadata(metadata);
-        return geographicAssetRepository.save(entity);
+        GeographicAssetEntity saved = geographicAssetRepository.save(entity);
+        recordLocationHistory(
+                saved,
+                userId,
+                GeographicAssetLocationHistoryEntity.KIND_INITIAL,
+                saved.getLatitude(),
+                saved.getLongitude(),
+                saved.getLocationSource(),
+                saved.getAccuracyMeters(),
+                saved.getGeometryGeojson(),
+                null);
+        return saved;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<GeographicAssetLocationHistoryEntity> listLocationHistory(UUID assetId, Pageable pageable) {
+        GeographicAssetEntity asset = get(assetId);
+        UUID tenantId = TenantContext.requireTenantId();
+        return locationHistoryRepository.findByTenantIdAndGeographicAssetIdOrderByChangedAtDesc(
+                tenantId, asset.getId(), pageable);
+    }
+
+    @Transactional
+    public GeographicAssetEntity updateLocation(
+            UUID assetId,
+            BigDecimal latitude,
+            BigDecimal longitude,
+            String locationSource,
+            BigDecimal accuracyMeters,
+            String changeKind,
+            String notes) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = gisAccessContext.requireUserId(tenantId);
+        GeographicAssetEntity asset = geographicAssetRepository
+                .findByTenantIdAndId(tenantId, assetId)
+                .orElseThrow(() -> new GeographicAssetNotFoundException(assetId));
+        assertOrgManageable(userId, tenantId, asset.getOrganizationUnitId());
+        if (!GeographicAssetEntity.GEOMETRY_POINT.equals(asset.getGeometryType())) {
+            throw new InvalidGeometryException("Location update is only supported for POINT assets");
+        }
+        GeoJsonGeometryValidator.validatePointCoordinates(latitude, longitude);
+        String kind = normalizeChangeKind(changeKind);
+
+        asset.setLatitude(latitude);
+        asset.setLongitude(longitude);
+        if (locationSource != null) {
+            asset.setLocationSource(locationSource);
+        }
+        if (accuracyMeters != null) {
+            asset.setAccuracyMeters(accuracyMeters);
+        }
+        GeographicAssetEntity saved = geographicAssetRepository.save(asset);
+        recordLocationHistory(
+                saved,
+                userId,
+                kind,
+                latitude,
+                longitude,
+                saved.getLocationSource(),
+                saved.getAccuracyMeters(),
+                null,
+                notes);
+        return saved;
+    }
+
+    private String normalizeChangeKind(String changeKind) {
+        if (changeKind == null || changeKind.isBlank()) {
+            return GeographicAssetLocationHistoryEntity.KIND_UPDATE;
+        }
+        String upper = changeKind.trim().toUpperCase();
+        if (!GeographicAssetLocationHistoryEntity.KIND_UPDATE.equals(upper)
+                && !GeographicAssetLocationHistoryEntity.KIND_CORRECTION.equals(upper)) {
+            throw new InvalidGeometryException("changeKind must be UPDATE or CORRECTION");
+        }
+        return upper;
+    }
+
+    private void recordLocationHistory(
+            GeographicAssetEntity asset,
+            UUID actorUserId,
+            String changeKind,
+            BigDecimal latitude,
+            BigDecimal longitude,
+            String locationSource,
+            BigDecimal accuracyMeters,
+            Map<String, Object> geometryGeojson,
+            String notes) {
+        GeographicAssetLocationHistoryEntity row = new GeographicAssetLocationHistoryEntity();
+        row.setTenantId(asset.getTenantId());
+        row.setGeographicAssetId(asset.getId());
+        row.setChangedByUserId(actorUserId);
+        row.setChangeKind(changeKind);
+        row.setLatitude(latitude);
+        row.setLongitude(longitude);
+        row.setLocationSource(locationSource);
+        row.setAccuracyMeters(accuracyMeters);
+        row.setGeometryGeojson(geometryGeojson);
+        row.setNotes(notes);
+        locationHistoryRepository.save(row);
     }
 
     private void validateBoundingBox(
