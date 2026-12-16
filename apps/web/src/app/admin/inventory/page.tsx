@@ -3,6 +3,9 @@
 import {
   listInventoryItems,
   listSerialUnits,
+  approveStockCountLine,
+  createStockCountSession,
+  getStockCountSession,
   listStockBalances,
   listStockLocations,
   listStockMovements,
@@ -11,7 +14,10 @@ import {
   recordStockReceipt,
   recordStockTransfer,
   receiveSerialUnit,
+  submitStockCountSession,
+  upsertStockCountLine,
   type InventoryItem,
+  type StockCountLine,
   type SerialUnit,
   type StockLocation,
   type StockMovement,
@@ -26,6 +32,8 @@ export default function InventoryAdminPage() {
   const [visible, setVisible] = useState(true);
   const [canManageMovement, setCanManageMovement] = useState(false);
   const [canManageSerial, setCanManageSerial] = useState(false);
+  const [canManageStockCount, setCanManageStockCount] = useState(false);
+  const [canApproveStockCount, setCanApproveStockCount] = useState(false);
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [locations, setLocations] = useState<StockLocation[]>([]);
   const [serials, setSerials] = useState<SerialUnit[]>([]);
@@ -60,6 +68,13 @@ export default function InventoryAdminPage() {
   const [adjIncrease, setAdjIncrease] = useState(true);
   const [adjReference, setAdjReference] = useState("");
 
+  const [countLocationId, setCountLocationId] = useState("");
+  const [activeCountSessionId, setActiveCountSessionId] = useState<string | null>(null);
+  const [countItemId, setCountItemId] = useState("");
+  const [countQuantity, setCountQuantity] = useState("0");
+  const [countLines, setCountLines] = useState<StockCountLine[]>([]);
+  const [countSessionStatus, setCountSessionStatus] = useState<string | null>(null);
+
   const quantityItems = useMemo(() => items.filter((item) => !item.tracksSerial), [items]);
   const serialTrackedItems = useMemo(() => items.filter((item) => item.tracksSerial), [items]);
 
@@ -77,6 +92,12 @@ export default function InventoryAdminPage() {
       );
       setCanManageSerial(
         permissions === null || hasPermission(codes, Permission.inventorySerialManage),
+      );
+      setCanManageStockCount(
+        permissions === null || hasPermission(codes, Permission.inventoryStockCountManage),
+      );
+      setCanApproveStockCount(
+        permissions === null || hasPermission(codes, Permission.inventoryStockCountApprove),
       );
       if (!canRead) {
         return;
@@ -193,6 +214,83 @@ export default function InventoryAdminPage() {
       await load(tenantId);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Adjustment failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function refreshCountSession(tenant: string, sessionId: string) {
+    const detail = await getStockCountSession(tenant, sessionId);
+    setCountLines(detail.lines);
+    setCountSessionStatus(detail.session.status);
+  }
+
+  async function startStockCount() {
+    if (!tenantId || !countLocationId) {
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const session = await createStockCountSession(tenantId, countLocationId);
+      setActiveCountSessionId(session.id);
+      await refreshCountSession(tenantId, session.id);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Stock count start failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function addCountLine() {
+    if (!tenantId || !activeCountSessionId || !countItemId || !countQuantity.trim()) {
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await upsertStockCountLine(
+        tenantId,
+        activeCountSessionId,
+        countItemId,
+        countQuantity.trim(),
+      );
+      await refreshCountSession(tenantId, activeCountSessionId);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Count line failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function submitCountForApproval() {
+    if (!tenantId || !activeCountSessionId) {
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await submitStockCountSession(tenantId, activeCountSessionId);
+      await refreshCountSession(tenantId, activeCountSessionId);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Submit count failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function approveCountLine(lineId: string) {
+    if (!tenantId || !activeCountSessionId) {
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await approveStockCountLine(tenantId, activeCountSessionId, lineId);
+      await refreshCountSession(tenantId, activeCountSessionId);
+      await load(tenantId);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Approve variance failed");
     } finally {
       setSubmitting(false);
     }
@@ -474,6 +572,138 @@ export default function InventoryAdminPage() {
           >
             Record adjustment
           </button>
+        </section>
+      ) : null}
+
+      {tenantId && !loading && canManageStockCount && quantityItems.length > 0 && locations.length > 0 ? (
+        <section className="space-y-3 rounded-lg border border-teal-200 p-4">
+          <h2 className="text-lg font-medium text-slate-800">Stock count</h2>
+          <p className="text-sm text-slate-600">
+            Create a session, enter counted quantities, submit for review, then approve variances (approver must differ from session creator in production).
+          </p>
+          {!activeCountSessionId ? (
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="block text-sm">
+                <span className="text-slate-600">Location</span>
+                <select
+                  className="mt-1 w-full min-w-[12rem] rounded border border-slate-300 px-2 py-1.5"
+                  value={countLocationId}
+                  onChange={(e) => setCountLocationId(e.target.value)}
+                >
+                  <option value="">Select…</option>
+                  {locations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.code} — {loc.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={submitting || !countLocationId}
+                className="rounded bg-teal-700 px-3 py-1.5 text-sm text-white hover:bg-teal-800 disabled:opacity-50"
+                onClick={() => void startStockCount()}
+              >
+                Start count session
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="font-mono text-xs text-slate-600">
+                Session {activeCountSessionId.slice(0, 8)}… · status {countSessionStatus ?? "—"}
+              </p>
+              {countSessionStatus === "OPEN" || countSessionStatus === "SUBMITTED" ? (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <label className="block text-sm">
+                      <span className="text-slate-600">Item</span>
+                      <select
+                        className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                        value={countItemId}
+                        onChange={(e) => setCountItemId(e.target.value)}
+                      >
+                        <option value="">Select…</option>
+                        {quantityItems.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.itemCode}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block text-sm">
+                      <span className="text-slate-600">Counted qty</span>
+                      <input
+                        className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                        value={countQuantity}
+                        onChange={(e) => setCountQuantity(e.target.value)}
+                      />
+                    </label>
+                    <div className="flex items-end">
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        className="rounded bg-teal-700 px-3 py-1.5 text-sm text-white hover:bg-teal-800 disabled:opacity-50"
+                        onClick={() => void addCountLine()}
+                      >
+                        Save line
+                      </button>
+                    </div>
+                  </div>
+                  {countSessionStatus === "OPEN" ? (
+                    <button
+                      type="button"
+                      disabled={submitting || countLines.length === 0}
+                      className="rounded bg-slate-800 px-3 py-1.5 text-sm text-white hover:bg-slate-900 disabled:opacity-50"
+                      onClick={() => void submitCountForApproval()}
+                    >
+                      Submit for approval
+                    </button>
+                  ) : null}
+                </>
+              ) : null}
+              {countLines.length > 0 ? (
+                <ul className="space-y-2 text-sm">
+                  {countLines.map((line) => (
+                    <li
+                      key={line.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-100 px-2 py-1"
+                    >
+                      <span className="font-mono text-xs">
+                        item {line.inventoryItemId.slice(0, 8)}… system {line.systemQuantityOnHand}{" "}
+                        counted {line.countedQuantity} variance {line.varianceQuantity} ·{" "}
+                        {line.lineStatus}
+                      </span>
+                      {canApproveStockCount &&
+                      countSessionStatus === "SUBMITTED" &&
+                      line.lineStatus === "PENDING" ? (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          className="rounded bg-emerald-700 px-2 py-1 text-xs text-white hover:bg-emerald-800 disabled:opacity-50"
+                          onClick={() => void approveCountLine(line.id)}
+                        >
+                          Approve variance
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {countSessionStatus === "CLOSED" ? (
+                <button
+                  type="button"
+                  className="text-sm text-teal-800 underline"
+                  onClick={() => {
+                    setActiveCountSessionId(null);
+                    setCountLines([]);
+                    setCountSessionStatus(null);
+                  }}
+                >
+                  Start another count
+                </button>
+              ) : null}
+            </div>
+          )}
         </section>
       ) : null}
 

@@ -13,7 +13,7 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, stock count variance approval, **111 tests**) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, preventive maintenance schedules, **113 tests**) |
 | Web | `npm run typecheck` | `apps/web` (inventory admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (maintenance admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments org breakdown + maintenance assign) | **PASS** (2026-12-16) |
@@ -32,7 +32,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (111 tests)
+### Backend test classes (113 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -96,6 +96,8 @@
 | `StockMovementTenantIsolationIntegrationTest` | Cross-tenant balance listing denied |
 | `StockCountVarianceIntegrationTest` | Approved variance adjusts balance; session closed |
 | `StockCountTenantIsolationIntegrationTest` | Stock count list denied on tenant header mismatch |
+| `PreventiveMaintenanceScheduleIntegrationTest` | Due task once; WO completion advances schedule |
+| `PreventiveMaintenanceTenantIsolationIntegrationTest` | Preventive schedule list tenant header isolation |
 | `InventorySerialDeviceLinkIntegrationTest` | Serial receive; link to device with matching serial |
 | `MaintenanceRequestWorkOrderIntegrationTest` | Maintenance request from connection; work order lifecycle and status history |
 | `MaintenanceTenantIsolationIntegrationTest` | Cross-tenant maintenance list denied |

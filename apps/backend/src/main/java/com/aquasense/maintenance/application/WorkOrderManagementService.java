@@ -9,6 +9,7 @@ import com.aquasense.maintenance.infrastructure.WorkOrderStatusHistoryRepository
 import com.aquasense.organization.api.OrganizationHierarchyApi;
 import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
 import com.aquasense.shared.tenant.TenantContext;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,7 @@ public class WorkOrderManagementService {
     private final OrganizationUnitAccessEvaluator unitAccessEvaluator;
     private final MaintenanceAccessContext maintenanceAccessContext;
     private final TechnicianAssignmentService technicianAssignmentService;
+    private final PreventiveMaintenanceScheduleService preventiveMaintenanceScheduleService;
 
     public WorkOrderManagementService(
             WorkOrderRepository workOrderRepository,
@@ -46,7 +48,8 @@ public class WorkOrderManagementService {
             OrganizationHierarchyApi organizationHierarchyApi,
             OrganizationUnitAccessEvaluator unitAccessEvaluator,
             MaintenanceAccessContext maintenanceAccessContext,
-            TechnicianAssignmentService technicianAssignmentService) {
+            TechnicianAssignmentService technicianAssignmentService,
+            @Lazy PreventiveMaintenanceScheduleService preventiveMaintenanceScheduleService) {
         this.workOrderRepository = workOrderRepository;
         this.statusHistoryRepository = statusHistoryRepository;
         this.maintenanceRequestManagementService = maintenanceRequestManagementService;
@@ -55,6 +58,7 @@ public class WorkOrderManagementService {
         this.unitAccessEvaluator = unitAccessEvaluator;
         this.maintenanceAccessContext = maintenanceAccessContext;
         this.technicianAssignmentService = technicianAssignmentService;
+        this.preventiveMaintenanceScheduleService = preventiveMaintenanceScheduleService;
     }
 
     @Transactional(readOnly = true)
@@ -180,6 +184,10 @@ public class WorkOrderManagementService {
         }
         WorkOrderEntity saved = workOrderRepository.save(workOrder);
         recordStatusChange(saved, previous, newStatus, notes);
+        if (WorkOrderEntity.STATUS_COMPLETED.equals(newStatus)
+                || WorkOrderEntity.STATUS_CANCELLED.equals(newStatus)) {
+            preventiveMaintenanceScheduleService.handleWorkOrderTerminalState(saved);
+        }
         return saved;
     }
 

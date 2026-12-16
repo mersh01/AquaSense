@@ -251,3 +251,80 @@ export async function updateWorkOrderStatus(
   }
   return response.json() as Promise<WorkOrder>;
 }
+
+export type PreventiveSchedule = {
+  id: string;
+  organizationUnitId: string;
+  deviceId: string | null;
+  serviceConnectionId: string | null;
+  title: string;
+  description: string | null;
+  intervalDays: number;
+  nextDueAt: string;
+  lastCompletedAt: string | null;
+  openWorkOrderId: string | null;
+  status: string;
+  createdAt: string;
+};
+
+export async function listPreventiveSchedules(
+  tenantId: string,
+  page = 0,
+  size = 20,
+): Promise<Paged<PreventiveSchedule>> {
+  const response = await tenantFetch(
+    tenantId,
+    `maintenance/preventive-schedules?page=${page}&size=${size}`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to list preventive schedules (${response.status})`);
+  }
+  return response.json() as Promise<Paged<PreventiveSchedule>>;
+}
+
+export async function listPreventiveDueTasks(
+  tenantId: string,
+): Promise<{ asOf: string; schedules: PreventiveSchedule[] }> {
+  const response = await tenantFetch(tenantId, "maintenance/preventive-schedules/due-tasks");
+  if (!response.ok) {
+    throw new Error(`Failed to load due preventive tasks (${response.status})`);
+  }
+  return response.json() as Promise<{ asOf: string; schedules: PreventiveSchedule[] }>;
+}
+
+export async function createPreventiveSchedule(
+  tenantId: string,
+  body: {
+    serviceConnectionId?: string;
+    deviceId?: string;
+    title: string;
+    description?: string;
+    intervalDays: number;
+    firstDueAt: string;
+  },
+): Promise<PreventiveSchedule> {
+  const response = await tenantFetch(tenantId, "maintenance/preventive-schedules", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create preventive schedule (${response.status})`);
+  }
+  return response.json() as Promise<PreventiveSchedule>;
+}
+
+export async function generatePreventiveWorkOrder(
+  tenantId: string,
+  scheduleId: string,
+): Promise<{ id: string; maintenanceRequestId: string; status: string }> {
+  const response = await tenantFetch(
+    tenantId,
+    `maintenance/preventive-schedules/${scheduleId}/generate-work-order`,
+    { method: "POST" },
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to generate work order (${response.status})`);
+  }
+  return response.json() as Promise<{ id: string; maintenanceRequestId: string; status: string }>;
+}

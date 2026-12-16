@@ -3,10 +3,14 @@
 import { listConnections, type ServiceConnection } from "@/lib/api/connections";
 import {
   createMaintenanceRequest,
+  createPreventiveSchedule,
   createWorkOrder,
+  generatePreventiveWorkOrder,
   listMaintenanceRequests,
+  listPreventiveDueTasks,
   listWorkOrders,
   type MaintenanceRequest,
+  type PreventiveSchedule,
   type WorkOrder,
 } from "@/lib/api/maintenance";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
@@ -32,6 +36,12 @@ export default function MaintenanceAdminPage() {
   const [canCreateWorkOrder, setCanCreateWorkOrder] = useState(false);
   const [workOrderRequestId, setWorkOrderRequestId] = useState("");
   const [workOrderNotes, setWorkOrderNotes] = useState("");
+  const [canManageSchedule, setCanManageSchedule] = useState(false);
+  const [canReadSchedule, setCanReadSchedule] = useState(false);
+  const [dueSchedules, setDueSchedules] = useState<PreventiveSchedule[]>([]);
+  const [prevConnectionId, setPrevConnectionId] = useState("");
+  const [prevTitle, setPrevTitle] = useState("");
+  const [prevIntervalDays, setPrevIntervalDays] = useState("30");
 
   const load = useCallback(async (activeTenantId: string) => {
     setLoading(true);
@@ -51,17 +61,29 @@ export default function MaintenanceAdminPage() {
         permissions === null ||
           hasPermission(permissions.permissionCodes, Permission.maintenanceWorkOrderManage),
       );
+      const scheduleRead =
+        permissions === null ||
+        hasPermission(permissions.permissionCodes, Permission.maintenanceScheduleRead);
+      setCanManageSchedule(
+        permissions === null ||
+          hasPermission(permissions.permissionCodes, Permission.maintenanceScheduleManage),
+      );
+      setCanReadSchedule(scheduleRead);
       if (!canRead) {
         return;
       }
-      const [requestPage, workOrderPage, connectionPage] = await Promise.all([
+      const [requestPage, workOrderPage, connectionPage, dueReport] = await Promise.all([
         listMaintenanceRequests(activeTenantId),
         listWorkOrders(activeTenantId),
         listConnections(activeTenantId, 0, 50).catch(() => ({ content: [] })),
+        scheduleRead
+          ? listPreventiveDueTasks(activeTenantId).catch(() => ({ schedules: [] }))
+          : Promise.resolve({ schedules: [] as PreventiveSchedule[] }),
       ]);
       setConnections(connectionPage.content);
       setRequests(requestPage.content);
       setWorkOrders(workOrderPage.content);
+      setDueSchedules(dueReport.schedules);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Failed to load maintenance data");
     } finally {
@@ -248,6 +270,128 @@ export default function MaintenanceAdminPage() {
             className="rounded bg-emerald-700 px-3 py-1.5 text-sm text-white hover:bg-emerald-800 disabled:opacity-50"
           >
             {submitting ? "Creating…" : "Create work order"}
+          </button>
+        </form>
+      ) : null}
+
+      {tenantId && !loading && canReadSchedule && dueSchedules.length > 0 ? (
+        <section className="space-y-3 rounded-lg border border-violet-200 p-4">
+          <h2 className="text-lg font-medium text-slate-800">Preventive tasks due</h2>
+          <ul className="space-y-2 text-sm">
+            {dueSchedules.map((schedule) => (
+              <li
+                key={schedule.id}
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2"
+              >
+                <span>
+                  {schedule.title} · due {new Date(schedule.nextDueAt).toLocaleString()}
+                </span>
+                {canManageSchedule ? (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    className="rounded bg-violet-700 px-2 py-1 text-xs text-white hover:bg-violet-800 disabled:opacity-50"
+                    onClick={() => {
+                      setSubmitting(true);
+                      void generatePreventiveWorkOrder(tenantId, schedule.id)
+                        .then(() => load(tenantId))
+                        .catch((submitError) =>
+                          setError(
+                            submitError instanceof Error
+                              ? submitError.message
+                              : "Generate work order failed",
+                          ),
+                        )
+                        .finally(() => setSubmitting(false));
+                    }}
+                  >
+                    Generate work order
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {tenantId && canManageSchedule && !loading ? (
+        <form
+          className="space-y-3 rounded-lg border border-violet-200 p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!prevConnectionId.trim() || !prevTitle.trim()) {
+              return;
+            }
+            const interval = Number.parseInt(prevIntervalDays, 10);
+            if (!Number.isFinite(interval) || interval <= 0) {
+              return;
+            }
+            setSubmitting(true);
+            const firstDueAt = new Date().toISOString();
+            void createPreventiveSchedule(tenantId, {
+              serviceConnectionId: prevConnectionId,
+              title: prevTitle.trim(),
+              intervalDays: interval,
+              firstDueAt,
+            })
+              .then(() => {
+                setPrevTitle("");
+                return load(tenantId);
+              })
+              .catch((submitError) =>
+                setError(
+                  submitError instanceof Error ? submitError.message : "Failed to create schedule",
+                ),
+              )
+              .finally(() => setSubmitting(false));
+          }}
+        >
+          <h2 className="text-lg font-medium text-slate-800">New preventive schedule</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm sm:col-span-2">
+              <span className="text-slate-600">Service connection</span>
+              <select
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={prevConnectionId}
+                onChange={(event) => setPrevConnectionId(event.target.value)}
+                required
+              >
+                <option value="">Select connection…</option>
+                {connections.map((conn) => (
+                  <option key={conn.id} value={conn.id}>
+                    {conn.connectionNumber}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">Title</span>
+              <input
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={prevTitle}
+                onChange={(event) => setPrevTitle(event.target.value)}
+                required
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">Interval (days)</span>
+              <input
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={prevIntervalDays}
+                onChange={(event) => setPrevIntervalDays(event.target.value)}
+                required
+              />
+            </label>
+          </div>
+          <p className="text-xs text-slate-500">
+            First due date is set to now so the schedule appears in the due-tasks list immediately.
+          </p>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded bg-violet-700 px-3 py-1.5 text-sm text-white hover:bg-violet-800 disabled:opacity-50"
+          >
+            {submitting ? "Saving…" : "Create schedule"}
           </button>
         </form>
       ) : null}

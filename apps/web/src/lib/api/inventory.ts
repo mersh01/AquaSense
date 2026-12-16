@@ -252,6 +252,21 @@ export type StockCountLine = {
   adjustmentMovementId: string | null;
 };
 
+export async function listStockCountSessions(
+  tenantId: string,
+  page = 0,
+  size = 10,
+): Promise<Paged<StockCountSession>> {
+  const response = await tenantFetch(
+    tenantId,
+    `inventory/stock-counts?page=${page}&size=${size}`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to list stock counts (${response.status})`);
+  }
+  return response.json() as Promise<Paged<StockCountSession>>;
+}
+
 export async function createStockCountSession(
   tenantId: string,
   stockLocationId: string,

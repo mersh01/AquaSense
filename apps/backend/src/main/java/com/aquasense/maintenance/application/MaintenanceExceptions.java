@@ -60,3 +60,24 @@ class EmptyWorkOrderEvidenceException extends RuntimeException {
         super("Work order evidence requires inspection notes, installation details, photos, or parts used");
     }
 }
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class PreventiveMaintenanceScheduleNotFoundException extends RuntimeException {
+    PreventiveMaintenanceScheduleNotFoundException(UUID scheduleId) {
+        super("Preventive maintenance schedule not found: " + scheduleId);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class PreventiveMaintenanceDueAlreadyGeneratedException extends RuntimeException {
+    PreventiveMaintenanceDueAlreadyGeneratedException(UUID scheduleId) {
+        super("A work order is already open for this due preventive task: " + scheduleId);
+    }
+}
+
+@ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+class PreventiveMaintenanceNotYetDueException extends RuntimeException {
+    PreventiveMaintenanceNotYetDueException(UUID scheduleId) {
+        super("Preventive maintenance schedule is not yet due: " + scheduleId);
+    }
+}

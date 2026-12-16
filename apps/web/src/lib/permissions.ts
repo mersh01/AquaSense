@@ -44,6 +44,8 @@ export const Permission = {
   maintenanceRequestRead: "maintenance.request.read",
   maintenanceWorkOrderRead: "maintenance.workorder.read",
   maintenanceWorkOrderManage: "maintenance.workorder.manage",
+  maintenanceScheduleRead: "maintenance.schedule.read",
+  maintenanceScheduleManage: "maintenance.schedule.manage",
 } as const;
 
 export function hasPermission(
