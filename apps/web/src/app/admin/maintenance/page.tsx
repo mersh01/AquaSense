@@ -1,6 +1,8 @@
 "use client";
 
+import { listConnections, type ServiceConnection } from "@/lib/api/connections";
 import {
+  createMaintenanceRequest,
   listMaintenanceRequests,
   listWorkOrders,
   type MaintenanceRequest,
@@ -19,6 +21,13 @@ export default function MaintenanceAdminPage() {
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [canCreate, setCanCreate] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [connections, setConnections] = useState<ServiceConnection[]>([]);
+  const [connectionId, setConnectionId] = useState("");
+  const [issueType, setIssueType] = useState("LEAK");
+  const [description, setDescription] = useState("");
+  const [priority, setPriority] = useState("NORMAL");
 
   const load = useCallback(async (activeTenantId: string) => {
     setLoading(true);
@@ -30,13 +39,19 @@ export default function MaintenanceAdminPage() {
         hasPermission(permissions.permissionCodes, Permission.maintenanceRequestRead) ||
         hasPermission(permissions.permissionCodes, Permission.maintenanceWorkOrderRead);
       setVisible(canRead);
+      setCanCreate(
+        permissions === null ||
+          hasPermission(permissions.permissionCodes, Permission.maintenanceRequestCreate),
+      );
       if (!canRead) {
         return;
       }
-      const [requestPage, workOrderPage] = await Promise.all([
+      const [requestPage, workOrderPage, connectionPage] = await Promise.all([
         listMaintenanceRequests(activeTenantId),
         listWorkOrders(activeTenantId),
+        listConnections(activeTenantId, 0, 50).catch(() => ({ content: [] })),
       ]);
+      setConnections(connectionPage.content);
       setRequests(requestPage.content);
       setWorkOrders(workOrderPage.content);
     } catch (loadError) {
@@ -78,6 +93,94 @@ export default function MaintenanceAdminPage() {
       ) : null}
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {loading ? <p className="text-sm text-slate-500">Loading…</p> : null}
+
+      {tenantId && canCreate && !loading ? (
+        <form
+          className="space-y-3 rounded-lg border border-slate-200 p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!connectionId.trim() || !description.trim()) {
+              return;
+            }
+            setSubmitting(true);
+            void createMaintenanceRequest(tenantId, {
+              serviceConnectionId: connectionId,
+              issueType: issueType.trim(),
+              description: description.trim(),
+              priority,
+            })
+              .then(() => {
+                setDescription("");
+                return load(tenantId);
+              })
+              .catch((submitError) =>
+                setError(
+                  submitError instanceof Error ? submitError.message : "Failed to create request",
+                ),
+              )
+              .finally(() => setSubmitting(false));
+          }}
+        >
+          <h2 className="text-lg font-medium text-slate-800">New maintenance request</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm sm:col-span-2">
+              <span className="text-slate-600">Service connection</span>
+              <select
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={connectionId}
+                onChange={(event) => setConnectionId(event.target.value)}
+                required
+              >
+                <option value="">Select connection…</option>
+                {connections.map((conn) => (
+                  <option key={conn.id} value={conn.id}>
+                    {conn.connectionNumber} — {conn.serviceAddress}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">Issue type</span>
+              <input
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={issueType}
+                onChange={(event) => setIssueType(event.target.value)}
+                required
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">Priority</span>
+              <select
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={priority}
+                onChange={(event) => setPriority(event.target.value)}
+              >
+                <option value="LOW">LOW</option>
+                <option value="NORMAL">NORMAL</option>
+                <option value="HIGH">HIGH</option>
+                <option value="URGENT">URGENT</option>
+              </select>
+            </label>
+            <label className="block text-sm sm:col-span-2">
+              <span className="text-slate-600">Description</span>
+              <textarea
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                rows={3}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                required
+              />
+            </label>
+          </div>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800 disabled:opacity-50"
+          >
+            {submitting ? "Creating…" : "Create request"}
+          </button>
+        </form>
+      ) : null}
 
       <section className="space-y-3">
         <h2 className="text-lg font-medium text-slate-800">Requests</h2>

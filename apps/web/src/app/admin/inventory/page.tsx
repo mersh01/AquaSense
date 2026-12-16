@@ -4,45 +4,85 @@ import {
   listInventoryItems,
   listSerialUnits,
   listStockBalances,
+  listStockLocations,
+  listStockMovements,
+  recordStockIssue,
+  recordStockReceipt,
+  receiveSerialUnit,
   type InventoryItem,
   type SerialUnit,
+  type StockLocation,
+  type StockMovement,
 } from "@/lib/api/inventory";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 export default function InventoryAdminPage() {
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [visible, setVisible] = useState(true);
+  const [canManageMovement, setCanManageMovement] = useState(false);
+  const [canManageSerial, setCanManageSerial] = useState(false);
   const [items, setItems] = useState<InventoryItem[]>([]);
+  const [locations, setLocations] = useState<StockLocation[]>([]);
   const [serials, setSerials] = useState<SerialUnit[]>([]);
   const [balances, setBalances] = useState<
     { inventoryItemId: string; stockLocationId: string; quantityOnHand: string }[]
   >([]);
+  const [movements, setMovements] = useState<StockMovement[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [moveItemId, setMoveItemId] = useState("");
+  const [moveLocationId, setMoveLocationId] = useState("");
+  const [moveQuantity, setMoveQuantity] = useState("1");
+  const [moveReference, setMoveReference] = useState("");
+  const [moveNotes, setMoveNotes] = useState("");
+
+  const [serialItemId, setSerialItemId] = useState("");
+  const [serialLocationId, setSerialLocationId] = useState("");
+  const [serialNumber, setSerialNumber] = useState("");
+  const [serialReference, setSerialReference] = useState("");
+
+  const quantityItems = useMemo(() => items.filter((item) => !item.tracksSerial), [items]);
+  const serialTrackedItems = useMemo(() => items.filter((item) => item.tracksSerial), [items]);
 
   const load = useCallback(async (activeTenantId: string) => {
     setLoading(true);
     setError(null);
     try {
       const permissions = await fetchCurrentUserPermissions(activeTenantId).catch(() => null);
+      const codes = permissions?.permissionCodes ?? [];
       const canRead =
-        permissions === null ||
-        hasPermission(permissions.permissionCodes, Permission.inventoryItemRead);
+        permissions === null || hasPermission(codes, Permission.inventoryItemRead);
       setVisible(canRead);
+      setCanManageMovement(
+        permissions === null || hasPermission(codes, Permission.inventoryMovementManage),
+      );
+      setCanManageSerial(
+        permissions === null || hasPermission(codes, Permission.inventorySerialManage),
+      );
       if (!canRead) {
         return;
       }
-      const [itemPage, serialPage, balancePage] = await Promise.all([
+      const canReadLocations =
+        permissions === null || hasPermission(codes, Permission.inventoryLocationRead);
+      const [itemPage, serialPage, balancePage, movementPage, locationPage] = await Promise.all([
         listInventoryItems(activeTenantId),
         listSerialUnits(activeTenantId),
         listStockBalances(activeTenantId),
+        listStockMovements(activeTenantId, 0, 15).catch(() => ({ content: [] })),
+        canReadLocations
+          ? listStockLocations(activeTenantId)
+          : Promise.resolve({ content: [] as StockLocation[] }),
       ]);
       setItems(itemPage.content);
       setSerials(serialPage.content);
       setBalances(balancePage.content);
+      setMovements(movementPage.content);
+      setLocations(locationPage.content);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Failed to load inventory");
     } finally {
@@ -63,6 +103,59 @@ export default function InventoryAdminPage() {
     return () => window.removeEventListener("aquasense-tenant-changed", sync);
   }, [load]);
 
+  async function submitMovement(kind: "receipt" | "issue") {
+    if (!tenantId || !moveItemId || !moveLocationId || !moveQuantity.trim()) {
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const payload = {
+        inventoryItemId: moveItemId,
+        stockLocationId: moveLocationId,
+        quantity: moveQuantity.trim(),
+        referenceNumber: moveReference.trim() || undefined,
+        notes: moveNotes.trim() || undefined,
+      };
+      if (kind === "receipt") {
+        await recordStockReceipt(tenantId, payload);
+      } else {
+        await recordStockIssue(tenantId, payload);
+      }
+      setMoveReference("");
+      setMoveNotes("");
+      await load(tenantId);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Movement failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function submitSerialReceive(event: React.FormEvent) {
+    event.preventDefault();
+    if (!tenantId || !serialItemId || !serialLocationId || !serialNumber.trim()) {
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await receiveSerialUnit(tenantId, {
+        inventoryItemId: serialItemId,
+        stockLocationId: serialLocationId,
+        serialNumber: serialNumber.trim(),
+        referenceNumber: serialReference.trim() || undefined,
+      });
+      setSerialNumber("");
+      setSerialReference("");
+      await load(tenantId);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Serial receive failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   if (!visible) {
     return (
       <p className="text-sm text-slate-600">You do not have permission to view inventory.</p>
@@ -74,7 +167,7 @@ export default function InventoryAdminPage() {
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Inventory</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Catalog items, on-hand balances, and serialized meter stock for the selected tenant.
+          Catalog items, stock movements, balances, and serialized meter stock for the selected tenant.
         </p>
       </div>
       {!tenantId ? (
@@ -86,8 +179,173 @@ export default function InventoryAdminPage() {
         </p>
       ) : null}
       {loading ? <p className="text-sm text-slate-500">Loading…</p> : null}
+
+      {tenantId && !loading && canManageMovement && quantityItems.length > 0 && locations.length > 0 ? (
+        <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+          <h2 className="text-lg font-medium text-slate-800">Stock receipt / issue</h2>
+          <p className="text-sm text-slate-600">Quantity-tracked items only (serial-tracked items use serial receive).</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="block text-sm">
+              <span className="text-slate-600">Item</span>
+              <select
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={moveItemId}
+                onChange={(e) => setMoveItemId(e.target.value)}
+              >
+                <option value="">Select…</option>
+                {quantityItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.itemCode} — {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">Location</span>
+              <select
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={moveLocationId}
+                onChange={(e) => setMoveLocationId(e.target.value)}
+              >
+                <option value="">Select…</option>
+                {locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.code} — {loc.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">Quantity</span>
+              <input
+                type="text"
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={moveQuantity}
+                onChange={(e) => setMoveQuantity(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm sm:col-span-2">
+              <span className="text-slate-600">Reference (optional)</span>
+              <input
+                type="text"
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={moveReference}
+                onChange={(e) => setMoveReference(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm sm:col-span-3">
+              <span className="text-slate-600">Notes (optional)</span>
+              <input
+                type="text"
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={moveNotes}
+                onChange={(e) => setMoveNotes(e.target.value)}
+              />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={submitting}
+              className="rounded bg-emerald-700 px-3 py-1.5 text-sm text-white hover:bg-emerald-800 disabled:opacity-50"
+              onClick={() => void submitMovement("receipt")}
+            >
+              Record receipt
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              className="rounded bg-amber-700 px-3 py-1.5 text-sm text-white hover:bg-amber-800 disabled:opacity-50"
+              onClick={() => void submitMovement("issue")}
+            >
+              Record issue
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {tenantId && !loading && canManageSerial && serialTrackedItems.length > 0 && locations.length > 0 ? (
+        <form
+          onSubmit={submitSerialReceive}
+          className="space-y-3 rounded-lg border border-indigo-200 p-4"
+        >
+          <h2 className="text-lg font-medium text-slate-800">Receive serialized unit</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm">
+              <span className="text-slate-600">Serial-tracked item</span>
+              <select
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={serialItemId}
+                onChange={(e) => setSerialItemId(e.target.value)}
+                required
+              >
+                <option value="">Select…</option>
+                {serialTrackedItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.itemCode} — {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">Location</span>
+              <select
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={serialLocationId}
+                onChange={(e) => setSerialLocationId(e.target.value)}
+                required
+              >
+                <option value="">Select…</option>
+                {locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.code} — {loc.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">Serial number</span>
+              <input
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-sm"
+                value={serialNumber}
+                onChange={(e) => setSerialNumber(e.target.value)}
+                required
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">Reference (optional)</span>
+              <input
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={serialReference}
+                onChange={(e) => setSerialReference(e.target.value)}
+              />
+            </label>
+          </div>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded bg-indigo-700 px-3 py-1.5 text-sm text-white hover:bg-indigo-800 disabled:opacity-50"
+          >
+            {submitting ? "Saving…" : "Receive serial"}
+          </button>
+        </form>
+      ) : null}
+
       {tenantId && !loading ? (
         <>
+          {movements.length > 0 ? (
+            <section className="space-y-2">
+              <h2 className="text-lg font-medium text-slate-800">Recent movements</h2>
+              <ul className="space-y-1 text-xs text-slate-700">
+                {movements.map((m) => (
+                  <li key={m.id} className="font-mono">
+                    {m.createdAt} · {m.movementType} · qty {m.quantity} · item{" "}
+                    {m.inventoryItemId.slice(0, 8)}…
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           <section className="space-y-2">
             <h2 className="text-lg font-medium text-slate-800">Items</h2>
             <div className="overflow-x-auto rounded border border-slate-200">
@@ -148,9 +406,7 @@ export default function InventoryAdminPage() {
                     <tr key={row.id} className="border-t border-slate-100">
                       <td className="px-3 py-2 font-mono text-xs">{row.serialNumber}</td>
                       <td className="px-3 py-2">{row.status}</td>
-                      <td className="px-3 py-2 font-mono text-xs">
-                        {row.deviceId ?? "—"}
-                      </td>
+                      <td className="px-3 py-2 font-mono text-xs">{row.deviceId ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>

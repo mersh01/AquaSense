@@ -87,3 +87,101 @@ export async function listStockBalances(
     Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string }>
   >;
 }
+
+export async function listStockLocations(
+  tenantId: string,
+  page = 0,
+  size = 50,
+): Promise<Paged<StockLocation>> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  const response = await tenantFetch(tenantId, `inventory/locations?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load stock locations (${response.status})`);
+  }
+  return response.json() as Promise<Paged<StockLocation>>;
+}
+
+export type StockMovement = {
+  id: string;
+  inventoryItemId: string;
+  stockLocationId: string;
+  movementType: string;
+  quantity: string;
+  referenceNumber: string | null;
+  createdAt: string;
+};
+
+export async function listStockMovements(
+  tenantId: string,
+  page = 0,
+  size = 20,
+): Promise<Paged<StockMovement>> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  const response = await tenantFetch(tenantId, `inventory/movements?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load movements (${response.status})`);
+  }
+  return response.json() as Promise<Paged<StockMovement>>;
+}
+
+export async function recordStockReceipt(
+  tenantId: string,
+  body: {
+    inventoryItemId: string;
+    stockLocationId: string;
+    quantity: string;
+    referenceNumber?: string;
+    notes?: string;
+  },
+): Promise<StockMovement> {
+  const response = await tenantFetch(tenantId, "inventory/movements/receipt", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Stock receipt failed (${response.status})`);
+  }
+  return response.json() as Promise<StockMovement>;
+}
+
+export async function recordStockIssue(
+  tenantId: string,
+  body: {
+    inventoryItemId: string;
+    stockLocationId: string;
+    quantity: string;
+    referenceNumber?: string;
+    notes?: string;
+  },
+): Promise<StockMovement> {
+  const response = await tenantFetch(tenantId, "inventory/movements/issue", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Stock issue failed (${response.status})`);
+  }
+  return response.json() as Promise<StockMovement>;
+}
+
+export async function receiveSerialUnit(
+  tenantId: string,
+  body: {
+    inventoryItemId: string;
+    stockLocationId: string;
+    serialNumber: string;
+    referenceNumber?: string;
+  },
+): Promise<SerialUnit> {
+  const response = await tenantFetch(tenantId, "inventory/serials", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Serial receive failed (${response.status})`);
+  }
+  return response.json() as Promise<SerialUnit>;
+}

@@ -50,6 +50,28 @@ type Paged<T> = {
   totalElements: number;
 };
 
+export async function createMaintenanceRequest(
+  tenantId: string,
+  body: {
+    serviceConnectionId?: string;
+    deviceId?: string;
+    organizationUnitId?: string;
+    issueType: string;
+    description: string;
+    priority?: string;
+  },
+): Promise<MaintenanceRequest> {
+  const response = await tenantFetch(tenantId, "maintenance/requests", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create maintenance request (${response.status})`);
+  }
+  return response.json() as Promise<MaintenanceRequest>;
+}
+
 export async function listMaintenanceRequests(
   tenantId: string,
   page = 0,
