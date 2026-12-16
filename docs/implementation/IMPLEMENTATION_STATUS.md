@@ -77,12 +77,13 @@
 - **Device serial stock link UI (FR-INV-004 partial)**: device detail links matching `IN_STOCK` serial unit to registry device (`inventory.serial.manage`); devices admin install form with connection picker (`device.install`).
 - **Work order create UI (FR-MNT-001 partial)**: `/admin/maintenance` creates work order from open requests (`maintenance.workorder.manage`).
 - **Field evidence (FR-MNT-004 partial)**: `V039` work order evidence, photo references, parts-used with inventory issue via `InventoryStockIssueApi`; `POST/GET /api/v1/maintenance/work-orders/{id}/evidence`; `MaintenanceWorkOrderEvidenceIntegrationTest`; web evidence form on work order detail.
+- **Stock counts (FR-INV-005 partial)**: `V040` stock count sessions/lines; variance approval issues adjustment movement (maker-checker: approver ≠ creator); APIs under `/api/v1/inventory/stock-counts`; `StockCountVarianceIntegrationTest`, `StockCountTenantIsolationIntegrationTest`; web API client + permissions.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (109 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (111 tests) |
 | Web `typecheck` | **Passed** (inventory transfer/adjustment, serial link, work order create) |
 
 ## Next tasks
@@ -90,4 +91,4 @@
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. Object storage upload for evidence photos (MinIO); inventory stock count workflow (FR-INV-005); FR-MNT-005 preventive maintenance.
+4. Stock count UI on inventory admin; object storage upload for evidence photos (MinIO); FR-MNT-005 preventive maintenance.

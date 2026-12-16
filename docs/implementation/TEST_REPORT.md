@@ -13,7 +13,7 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, work order field evidence, **109 tests**) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, stock count variance approval, **111 tests**) |
 | Web | `npm run typecheck` | `apps/web` (inventory admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (maintenance admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments org breakdown + maintenance assign) | **PASS** (2026-12-16) |
@@ -32,7 +32,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (109 tests)
+### Backend test classes (111 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -94,6 +94,8 @@
 | `InventoryStockLocationIntegrationTest` | Stock location tied to organization unit |
 | `StockMovementIntegrationTest` | Receipt/issue/transfer balances; serial item rejection; insufficient stock |
 | `StockMovementTenantIsolationIntegrationTest` | Cross-tenant balance listing denied |
+| `StockCountVarianceIntegrationTest` | Approved variance adjusts balance; session closed |
+| `StockCountTenantIsolationIntegrationTest` | Stock count list denied on tenant header mismatch |
 | `InventorySerialDeviceLinkIntegrationTest` | Serial receive; link to device with matching serial |
 | `MaintenanceRequestWorkOrderIntegrationTest` | Maintenance request from connection; work order lifecycle and status history |
 | `MaintenanceTenantIsolationIntegrationTest` | Cross-tenant maintenance list denied |

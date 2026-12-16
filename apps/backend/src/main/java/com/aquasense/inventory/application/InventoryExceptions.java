@@ -83,6 +83,34 @@ class DuplicateSerialNumberException extends RuntimeException {
     }
 }
 
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class StockCountSessionNotFoundException extends RuntimeException {
+    StockCountSessionNotFoundException(UUID sessionId) {
+        super("Stock count session not found: " + sessionId);
+    }
+}
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class StockCountLineNotFoundException extends RuntimeException {
+    StockCountLineNotFoundException(UUID lineId) {
+        super("Stock count line not found: " + lineId);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidStockCountStateException extends RuntimeException {
+    InvalidStockCountStateException(String message) {
+        super(message);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class StockCountApprovalConflictException extends RuntimeException {
+    StockCountApprovalConflictException() {
+        super("Stock count variance cannot be approved by the session creator");
+    }
+}
+
 @ResponseStatus(HttpStatus.BAD_REQUEST)
 class SerialDeviceMismatchException extends RuntimeException {
     SerialDeviceMismatchException(String serialNumber, String deviceSerial) {

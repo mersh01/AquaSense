@@ -45,6 +45,7 @@ public class AuthorizationService implements AuthorizationApi {
             "inventory.location.read",
             "inventory.movement.read",
             "inventory.serial.read",
+            "inventory.stockcount.read",
             "maintenance.request.read",
             "maintenance.workorder.read");
 
@@ -89,6 +90,9 @@ public class AuthorizationService implements AuthorizationApi {
             "inventory.movement.manage",
             "inventory.serial.read",
             "inventory.serial.manage",
+            "inventory.stockcount.read",
+            "inventory.stockcount.manage",
+            "inventory.stockcount.approve",
             "maintenance.request.read",
             "maintenance.request.create",
             "maintenance.request.manage",

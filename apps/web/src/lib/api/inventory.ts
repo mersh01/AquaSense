@@ -233,6 +233,97 @@ export async function linkSerialUnitToDevice(
   return response.json() as Promise<SerialUnit>;
 }
 
+export type StockCountSession = {
+  id: string;
+  stockLocationId: string;
+  status: string;
+  createdBy: string;
+  submittedAt: string | null;
+  createdAt: string;
+};
+
+export type StockCountLine = {
+  id: string;
+  inventoryItemId: string;
+  systemQuantityOnHand: string;
+  countedQuantity: string;
+  varianceQuantity: string;
+  lineStatus: string;
+  adjustmentMovementId: string | null;
+};
+
+export async function createStockCountSession(
+  tenantId: string,
+  stockLocationId: string,
+): Promise<StockCountSession> {
+  const response = await tenantFetch(tenantId, "inventory/stock-counts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ stockLocationId }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create stock count (${response.status})`);
+  }
+  return response.json() as Promise<StockCountSession>;
+}
+
+export async function upsertStockCountLine(
+  tenantId: string,
+  sessionId: string,
+  inventoryItemId: string,
+  countedQuantity: string,
+): Promise<StockCountLine> {
+  const response = await tenantFetch(tenantId, `inventory/stock-counts/${sessionId}/lines`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ inventoryItemId, countedQuantity }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to save count line (${response.status})`);
+  }
+  return response.json() as Promise<StockCountLine>;
+}
+
+export async function submitStockCountSession(
+  tenantId: string,
+  sessionId: string,
+): Promise<StockCountSession> {
+  const response = await tenantFetch(tenantId, `inventory/stock-counts/${sessionId}/submit`, {
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to submit stock count (${response.status})`);
+  }
+  return response.json() as Promise<StockCountSession>;
+}
+
+export async function approveStockCountLine(
+  tenantId: string,
+  sessionId: string,
+  lineId: string,
+): Promise<StockCountLine> {
+  const response = await tenantFetch(
+    tenantId,
+    `inventory/stock-counts/${sessionId}/lines/${lineId}/approve`,
+    { method: "POST" },
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to approve variance (${response.status})`);
+  }
+  return response.json() as Promise<StockCountLine>;
+}
+
+export async function getStockCountSession(
+  tenantId: string,
+  sessionId: string,
+): Promise<{ session: StockCountSession; lines: StockCountLine[] }> {
+  const response = await tenantFetch(tenantId, `inventory/stock-counts/${sessionId}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load stock count (${response.status})`);
+  }
+  return response.json() as Promise<{ session: StockCountSession; lines: StockCountLine[] }>;
+}
+
 export async function receiveSerialUnit(
   tenantId: string,
   body: {
