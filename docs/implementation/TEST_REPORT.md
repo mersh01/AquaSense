@@ -1,12 +1,14 @@
 # Test Report
 
-**Last updated:** 2026-12-16  
+**Last updated:** 2026-12-17  
 **Build context:** Phase 2 backend (local workstation, Temurin JDK 21)
 
 ## Executed
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, service_connections RLS + platform info lifecycle flag + web tenant create, **159 tests**) |
+| Web | `npm run typecheck` | `apps/web` (2026-12-17, platform tenant create) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, customers RLS KI-06 + platform lifecycle reject UI, **158 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-16, platform lifecycle reject) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, platform tenant lifecycle maker-checker FR-TEN-002, **157 tests**) |
@@ -71,7 +73,7 @@
 | `PlatformTenantControllerTest` | Platform tenant API auth + create |
 | `TenantSettingsControllerTest` | Tenant settings defaults, patch, isolation |
 | `TenantIsolationIntegrationTest` | Cross-tenant + platform operator denial |
-| `OrganizationRowLevelSecurityIntegrationTest` | `aquasense_app` + `app.tenant_id` RLS on `organization_levels` and `customers` |
+| `OrganizationRowLevelSecurityIntegrationTest` | `aquasense_app` + `app.tenant_id` RLS on `organization_levels`, `customers`, and `service_connections` |
 | `OrganizationHierarchyIntegrationTest` | Move, hierarchy queries, cycle rejection |
 | `TenantLifecycleAuditIntegrationTest` | Audit rows on tenant suspend/activate |
 | `PlatformTenantLifecycleApprovalIntegrationTest` | Maker-checker suspend/activate when `requires-approval=true` |

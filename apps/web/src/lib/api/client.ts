@@ -5,6 +5,7 @@ export type PlatformInfo = {
   name: string;
   version: string;
   apiBasePath: string;
+  tenantLifecycleRequiresApproval: boolean;
 };
 
 export async function fetchPlatformInfo(): Promise<PlatformInfo> {

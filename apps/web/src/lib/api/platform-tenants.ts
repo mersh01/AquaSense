@@ -23,12 +23,45 @@ async function platformFetch(path: string, init?: RequestInit): Promise<Response
   });
 }
 
+export type PlatformPublicInfo = {
+  name: string;
+  version: string;
+  apiBasePath: string;
+  tenantLifecycleRequiresApproval: boolean;
+};
+
+export async function fetchPlatformPublicInfo(): Promise<PlatformPublicInfo> {
+  const res = await fetch("/api/backend/platform/info", { cache: "no-store" });
+  if (!res.ok) {
+    throw new Error(`Failed to load platform info (${res.status})`);
+  }
+  return res.json() as Promise<PlatformPublicInfo>;
+}
+
 export async function listPlatformTenants(): Promise<PlatformTenant[]> {
   const res = await platformFetch("");
   if (!res.ok) {
     throw new Error(`Failed to load tenants (${res.status})`);
   }
   return res.json() as Promise<PlatformTenant[]>;
+}
+
+export type CreatePlatformTenantInput = {
+  name: string;
+  code: string;
+  timezone: string;
+  currencyCode: string;
+};
+
+export async function createPlatformTenant(input: CreatePlatformTenantInput): Promise<PlatformTenant> {
+  const res = await platformFetch("", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to create tenant (${res.status})`);
+  }
+  return res.json() as Promise<PlatformTenant>;
 }
 
 export async function suspendPlatformTenant(id: string): Promise<PlatformTenant> {

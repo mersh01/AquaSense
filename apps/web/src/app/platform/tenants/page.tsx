@@ -3,6 +3,8 @@
 import {
   activatePlatformTenant,
   approveTenantLifecycleRequest,
+  createPlatformTenant,
+  fetchPlatformPublicInfo,
   rejectTenantLifecycleRequest,
   listPendingTenantLifecycleRequests,
   listPlatformTenants,
@@ -22,18 +24,27 @@ export default function PlatformTenantsPage() {
   const [error, setError] = useState<string | null>(null);
   const [actingId, setActingId] = useState<string | null>(null);
   const [pendingLifecycle, setPendingLifecycle] = useState<TenantLifecycleRequest[]>([]);
+  const [lifecycleRequiresApproval, setLifecycleRequiresApproval] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createName, setCreateName] = useState("");
+  const [createCode, setCreateCode] = useState("");
+  const [createTimezone, setCreateTimezone] = useState("Africa/Addis_Ababa");
+  const [createCurrency, setCreateCurrency] = useState("ETB");
+  const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     setForbidden(false);
     try {
-      const [data, pending] = await Promise.all([
+      const [data, pending, info] = await Promise.all([
         listPlatformTenants(),
         listPendingTenantLifecycleRequests().catch(() => []),
+        fetchPlatformPublicInfo().catch(() => ({ tenantLifecycleRequiresApproval: false })),
       ]);
       setTenants(data);
       setPendingLifecycle(pending);
+      setLifecycleRequiresApproval(Boolean(info.tenantLifecycleRequiresApproval));
     } catch (e) {
       const message = e instanceof Error ? e.message : "Failed to load";
       if (message.includes("(403)")) {
@@ -51,16 +62,45 @@ export default function PlatformTenantsPage() {
     void load();
   }, [load]);
 
-  async function runAction(id: string, action: () => Promise<PlatformTenant>) {
+  async function runAction(
+    id: string,
+    action: () => Promise<PlatformTenant>,
+    options?: { reloadAfter?: boolean },
+  ) {
     setActingId(id);
     setError(null);
     try {
       const updated = await action();
       setTenants((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      if (options?.reloadAfter) {
+        await load();
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Action failed");
     } finally {
       setActingId(null);
+    }
+  }
+
+  async function submitCreateTenant(event: React.FormEvent) {
+    event.preventDefault();
+    setCreating(true);
+    setError(null);
+    try {
+      const created = await createPlatformTenant({
+        name: createName.trim(),
+        code: createCode.trim().toUpperCase(),
+        timezone: createTimezone.trim(),
+        currencyCode: createCurrency.trim().toUpperCase(),
+      });
+      setTenants((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+      setCreateOpen(false);
+      setCreateName("");
+      setCreateCode("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Create failed");
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -94,6 +134,82 @@ export default function PlatformTenantsPage() {
           {error}
         </div>
       )}
+
+      {!loading && !forbidden && lifecycleRequiresApproval ? (
+        <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+          Maker-checker is <strong>enabled</strong>: suspend and activate create a pending request for
+          another platform operator to approve.
+        </p>
+      ) : null}
+
+      {!loading && !forbidden ? (
+        <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-medium text-slate-900">Create utility tenant</h2>
+            <button
+              type="button"
+              className="text-xs font-medium text-sky-700 hover:underline"
+              onClick={() => setCreateOpen((v) => !v)}
+            >
+              {createOpen ? "Hide form" : "New tenant"}
+            </button>
+          </div>
+          {createOpen ? (
+            <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(e) => void submitCreateTenant(e)}>
+              <label className="block text-xs text-slate-600">
+                Name
+                <input
+                  required
+                  maxLength={200}
+                  value={createName}
+                  onChange={(e) => setCreateName(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-200 px-2 py-1.5 text-sm"
+                />
+              </label>
+              <label className="block text-xs text-slate-600">
+                Code
+                <input
+                  required
+                  maxLength={50}
+                  value={createCode}
+                  onChange={(e) => setCreateCode(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-200 px-2 py-1.5 text-sm font-mono"
+                />
+              </label>
+              <label className="block text-xs text-slate-600">
+                Timezone
+                <input
+                  required
+                  maxLength={100}
+                  value={createTimezone}
+                  onChange={(e) => setCreateTimezone(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-200 px-2 py-1.5 text-sm"
+                />
+              </label>
+              <label className="block text-xs text-slate-600">
+                Currency (ISO 4217)
+                <input
+                  required
+                  minLength={3}
+                  maxLength={3}
+                  value={createCurrency}
+                  onChange={(e) => setCreateCurrency(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-200 px-2 py-1.5 text-sm font-mono uppercase"
+                />
+              </label>
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                >
+                  {creating ? "Creating…" : "Create tenant"}
+                </button>
+              </div>
+            </form>
+          ) : null}
+        </section>
+      ) : null}
 
       {!loading && !forbidden && pendingLifecycle.length > 0 ? (
         <section className="rounded-lg border border-amber-200 bg-amber-50 p-4">
@@ -166,13 +282,21 @@ export default function PlatformTenantsPage() {
                         <ActionButton
                           disabled={actingId === tenant.id}
                           label="Suspend"
-                          onClick={() => runAction(tenant.id, () => suspendPlatformTenant(tenant.id))}
+                          onClick={() =>
+                            runAction(tenant.id, () => suspendPlatformTenant(tenant.id), {
+                              reloadAfter: lifecycleRequiresApproval,
+                            })
+                          }
                         />
                       ) : (
                         <ActionButton
                           disabled={actingId === tenant.id}
                           label="Activate"
-                          onClick={() => runAction(tenant.id, () => activatePlatformTenant(tenant.id))}
+                          onClick={() =>
+                            runAction(tenant.id, () => activatePlatformTenant(tenant.id), {
+                              reloadAfter: lifecycleRequiresApproval,
+                            })
+                          }
                         />
                       )}
                       <ActionButton

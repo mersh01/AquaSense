@@ -26,6 +26,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -55,6 +56,8 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
 
     private UUID tenantA;
     private UUID tenantB;
+    private UUID tenantALevelId;
+    private UUID tenantBLevelId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -64,8 +67,8 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         tenantB = tenantManagementService
                 .create("RLS B", "TEN-RLS-B-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
                 .getId();
-        createRootLevel(tenantA, "Zone-A", "ZONE-A");
-        createRootLevel(tenantB, "Zone-B", "ZONE-B");
+        tenantALevelId = createRootLevel(tenantA, "Zone-A", "ZONE-A");
+        tenantBLevelId = createRootLevel(tenantB, "Zone-B", "ZONE-B");
     }
 
     @Test
@@ -99,6 +102,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(listCustomerNumbersAsAppUser(tenantB)).containsExactly("CUS-B");
     }
 
+    @Test
+    void serviceConnectionsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        createServiceConnection(tenantA, tenantALevelId, "CONN-A");
+        createServiceConnection(tenantB, tenantBLevelId, "CONN-B");
+
+        assertThat(countServiceConnectionsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countServiceConnectionsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countServiceConnectionsAsAppUser(null)).isZero();
+        assertThat(listServiceConnectionNumbersAsAppUser(tenantA)).containsExactly("CONN-A");
+        assertThat(listServiceConnectionNumbersAsAppUser(tenantB)).containsExactly("CONN-B");
+    }
+
     private int countCustomersAsAppUser(UUID tenantId) throws Exception {
         try (Connection connection = appConnection()) {
             setTenantOnConnection(connection, tenantId);
@@ -121,6 +136,99 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
             }
             return numbers;
         }
+    }
+
+    private int countServiceConnectionsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM service_connections")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listServiceConnectionNumbersAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> numbers = new ArrayList<>();
+            try (ResultSet rs = connection.createStatement()
+                    .executeQuery("SELECT connection_number FROM service_connections ORDER BY connection_number")) {
+                while (rs.next()) {
+                    numbers.add(rs.getString(1));
+                }
+            }
+            return numbers;
+        }
+    }
+
+    private void createServiceConnection(UUID tenantId, UUID levelId, String connectionNumber) throws Exception {
+        UUID orgUnitId = createOrganizationUnit(tenantId, levelId, "Unit-" + connectionNumber, "UNIT-" + connectionNumber);
+        UUID customerId = createCustomerReturningId(tenantId, "CUS-" + connectionNumber);
+        MvcResult accounts = mockMvc.perform(get("/api/v1/customers/{id}/accounts", customerId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        UUID accountId = UUID.fromString(objectMapper
+                .readTree(accounts.getResponse().getContentAsString())
+                .get(0)
+                .get("id")
+                .asText());
+        mockMvc.perform(post("/api/v1/service-connections")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%s",
+                                  "accountId": "%s",
+                                  "organizationUnitId": "%s",
+                                  "connectionNumber": "%s",
+                                  "serviceType": "POTABLE_WATER",
+                                  "serviceAddress": "RLS test address"
+                                }
+                                """
+                                .formatted(customerId, accountId, orgUnitId, connectionNumber)))
+                .andExpect(status().isCreated());
+    }
+
+    private UUID createCustomerReturningId(UUID tenantId, String customerNumber) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/customers")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerNumber": "%s",
+                                  "customerType": "INDIVIDUAL",
+                                  "fullName": "RLS Customer %s"
+                                }
+                                """.formatted(customerNumber, customerNumber)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private UUID createOrganizationUnit(UUID tenantId, UUID levelId, String name, String code) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/organization-units")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "%s",
+                                  "code": "%s",
+                                  "levelId": "%s",
+                                  "status": "ACTIVE"
+                                }
+                                """.formatted(name, code, levelId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
     }
 
     private void createCustomer(UUID tenantId, String customerNumber) throws Exception {
@@ -178,7 +286,7 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         }
     }
 
-    private void createRootLevel(UUID tenantId, String name, String code) throws Exception {
+    private UUID createRootLevel(UUID tenantId, String name, String code) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/organization-levels")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -193,6 +301,6 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                                 """.formatted(name, code)))
                 .andExpect(status().isCreated())
                 .andReturn();
-        UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+        return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
     }
 }
