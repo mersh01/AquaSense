@@ -81,7 +81,7 @@
 | `BillingInvoiceAdjustmentApprovalIntegrationTest` | Pending adjustments; maker-checker approve; balance due after apply |
 | `BillingInvoiceAdjustmentRejectIntegrationTest` | Reject pending adjustment; balance due unchanged |
 | `PaymentSandboxCallbackIntegrationTest` | HMAC sandbox callback records payment; duplicate 200; invalid signature 401 |
-| `PaymentReceivablesAgingIntegrationTest` | Outstanding balance aging buckets; customer filter; paid invoices drop off |
+| `PaymentReceivablesAgingIntegrationTest` | Aging buckets; collections summary for period; customer filter |
 | `PaymentReceivablesTenantIsolationIntegrationTest` | Receivables aging denied when tenant header mismatches membership |
 | `BillingVatPolicyIntegrationTest` | Tenant VAT applied on charge preview and issued invoice |
 | `ManualPaymentIntegrationTest` | Manual payment allocates to invoice; idempotency; cancel blocked after pay |
