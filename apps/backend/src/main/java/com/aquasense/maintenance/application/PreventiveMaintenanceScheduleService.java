@@ -134,6 +134,24 @@ public class PreventiveMaintenanceScheduleService {
     }
 
     @Transactional
+    public PreventiveMaintenanceScheduleEntity updateStatus(UUID scheduleId, String status) {
+        if (!PreventiveMaintenanceScheduleEntity.STATUS_ACTIVE.equals(status)
+                && !PreventiveMaintenanceScheduleEntity.STATUS_INACTIVE.equals(status)) {
+            throw new IllegalArgumentException("Invalid schedule status: " + status);
+        }
+        PreventiveMaintenanceScheduleEntity schedule = get(scheduleId);
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = maintenanceAccessContext.requireUserId(tenantId);
+        unitAccessEvaluator.assertCanManage(userId, tenantId, schedule.getOrganizationUnitId());
+        if (schedule.getOpenWorkOrderId() != null
+                && PreventiveMaintenanceScheduleEntity.STATUS_INACTIVE.equals(status)) {
+            throw new IllegalStateException("Cannot deactivate schedule with open preventive work order");
+        }
+        schedule.setStatus(status);
+        return scheduleRepository.save(schedule);
+    }
+
+    @Transactional
     public WorkOrderEntity generateWorkOrder(UUID scheduleId) {
         PreventiveMaintenanceScheduleEntity schedule = get(scheduleId);
         UUID tenantId = TenantContext.requireTenantId();

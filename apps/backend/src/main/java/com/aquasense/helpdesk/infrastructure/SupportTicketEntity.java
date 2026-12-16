@@ -55,6 +55,15 @@ public class SupportTicketEntity {
     @Column(name = "reported_by", nullable = false)
     private UUID reportedBy;
 
+    @Column(name = "assigned_to")
+    private UUID assignedTo;
+
+    @Column(name = "resolved_at")
+    private Instant resolvedAt;
+
+    @Column(name = "closed_at")
+    private Instant closedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -166,6 +175,30 @@ public class SupportTicketEntity {
 
     public void setReportedBy(UUID reportedBy) {
         this.reportedBy = reportedBy;
+    }
+
+    public UUID getAssignedTo() {
+        return assignedTo;
+    }
+
+    public void setAssignedTo(UUID assignedTo) {
+        this.assignedTo = assignedTo;
+    }
+
+    public Instant getResolvedAt() {
+        return resolvedAt;
+    }
+
+    public void setResolvedAt(Instant resolvedAt) {
+        this.resolvedAt = resolvedAt;
+    }
+
+    public Instant getClosedAt() {
+        return closedAt;
+    }
+
+    public void setClosedAt(Instant closedAt) {
+        this.closedAt = closedAt;
     }
 
     public Instant getCreatedAt() {

@@ -2,46 +2,60 @@ package com.aquasense.helpdesk.application;
 
 import com.aquasense.customer.api.CustomerQueryApi;
 import com.aquasense.customer.api.ServiceConnectionQueryApi;
-import com.aquasense.organization.api.OrganizationHierarchyApi;
-import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
-import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.helpdesk.infrastructure.SupportTicketEntity;
 import com.aquasense.helpdesk.infrastructure.SupportTicketRepository;
 import com.aquasense.helpdesk.infrastructure.SupportTicketSequenceEntity;
 import com.aquasense.helpdesk.infrastructure.SupportTicketSequenceRepository;
+import com.aquasense.helpdesk.infrastructure.SupportTicketStatusHistoryEntity;
+import com.aquasense.helpdesk.infrastructure.SupportTicketStatusHistoryRepository;
+import com.aquasense.organization.api.OrganizationHierarchyApi;
+import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
+import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
 public class SupportTicketManagementService {
 
+    private static final Map<String, Integer> PRIORITY_RANK =
+            Map.of("LOW", 1, "NORMAL", 2, "HIGH", 3, "URGENT", 4);
+
     private final SupportTicketRepository supportTicketRepository;
     private final SupportTicketSequenceRepository sequenceRepository;
+    private final SupportTicketStatusHistoryRepository statusHistoryRepository;
     private final CustomerQueryApi customerQueryApi;
     private final ServiceConnectionQueryApi serviceConnectionQueryApi;
     private final OrganizationHierarchyApi organizationHierarchyApi;
     private final OrganizationUnitAccessEvaluator unitAccessEvaluator;
     private final SupportAccessContext supportAccessContext;
+    private final SupportTicketAssignmentService supportTicketAssignmentService;
 
     public SupportTicketManagementService(
             SupportTicketRepository supportTicketRepository,
             SupportTicketSequenceRepository sequenceRepository,
+            SupportTicketStatusHistoryRepository statusHistoryRepository,
             CustomerQueryApi customerQueryApi,
             ServiceConnectionQueryApi serviceConnectionQueryApi,
             OrganizationHierarchyApi organizationHierarchyApi,
             OrganizationUnitAccessEvaluator unitAccessEvaluator,
-            SupportAccessContext supportAccessContext) {
+            SupportAccessContext supportAccessContext,
+            SupportTicketAssignmentService supportTicketAssignmentService) {
         this.supportTicketRepository = supportTicketRepository;
         this.sequenceRepository = sequenceRepository;
+        this.statusHistoryRepository = statusHistoryRepository;
         this.customerQueryApi = customerQueryApi;
         this.serviceConnectionQueryApi = serviceConnectionQueryApi;
         this.organizationHierarchyApi = organizationHierarchyApi;
         this.unitAccessEvaluator = unitAccessEvaluator;
         this.supportAccessContext = supportAccessContext;
+        this.supportTicketAssignmentService = supportTicketAssignmentService;
     }
 
     @Transactional(readOnly = true)
@@ -59,11 +73,16 @@ public class SupportTicketManagementService {
     public SupportTicketEntity get(UUID ticketId) {
         UUID tenantId = TenantContext.requireTenantId();
         UUID userId = supportAccessContext.requireUserId(tenantId);
-        SupportTicketEntity entity = supportTicketRepository
-                .findByTenantIdAndId(tenantId, ticketId)
-                .orElseThrow(() -> new SupportTicketNotFoundException(ticketId));
+        SupportTicketEntity entity = requireTicket(tenantId, ticketId);
         assertOrgReadable(userId, tenantId, entity.getOrganizationUnitId());
         return entity;
+    }
+
+    @Transactional(readOnly = true)
+    public List<SupportTicketStatusHistoryEntity> statusHistory(UUID ticketId) {
+        SupportTicketEntity ticket = get(ticketId);
+        return statusHistoryRepository.findByTenantIdAndTicketIdOrderByChangedAtAsc(
+                ticket.getTenantId(), ticket.getId());
     }
 
     @Transactional
@@ -78,6 +97,7 @@ public class SupportTicketManagementService {
         UUID tenantId = TenantContext.requireTenantId();
         UUID userId = supportAccessContext.requireUserId(tenantId);
         customerQueryApi.requireCustomerInTenant(tenantId, customerId);
+        validatePriority(priority);
 
         UUID orgUnitId = organizationUnitId;
         if (serviceConnectionId != null) {
@@ -109,7 +129,117 @@ public class SupportTicketManagementService {
         entity.setPriority(priority);
         entity.setStatus(SupportTicketEntity.STATUS_OPEN);
         entity.setReportedBy(userId);
-        return supportTicketRepository.save(entity);
+        SupportTicketEntity saved = supportTicketRepository.save(entity);
+        recordStatusChange(saved, null, SupportTicketEntity.STATUS_OPEN, "Ticket created");
+        return saved;
+    }
+
+    @Transactional
+    public SupportTicketEntity assign(UUID ticketId, UUID assignedTo) {
+        SupportTicketEntity ticket = getForManage(ticketId);
+        supportTicketAssignmentService.assertAssignableAgent(
+                ticket.getTenantId(), assignedTo, ticket.getOrganizationUnitId());
+        ticket.setAssignedTo(assignedTo);
+        if (SupportTicketEntity.STATUS_OPEN.equals(ticket.getStatus())) {
+            updateStatusInternal(ticket, SupportTicketEntity.STATUS_IN_PROGRESS, "Assigned to agent");
+        } else {
+            supportTicketRepository.save(ticket);
+            recordStatusChange(ticket, ticket.getStatus(), ticket.getStatus(), "Assigned to agent");
+        }
+        return ticket;
+    }
+
+    @Transactional
+    public SupportTicketEntity updateStatus(UUID ticketId, String newStatus, String notes) {
+        SupportTicketEntity ticket = getForManage(ticketId);
+        return updateStatusInternal(ticket, newStatus, notes);
+    }
+
+    @Transactional
+    public SupportTicketEntity escalatePriority(UUID ticketId, String newPriority, String notes) {
+        SupportTicketEntity ticket = getForManage(ticketId);
+        validatePriority(newPriority);
+        int current = PRIORITY_RANK.getOrDefault(ticket.getPriority(), 0);
+        int target = PRIORITY_RANK.getOrDefault(newPriority, 0);
+        if (target <= current) {
+            throw new InvalidSupportTicketPriorityEscalationException(
+                    "New priority must be higher than current priority");
+        }
+        if (SupportTicketEntity.STATUS_CLOSED.equals(ticket.getStatus())
+                || SupportTicketEntity.STATUS_RESOLVED.equals(ticket.getStatus())) {
+            throw new InvalidSupportTicketPriorityEscalationException("Cannot escalate closed or resolved tickets");
+        }
+        String previous = ticket.getPriority();
+        ticket.setPriority(newPriority);
+        SupportTicketEntity saved = supportTicketRepository.save(ticket);
+        String detail = notes != null && !notes.isBlank()
+                ? notes
+                : "Priority escalated from " + previous + " to " + newPriority;
+        recordStatusChange(saved, saved.getStatus(), saved.getStatus(), detail);
+        return saved;
+    }
+
+    private SupportTicketEntity updateStatusInternal(SupportTicketEntity ticket, String newStatus, String notes) {
+        String previous = ticket.getStatus();
+        if (previous.equals(newStatus)) {
+            return ticket;
+        }
+        validateStatusTransition(previous, newStatus);
+        ticket.setStatus(newStatus);
+        Instant now = Instant.now();
+        if (SupportTicketEntity.STATUS_RESOLVED.equals(newStatus)) {
+            ticket.setResolvedAt(now);
+        }
+        if (SupportTicketEntity.STATUS_CLOSED.equals(newStatus)) {
+            ticket.setClosedAt(now);
+        }
+        SupportTicketEntity saved = supportTicketRepository.save(ticket);
+        recordStatusChange(saved, previous, newStatus, notes);
+        return saved;
+    }
+
+    private SupportTicketEntity getForManage(UUID ticketId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = supportAccessContext.requireUserId(tenantId);
+        SupportTicketEntity ticket = requireTicket(tenantId, ticketId);
+        unitAccessEvaluator.assertCanManage(userId, tenantId, ticket.getOrganizationUnitId());
+        return ticket;
+    }
+
+    private SupportTicketEntity requireTicket(UUID tenantId, UUID ticketId) {
+        return supportTicketRepository
+                .findByTenantIdAndId(tenantId, ticketId)
+                .orElseThrow(() -> new SupportTicketNotFoundException(ticketId));
+    }
+
+    private void recordStatusChange(
+            SupportTicketEntity ticket, String fromStatus, String toStatus, String notes) {
+        UUID userId = supportAccessContext.requireUserId(ticket.getTenantId());
+        SupportTicketStatusHistoryEntity history = new SupportTicketStatusHistoryEntity();
+        history.setTenantId(ticket.getTenantId());
+        history.setTicketId(ticket.getId());
+        history.setFromStatus(fromStatus);
+        history.setToStatus(toStatus);
+        history.setChangedBy(userId);
+        history.setNotes(notes);
+        statusHistoryRepository.save(history);
+    }
+
+    private static void validateStatusTransition(String from, String to) {
+        if (SupportTicketEntity.STATUS_CLOSED.equals(from)) {
+            throw new InvalidSupportTicketStatusTransitionException(from, to);
+        }
+        if (SupportTicketEntity.STATUS_RESOLVED.equals(from)
+                && !SupportTicketEntity.STATUS_CLOSED.equals(to)
+                && !SupportTicketEntity.STATUS_IN_PROGRESS.equals(to)) {
+            throw new InvalidSupportTicketStatusTransitionException(from, to);
+        }
+    }
+
+    private static void validatePriority(String priority) {
+        if (!PRIORITY_RANK.containsKey(priority)) {
+            throw new IllegalArgumentException("Invalid priority: " + priority);
+        }
     }
 
     private String nextTicketNumber(UUID tenantId) {

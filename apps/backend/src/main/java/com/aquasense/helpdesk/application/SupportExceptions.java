@@ -25,3 +25,24 @@ class SupportTicketAccessDeniedException extends RuntimeException {
         super("Not authorized to access this support ticket");
     }
 }
+
+@ResponseStatus(HttpStatus.FORBIDDEN)
+class UnauthorizedSupportTicketAssignmentException extends RuntimeException {
+    UnauthorizedSupportTicketAssignmentException(String message) {
+        super(message);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidSupportTicketStatusTransitionException extends RuntimeException {
+    InvalidSupportTicketStatusTransitionException(String from, String to) {
+        super("Invalid support ticket status transition: " + from + " -> " + to);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidSupportTicketPriorityEscalationException extends RuntimeException {
+    InvalidSupportTicketPriorityEscalationException(String message) {
+        super(message);
+    }
+}

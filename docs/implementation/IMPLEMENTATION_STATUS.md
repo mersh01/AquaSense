@@ -82,17 +82,19 @@
 - **Tenant file storage (FR-MNT-004 / API standards partial)**: `file` module; `V042` `stored_files`; `POST/GET /api/v1/files` with content validation; local backend (default) + optional S3/MinIO (`aquasense.storage.type=s3`); `aquasense-file://` URIs validated on evidence attach; MinIO service in Compose; web photo upload on work order detail.
 - **Stock count reject (FR-INV-005 partial)**: `POST .../stock-counts/{session}/lines/{line}/reject` with maker-checker; web reject action.
 - **Support tickets (FR-SUP-001 partial)**: `helpdesk` module; `V043` `support_tickets`; `POST/GET /api/v1/support/tickets`; org-scoped staff create; `SupportTicketIntegrationTest`, `SupportTicketTenantIsolationIntegrationTest`; web `/admin/support`.
+- **Support ticket lifecycle (FR-SUP-002 partial)**: `V044` assignment fields + `support_ticket_status_history` (RLS); `PATCH .../assignment`, `.../status`, `.../priority`; `GET .../status-history`; assignee must have tenant membership + org-scoped `support.ticket.read`; `SupportTicketLifecycleIntegrationTest`; web `/admin/support/[id]` manage actions + history.
+- **Preventive schedule deactivate (FR-MNT-005 partial)**: `PATCH /api/v1/maintenance/preventive-schedules/{id}/status` (`ACTIVE`/`INACTIVE`; blocks deactivate when open preventive WO).
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (117 tests) |
-| Web `typecheck` | **Passed** (file upload, support admin, stock count reject) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (119 tests) |
+| Web `typecheck` | **Passed** (support ticket detail, lifecycle API client) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. FR-SUP-002 ticket assignment/status history; customer self-service ticket scope; preventive schedule deactivate/edit.
+4. FR-SUP-003 ticket links; customer self-service ticket scope (FR-SUP-001 remainder); preventive schedule deactivate UI.

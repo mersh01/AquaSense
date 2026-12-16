@@ -6,6 +6,7 @@ import { createSupportTicket, listSupportTickets, type SupportTicket } from "@/l
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 export default function SupportAdminPage() {
@@ -206,6 +207,7 @@ export default function SupportAdminPage() {
                 <th className="px-3 py-2">Category</th>
                 <th className="px-3 py-2">Status</th>
                 <th className="px-3 py-2">Priority</th>
+                <th className="px-3 py-2">Details</th>
               </tr>
             </thead>
             <tbody>
@@ -216,6 +218,11 @@ export default function SupportAdminPage() {
                   <td className="px-3 py-2">{row.category}</td>
                   <td className="px-3 py-2">{row.status}</td>
                   <td className="px-3 py-2">{row.priority}</td>
+                  <td className="px-3 py-2">
+                    <Link href={`/admin/support/${row.id}`} className="text-sky-700 hover:underline">
+                      View
+                    </Link>
+                  </td>
                 </tr>
               ))}
             </tbody>

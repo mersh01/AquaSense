@@ -14,6 +14,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -99,6 +100,15 @@ public class PreventiveMaintenanceScheduleController {
         WorkOrderEntity workOrder = scheduleService.generateWorkOrder(scheduleId);
         return WorkOrderSummaryResponse.from(workOrder);
     }
+
+    @PatchMapping("/{scheduleId}/status")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"maintenance.schedule.manage\")")
+    ScheduleResponse updateStatus(
+            @PathVariable UUID scheduleId, @Valid @RequestBody UpdateScheduleStatusRequest request) {
+        return ScheduleResponse.from(scheduleService.updateStatus(scheduleId, request.status()));
+    }
+
+    public record UpdateScheduleStatusRequest(@NotBlank String status) {}
 
     public record CreateScheduleRequest(
             UUID deviceId,

@@ -20,7 +20,19 @@ export type SupportTicket = {
   description: string;
   priority: string;
   status: string;
+  assignedTo: string | null;
+  resolvedAt: string | null;
+  closedAt: string | null;
   createdAt: string;
+};
+
+export type SupportTicketStatusHistoryEntry = {
+  id: string;
+  fromStatus: string | null;
+  toStatus: string;
+  changedBy: string | null;
+  changedAt: string;
+  notes: string | null;
 };
 
 type Paged<T> = { content: T[] };
@@ -51,6 +63,59 @@ export async function createSupportTicket(
   });
   if (!response.ok) {
     throw new Error(`Failed to create support ticket (${response.status})`);
+  }
+  return response.json() as Promise<SupportTicket>;
+}
+
+export async function getSupportTicket(tenantId: string, ticketId: string): Promise<SupportTicket> {
+  const response = await tenantFetch(tenantId, `support/tickets/${ticketId}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load support ticket (${response.status})`);
+  }
+  return response.json() as Promise<SupportTicket>;
+}
+
+export async function listSupportTicketStatusHistory(
+  tenantId: string,
+  ticketId: string,
+): Promise<SupportTicketStatusHistoryEntry[]> {
+  const response = await tenantFetch(tenantId, `support/tickets/${ticketId}/status-history`);
+  if (!response.ok) {
+    throw new Error(`Failed to load status history (${response.status})`);
+  }
+  return response.json() as Promise<SupportTicketStatusHistoryEntry[]>;
+}
+
+export async function updateSupportTicketStatus(
+  tenantId: string,
+  ticketId: string,
+  status: string,
+  notes?: string,
+): Promise<SupportTicket> {
+  const response = await tenantFetch(tenantId, `support/tickets/${ticketId}/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status, notes: notes?.trim() || undefined }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update ticket status (${response.status})`);
+  }
+  return response.json() as Promise<SupportTicket>;
+}
+
+export async function escalateSupportTicketPriority(
+  tenantId: string,
+  ticketId: string,
+  priority: string,
+  notes?: string,
+): Promise<SupportTicket> {
+  const response = await tenantFetch(tenantId, `support/tickets/${ticketId}/priority`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ priority, notes: notes?.trim() || undefined }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to escalate priority (${response.status})`);
   }
   return response.json() as Promise<SupportTicket>;
 }

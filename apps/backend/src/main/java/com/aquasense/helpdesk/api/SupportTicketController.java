@@ -2,6 +2,7 @@ package com.aquasense.helpdesk.api;
 
 import com.aquasense.helpdesk.application.SupportTicketManagementService;
 import com.aquasense.helpdesk.infrastructure.SupportTicketEntity;
+import com.aquasense.helpdesk.infrastructure.SupportTicketStatusHistoryEntity;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -11,6 +12,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -72,6 +74,63 @@ public class SupportTicketController {
                 request.priority()));
     }
 
+    @GetMapping("/{ticketId}/status-history")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.read\")")
+    List<StatusHistoryResponse> statusHistory(@PathVariable UUID ticketId) {
+        return supportTicketManagementService.statusHistory(ticketId).stream()
+                .map(StatusHistoryResponse::from)
+                .toList();
+    }
+
+    @PatchMapping("/{ticketId}/assignment")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.manage\")")
+    SupportTicketResponse assign(
+            @PathVariable UUID ticketId, @Valid @RequestBody AssignSupportTicketRequest request) {
+        return SupportTicketResponse.from(
+                supportTicketManagementService.assign(ticketId, request.assignedTo()));
+    }
+
+    @PatchMapping("/{ticketId}/status")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.manage\")")
+    SupportTicketResponse updateStatus(
+            @PathVariable UUID ticketId, @Valid @RequestBody UpdateSupportTicketStatusRequest request) {
+        return SupportTicketResponse.from(supportTicketManagementService.updateStatus(
+                ticketId, request.status(), request.notes()));
+    }
+
+    @PatchMapping("/{ticketId}/priority")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.manage\")")
+    SupportTicketResponse escalatePriority(
+            @PathVariable UUID ticketId, @Valid @RequestBody EscalateSupportTicketPriorityRequest request) {
+        return SupportTicketResponse.from(supportTicketManagementService.escalatePriority(
+                ticketId, request.priority(), request.notes()));
+    }
+
+    public record AssignSupportTicketRequest(@NotNull UUID assignedTo) {}
+
+    public record UpdateSupportTicketStatusRequest(@NotBlank String status, String notes) {}
+
+    public record EscalateSupportTicketPriorityRequest(@NotBlank String priority, String notes) {}
+
+    public record StatusHistoryResponse(
+            UUID id,
+            String fromStatus,
+            String toStatus,
+            UUID changedBy,
+            Instant changedAt,
+            String notes) {
+
+        static StatusHistoryResponse from(SupportTicketStatusHistoryEntity entity) {
+            return new StatusHistoryResponse(
+                    entity.getId(),
+                    entity.getFromStatus(),
+                    entity.getToStatus(),
+                    entity.getChangedBy(),
+                    entity.getChangedAt(),
+                    entity.getNotes());
+        }
+    }
+
     public record CreateSupportTicketRequest(
             @NotNull UUID customerId,
             UUID serviceConnectionId,
@@ -93,6 +152,9 @@ public class SupportTicketController {
             String priority,
             String status,
             UUID reportedBy,
+            UUID assignedTo,
+            Instant resolvedAt,
+            Instant closedAt,
             Instant createdAt,
             Instant updatedAt) {
 
@@ -109,6 +171,9 @@ public class SupportTicketController {
                     entity.getPriority(),
                     entity.getStatus(),
                     entity.getReportedBy(),
+                    entity.getAssignedTo(),
+                    entity.getResolvedAt(),
+                    entity.getClosedAt(),
                     entity.getCreatedAt(),
                     entity.getUpdatedAt());
         }

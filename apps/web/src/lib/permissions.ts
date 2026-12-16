@@ -50,6 +50,7 @@ export const Permission = {
   fileUpload: "file.upload",
   supportTicketRead: "support.ticket.read",
   supportTicketCreate: "support.ticket.create",
+  supportTicketManage: "support.ticket.manage",
 } as const;
 
 export function hasPermission(
