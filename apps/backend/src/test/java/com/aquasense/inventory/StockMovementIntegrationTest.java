@@ -141,6 +141,14 @@ class StockMovementIntegrationTest extends PostgresIntegrationTest {
                                         .formatted(itemId, locationA))
                         .with(csrf()))
                 .andExpect(status().isConflict());
+
+        MvcResult lowStock = mockMvc.perform(get("/api/v1/inventory/balances/low-stock")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode lowStockPage = objectMapper.readTree(lowStock.getResponse().getContentAsString());
+        assertThat(lowStockPage.get("totalElements").asInt()).isZero();
     }
 
   @Test

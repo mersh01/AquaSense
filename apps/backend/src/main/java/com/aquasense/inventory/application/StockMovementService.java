@@ -51,6 +51,12 @@ public class StockMovementService {
         return stockBalanceRepository.search(tenantId, inventoryItemId, stockLocationId, pageable);
     }
 
+    @Transactional(readOnly = true)
+    public Page<StockBalanceEntity> listLowStock(Pageable pageable) {
+        UUID tenantId = TenantContext.requireTenantId();
+        return stockBalanceRepository.findLowStock(tenantId, pageable);
+    }
+
     @Transactional
     public StockMovementEntity recordReceipt(
             UUID inventoryItemId, UUID stockLocationId, BigDecimal quantity, String referenceNumber, String notes) {

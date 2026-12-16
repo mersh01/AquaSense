@@ -53,6 +53,16 @@ public class StockMovementController {
         return PagedStockMovementsResponse.from(result);
     }
 
+    @GetMapping("/balances/low-stock")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"inventory.movement.read\")")
+    PagedStockBalancesResponse listLowStock(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        Page<StockBalanceEntity> result =
+                stockMovementService.listLowStock(PageRequest.of(page, safeSize));
+        return PagedStockBalancesResponse.from(result);
+    }
+
     @GetMapping("/balances")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"inventory.movement.read\")")
     PagedStockBalancesResponse listBalances(
