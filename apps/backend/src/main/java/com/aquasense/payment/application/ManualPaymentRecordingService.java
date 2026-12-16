@@ -3,6 +3,8 @@ package com.aquasense.payment.application;
 import com.aquasense.billing.api.BillingInvoicePaymentApi;
 import com.aquasense.payment.infrastructure.PaymentAllocationEntity;
 import com.aquasense.payment.infrastructure.PaymentAllocationRepository;
+import com.aquasense.payment.infrastructure.PaymentRefundAllocationRepository;
+import com.aquasense.payment.infrastructure.PaymentRefundRepository;
 import com.aquasense.payment.infrastructure.PaymentTransactionEntity;
 import com.aquasense.payment.infrastructure.PaymentTransactionRepository;
 import com.aquasense.platform.api.TenantQueryApi;
@@ -28,18 +30,24 @@ public class ManualPaymentRecordingService {
     private final BillingInvoicePaymentApi billingInvoicePaymentApi;
     private final TenantQueryApi tenantQueryApi;
     private final PaymentAccessContext paymentAccessContext;
+    private final PaymentRefundRepository paymentRefundRepository;
+    private final PaymentRefundAllocationRepository paymentRefundAllocationRepository;
 
     public ManualPaymentRecordingService(
             PaymentTransactionRepository paymentTransactionRepository,
             PaymentAllocationRepository paymentAllocationRepository,
             BillingInvoicePaymentApi billingInvoicePaymentApi,
             TenantQueryApi tenantQueryApi,
-            PaymentAccessContext paymentAccessContext) {
+            PaymentAccessContext paymentAccessContext,
+            PaymentRefundRepository paymentRefundRepository,
+            PaymentRefundAllocationRepository paymentRefundAllocationRepository) {
         this.paymentTransactionRepository = paymentTransactionRepository;
         this.paymentAllocationRepository = paymentAllocationRepository;
         this.billingInvoicePaymentApi = billingInvoicePaymentApi;
         this.tenantQueryApi = tenantQueryApi;
         this.paymentAccessContext = paymentAccessContext;
+        this.paymentRefundRepository = paymentRefundRepository;
+        this.paymentRefundAllocationRepository = paymentRefundAllocationRepository;
     }
 
     @Transactional
@@ -117,7 +125,7 @@ public class ManualPaymentRecordingService {
             savedAllocations.add(paymentAllocationRepository.save(row));
         }
 
-        return new RecordedPayment(payment, savedAllocations, allocationTotal, payment.getAmount().subtract(allocationTotal));
+        return loadRecordedPayment(tenantId, payment);
     }
 
     @Transactional(readOnly = true)
@@ -133,10 +141,19 @@ public class ManualPaymentRecordingService {
         List<PaymentAllocationEntity> allocations =
                 paymentAllocationRepository.findByTenantIdAndPaymentTransactionIdOrderByCreatedAtAsc(
                         tenantId, payment.getId());
-        BigDecimal allocated = allocations.stream()
+        BigDecimal grossAllocated = allocations.stream()
                 .map(PaymentAllocationEntity::getAllocatedAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new RecordedPayment(payment, allocations, allocated, payment.getAmount().subtract(allocated));
+        BigDecimal totalRefunded =
+                paymentRefundRepository.sumRefundedAmount(tenantId, payment.getId());
+        BigDecimal reversedAllocations = paymentRefundAllocationRepository.sumReversedForPayment(
+                tenantId, payment.getId());
+        BigDecimal netAllocated = grossAllocated.subtract(reversedAllocations);
+        BigDecimal unapplied = payment
+                .getAmount()
+                .subtract(grossAllocated)
+                .subtract(totalRefunded.subtract(reversedAllocations));
+        return new RecordedPayment(payment, allocations, netAllocated, unapplied, totalRefunded);
     }
 
     private static void validateCommand(RecordManualPaymentCommand command) {
@@ -205,5 +222,6 @@ public class ManualPaymentRecordingService {
             PaymentTransactionEntity payment,
             List<PaymentAllocationEntity> allocations,
             BigDecimal allocatedAmount,
-            BigDecimal unappliedAmount) {}
+            BigDecimal unappliedAmount,
+            BigDecimal refundedAmount) {}
 }

@@ -19,6 +19,7 @@ export type PaymentDetail = {
   verifiedAt: string | null;
   allocatedAmount: string;
   unappliedAmount: string;
+  refundedAmount: string;
   recordedByUserId: string;
   createdAt: string;
   allocations: PaymentAllocation[];
@@ -46,6 +47,7 @@ export type PaymentSummary = {
   createdAt: string;
   allocatedAmount: string;
   unappliedAmount: string;
+  refundedAmount: string;
 };
 
 export type PagedPayments = {
@@ -164,6 +166,28 @@ export async function allocatePayment(
   if (!response.ok) {
     const text = await response.text();
     throw new Error(text || `Allocation failed (${response.status})`);
+  }
+  return response.json() as Promise<PaymentDetail>;
+}
+
+export async function refundPayment(
+  tenantId: string,
+  paymentId: string,
+  input: {
+    amount: string;
+    reason: string;
+    idempotencyKey?: string;
+    allocations: { invoiceId: string; reversedAmount: string }[];
+  },
+): Promise<PaymentDetail> {
+  const response = await tenantFetch(tenantId, `payments/${paymentId}/refunds`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Refund failed (${response.status})`);
   }
   return response.json() as Promise<PaymentDetail>;
 }

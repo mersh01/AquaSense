@@ -9,6 +9,8 @@ public interface BillingInvoicePaymentApi {
 
     void applyPaymentAllocation(UUID tenantId, UUID invoiceId, BigDecimal allocatedAmount);
 
+    void reversePaymentAllocation(UUID tenantId, UUID invoiceId, BigDecimal reversedAmount);
+
     record InvoicePaymentView(
             UUID invoiceId,
             UUID customerId,

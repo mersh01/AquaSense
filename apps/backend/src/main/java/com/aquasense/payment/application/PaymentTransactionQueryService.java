@@ -1,6 +1,8 @@
 package com.aquasense.payment.application;
 
 import com.aquasense.payment.infrastructure.PaymentAllocationRepository;
+import com.aquasense.payment.infrastructure.PaymentRefundAllocationRepository;
+import com.aquasense.payment.infrastructure.PaymentRefundRepository;
 import com.aquasense.payment.infrastructure.PaymentTransactionEntity;
 import com.aquasense.payment.infrastructure.PaymentTransactionRepository;
 import com.aquasense.shared.tenant.TenantContext;
@@ -17,12 +19,18 @@ public class PaymentTransactionQueryService {
 
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final PaymentAllocationRepository paymentAllocationRepository;
+    private final PaymentRefundRepository paymentRefundRepository;
+    private final PaymentRefundAllocationRepository paymentRefundAllocationRepository;
 
     public PaymentTransactionQueryService(
             PaymentTransactionRepository paymentTransactionRepository,
-            PaymentAllocationRepository paymentAllocationRepository) {
+            PaymentAllocationRepository paymentAllocationRepository,
+            PaymentRefundRepository paymentRefundRepository,
+            PaymentRefundAllocationRepository paymentRefundAllocationRepository) {
         this.paymentTransactionRepository = paymentTransactionRepository;
         this.paymentAllocationRepository = paymentAllocationRepository;
+        this.paymentRefundRepository = paymentRefundRepository;
+        this.paymentRefundAllocationRepository = paymentRefundAllocationRepository;
     }
 
     @Transactional(readOnly = true)
@@ -39,11 +47,22 @@ public class PaymentTransactionQueryService {
     }
 
     private PaymentSummary toSummary(UUID tenantId, PaymentTransactionEntity payment) {
-        BigDecimal allocated = paymentAllocationRepository.sumAllocatedAmountByPayment(tenantId, payment.getId());
-        BigDecimal unapplied = payment.getAmount().subtract(allocated);
-        return new PaymentSummary(payment, allocated, unapplied);
+        BigDecimal grossAllocated =
+                paymentAllocationRepository.sumAllocatedAmountByPayment(tenantId, payment.getId());
+        BigDecimal totalRefunded = paymentRefundRepository.sumRefundedAmount(tenantId, payment.getId());
+        BigDecimal reversedAllocations =
+                paymentRefundAllocationRepository.sumReversedForPayment(tenantId, payment.getId());
+        BigDecimal netAllocated = grossAllocated.subtract(reversedAllocations);
+        BigDecimal unapplied = payment
+                .getAmount()
+                .subtract(grossAllocated)
+                .subtract(totalRefunded.subtract(reversedAllocations));
+        return new PaymentSummary(payment, netAllocated, unapplied, totalRefunded);
     }
 
     public record PaymentSummary(
-            PaymentTransactionEntity payment, BigDecimal allocatedAmount, BigDecimal unappliedAmount) {}
+            PaymentTransactionEntity payment,
+            BigDecimal allocatedAmount,
+            BigDecimal unappliedAmount,
+            BigDecimal refundedAmount) {}
 }

@@ -2,6 +2,7 @@ package com.aquasense.billing.application;
 
 import com.aquasense.billing.api.BillingInvoicePaymentApi;
 import com.aquasense.billing.api.InvoiceAllocationExceedsBalanceDueException;
+import com.aquasense.billing.api.InvoicePaidAmountReversalExceedsException;
 import com.aquasense.billing.api.InvoiceNotPayableForPaymentException;
 import com.aquasense.billing.api.UnknownInvoiceException;
 import com.aquasense.billing.infrastructure.InvoiceAdjustmentEntity;
@@ -61,6 +62,25 @@ public class BillingInvoicePaymentService implements BillingInvoicePaymentApi {
                 .findByTenantIdAndId(tenantId, invoiceId)
                 .orElseThrow(() -> new UnknownInvoiceException(invoiceId));
         invoice.setPaidAmount(invoice.getPaidAmount().add(allocatedAmount));
+        invoiceRepository.save(invoice);
+    }
+
+    @Override
+    @Transactional
+    public void reversePaymentAllocation(UUID tenantId, UUID invoiceId, BigDecimal reversedAmount) {
+        if (reversedAmount == null || reversedAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("reversedAmount must be positive");
+        }
+        InvoiceEntity invoice = invoiceRepository
+                .findByTenantIdAndId(tenantId, invoiceId)
+                .orElseThrow(() -> new UnknownInvoiceException(invoiceId));
+        if (!BillingInvoiceIssueService.STATUS_ISSUED.equals(invoice.getStatus())) {
+            throw new InvoiceNotPayableForPaymentException(invoiceId);
+        }
+        if (reversedAmount.compareTo(invoice.getPaidAmount()) > 0) {
+            throw new InvoicePaidAmountReversalExceedsException(invoiceId, invoice.getPaidAmount());
+        }
+        invoice.setPaidAmount(invoice.getPaidAmount().subtract(reversedAmount));
         invoiceRepository.save(invoice);
     }
 }

@@ -7,6 +7,9 @@ import com.aquasense.payment.application.DuplicatePaymentReferenceException;
 import com.aquasense.payment.application.PaymentUnappliedBalanceException;
 import com.aquasense.payment.application.InvalidPaymentAllocationException;
 import com.aquasense.payment.application.InvalidPaymentCallbackSignatureException;
+import com.aquasense.payment.application.InvalidPaymentRefundAllocationException;
+import com.aquasense.payment.application.PaymentNotRefundableException;
+import com.aquasense.payment.application.RefundExceedsAvailableException;
 import com.aquasense.payment.application.PaymentSandboxCallbackDisabledException;
 import com.aquasense.payment.application.UnknownPaymentTransactionException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -66,6 +69,24 @@ public class PaymentApiExceptionHandler {
         problem.setType(URI.create("https://api.aquasense.local/problems/payment.duplicate_reference"));
         problem.setInstance(URI.create(request.getRequestURI()));
         return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+    }
+
+    @ExceptionHandler(PaymentNotRefundableException.class)
+    ResponseEntity<ProblemDetail> handleNotRefundable(PaymentNotRefundableException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/payment.not_refundable"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+    }
+
+    @ExceptionHandler({RefundExceedsAvailableException.class, InvalidPaymentRefundAllocationException.class})
+    ResponseEntity<ProblemDetail> handleRefundValidation(RuntimeException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/payment.refund_invalid"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
     }
 
     @ExceptionHandler(PaymentUnappliedBalanceException.class)

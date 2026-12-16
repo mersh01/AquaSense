@@ -4,6 +4,7 @@ import com.aquasense.billing.api.BillingReceivablesQueryApi;
 import com.aquasense.payment.application.ManualPaymentRecordingService;
 import com.aquasense.payment.application.PaymentAllocationService;
 import com.aquasense.payment.application.PaymentCollectionSummaryService;
+import com.aquasense.payment.application.PaymentRefundService;
 import com.aquasense.payment.application.PaymentTransactionQueryService;
 import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.payment.infrastructure.PaymentAllocationEntity;
@@ -43,18 +44,21 @@ public class PaymentController {
     private final PaymentAllocationService paymentAllocationService;
     private final BillingReceivablesQueryApi billingReceivablesQueryApi;
     private final PaymentCollectionSummaryService paymentCollectionSummaryService;
+    private final PaymentRefundService paymentRefundService;
 
     public PaymentController(
             ManualPaymentRecordingService manualPaymentRecordingService,
             PaymentTransactionQueryService paymentQueryService,
             PaymentAllocationService paymentAllocationService,
             BillingReceivablesQueryApi billingReceivablesQueryApi,
-            PaymentCollectionSummaryService paymentCollectionSummaryService) {
+            PaymentCollectionSummaryService paymentCollectionSummaryService,
+            PaymentRefundService paymentRefundService) {
         this.manualPaymentRecordingService = manualPaymentRecordingService;
         this.paymentQueryService = paymentQueryService;
         this.paymentAllocationService = paymentAllocationService;
         this.billingReceivablesQueryApi = billingReceivablesQueryApi;
         this.paymentCollectionSummaryService = paymentCollectionSummaryService;
+        this.paymentRefundService = paymentRefundService;
     }
 
     @GetMapping
@@ -125,6 +129,24 @@ public class PaymentController {
                 paymentId, request.invoiceId(), request.allocatedAmount()));
     }
 
+    @PostMapping("/{paymentId}/refunds")
+    @ResponseStatus(HttpStatus.OK)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.refund')")
+    PaymentDetailResponse refund(
+            @PathVariable UUID paymentId, @Valid @RequestBody RefundPaymentRequest request) {
+        return PaymentDetailResponse.from(paymentRefundService.refund(
+                paymentId,
+                new PaymentRefundService.RefundCommand(
+                        request.amount(),
+                        request.reason(),
+                        request.idempotencyKey(),
+                        (request.allocations() != null ? request.allocations() : List.<RefundAllocationRequest>of())
+                                .stream()
+                                .map(row -> new PaymentRefundService.RefundAllocationCommand(
+                                        row.invoiceId(), row.reversedAmount()))
+                                .toList())));
+    }
+
     public record RecordManualPaymentRequest(
             @NotNull UUID customerId,
             @NotNull BigDecimal amount,
@@ -138,6 +160,14 @@ public class PaymentController {
 
     public record AllocationRequest(@NotNull UUID invoiceId, @NotNull BigDecimal allocatedAmount) {}
 
+    public record RefundPaymentRequest(
+            @NotNull BigDecimal amount,
+            @NotBlank @Size(max = 500) String reason,
+            @Size(max = 200) String idempotencyKey,
+            List<@Valid RefundAllocationRequest> allocations) {}
+
+    public record RefundAllocationRequest(@NotNull UUID invoiceId, @NotNull BigDecimal reversedAmount) {}
+
     public record PaymentDetailResponse(
             UUID id,
             UUID customerId,
@@ -150,6 +180,7 @@ public class PaymentController {
             Instant verifiedAt,
             BigDecimal allocatedAmount,
             BigDecimal unappliedAmount,
+            BigDecimal refundedAmount,
             UUID recordedByUserId,
             Instant createdAt,
             List<PaymentAllocationResponse> allocations) {
@@ -168,6 +199,7 @@ public class PaymentController {
                     payment.getVerifiedAt(),
                     recorded.allocatedAmount(),
                     recorded.unappliedAmount(),
+                    recorded.refundedAmount(),
                     payment.getRecordedByUserId(),
                     payment.getCreatedAt(),
                     recorded.allocations().stream().map(PaymentAllocationResponse::from).toList());
@@ -202,7 +234,8 @@ public class PaymentController {
             Instant receivedAt,
             Instant createdAt,
             BigDecimal allocatedAmount,
-            BigDecimal unappliedAmount) {
+            BigDecimal unappliedAmount,
+            BigDecimal refundedAmount) {
 
         static PaymentSummaryResponse from(PaymentTransactionQueryService.PaymentSummary summary) {
             PaymentTransactionEntity entity = summary.payment();
@@ -217,7 +250,8 @@ public class PaymentController {
                     entity.getReceivedAt(),
                     entity.getCreatedAt(),
                     summary.allocatedAmount(),
-                    summary.unappliedAmount());
+                    summary.unappliedAmount(),
+                    summary.refundedAmount());
         }
     }
 

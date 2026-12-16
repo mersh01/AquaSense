@@ -62,17 +62,18 @@
 - **Adjustment reject (FR-BIL-007 partial)**: `V030` adjustment `REJECTED` + rejection audit fields; `POST .../adjustments/{id}/reject`; web reject action; `BillingInvoiceAdjustmentRejectIntegrationTest`.
 - **Receivables aging (FR-PAY-007 partial)**: `BillingReceivablesQueryApi`; `GET /api/v1/payments/receivables/aging` (`payment.read`, optional `customerId` / `asOfDate`); buckets from issued invoice `balanceDue` vs `dueDate`; admin Payments aging panel; `PaymentReceivablesAgingIntegrationTest` + tenant header isolation.
 - **Collections summary (FR-PAY-007 partial)**: `GET /api/v1/payments/collections/summary` sums verified payments by `receivedAt` (default rolling 30 days in tenant timezone); optional `customerId`; Payments page collections card.
+- **Payment refunds (FR-PAY-005 partial)**: `V031` immutable `payment_refunds` + `payment_refund_allocations`; `POST /api/v1/payments/{id}/refunds` (`payment.refund`); reverses invoice `paid_amount` via `BillingInvoicePaymentApi.reversePaymentAllocation`; statuses `PARTIALLY_REFUNDED`/`REFUNDED`; net allocated/unapplied on payment reads; web unapplied refund form; `PaymentRefundIntegrationTest`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (92 tests) |
-| Web `typecheck` | **Passed** (receivables aging on payments page) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (94 tests) |
+| Web `typecheck` | **Passed** (payment refunds UI) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. Extended protocol validation (schema versioning, sequence gap / rollover rules); tariff versioning / customer-class assignment workflows.
+4. Receivables ledger entries (FR-PAY-006); allocation reversal refunds in UI; extended protocol validation.
