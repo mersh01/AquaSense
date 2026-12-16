@@ -1,12 +1,18 @@
 package com.aquasense.platform.api;
 
+import com.aquasense.audit.api.AuditRecordingApi;
+import com.aquasense.platform.application.TenantDataExportService;
 import com.aquasense.platform.application.TenantManagementService;
 import com.aquasense.platform.infrastructure.TenantEntity;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +24,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -26,9 +33,19 @@ import java.util.UUID;
 public class PlatformTenantController {
 
     private final TenantManagementService tenantManagementService;
+    private final TenantDataExportService tenantDataExportService;
+    private final AuditRecordingApi auditRecordingApi;
+    private final ObjectMapper objectMapper;
 
-    public PlatformTenantController(TenantManagementService tenantManagementService) {
+    public PlatformTenantController(
+            TenantManagementService tenantManagementService,
+            TenantDataExportService tenantDataExportService,
+            AuditRecordingApi auditRecordingApi,
+            ObjectMapper objectMapper) {
         this.tenantManagementService = tenantManagementService;
+        this.tenantDataExportService = tenantDataExportService;
+        this.auditRecordingApi = auditRecordingApi;
+        this.objectMapper = objectMapper;
     }
 
     @GetMapping
@@ -50,6 +67,30 @@ public class PlatformTenantController {
     @GetMapping("/{id}")
     TenantResponse get(@PathVariable UUID id) {
         return TenantResponse.from(tenantManagementService.get(id));
+    }
+
+    @GetMapping(value = "/{id}/export", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<byte[]> export(@PathVariable UUID id) throws Exception {
+        TenantEntity tenant = tenantManagementService.get(id);
+        TenantDataExport payload = tenantDataExportService.export(id);
+        auditRecordingApi.recordPlatformAction(
+                "TENANT_DATA_EXPORTED",
+                "TENANT",
+                id,
+                Map.of(),
+                Map.of(
+                        "formatVersion",
+                        payload.formatVersion(),
+                        "customerCount",
+                        payload.customers().totalCount(),
+                        "serviceConnectionCount",
+                        payload.serviceConnections().totalCount()));
+        byte[] body = objectMapper.writeValueAsBytes(payload);
+        String filename = "aquasense-tenant-" + tenant.getCode() + "-export.json";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body);
     }
 
     @PatchMapping("/{id}")

@@ -115,16 +115,17 @@
 - **Platform lifecycle reject (FR-TEN-002 partial)**: web reject action on pending requests at `/platform/tenants`.
 - **Support SLA visibility (FR-SUP-004 partial)**: web `SupportSlaPanel` on ticket detail; resolution due on overdue queue list.
 - **Platform tenant admin UI (FR-TEN-001 / FR-REP-004 partial)**: web `/platform/tenants` for platform operators (create tenant, list, suspend/activate, national reporting opt-in/out); API client `platform-tenants.ts`.
+- **Tenant data export (FR-TEN-004 partial)**: `TenantDataExportService`; `GET /api/v1/platform/tenants/{id}/export` (platform operator only, tenant-scoped JDBC reads, 1000-row caps per collection); platform audit; `PlatformTenantDataExportIntegrationTest`; web Export JSON button.
 - **Tenant suspension billing recovery (FR-TEN-002 partial)**: `SuspendedTenantRecoveryAccess` + `TenantContextFilter` path rules; suspended tenants may read billing/payments and record manual payments/allocations; other tenant APIs remain blocked until activate; `TenantSuspensionBillingRecoveryIntegrationTest`.
 - **National reporting aggregates (FR-REP-004 partial)**: `V059` participating tenants + `report.national.read`; platform + tenant national indicator APIs; `PATCH /api/v1/platform/tenants/{id}/national-reporting` opt-out with audit; bootstrapped `NATIONAL_REPORT_VIEWER` role; `NationalReportingIntegrationTest`, `NationalReportingParticipantIntegrationTest`; web `/admin/national-reports` (permission-gated).
 - **Report metadata (FR-REP-005 partial)**: `ReportingMetricCatalog`; operational + national indicator payloads expose freshness (`computedAt`), coverage, consumption/currency units, and metric definitions; `GET /api/v1/reports/metric-definitions`; web reports national pages show coverage and definitions.
 
 ## Evidence
 
-| Check | Result (2026-12-16) |
+| Check | Result (2026-12-17) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (160 tests) |
-| Web `typecheck` | **Passed** (platform tenant create + lifecycle banner) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (162 tests) |
+| Web `typecheck` | **Passed** (platform tenant JSON export) |
 
 ## Next tasks
 

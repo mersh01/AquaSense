@@ -53,6 +53,14 @@ export type CreatePlatformTenantInput = {
   currencyCode: string;
 };
 
+export async function exportPlatformTenant(id: string): Promise<Blob> {
+  const res = await platformFetch(`/${id}/export`, { method: "GET" });
+  if (!res.ok) {
+    throw new Error(`Failed to export tenant (${res.status})`);
+  }
+  return res.blob();
+}
+
 export async function createPlatformTenant(input: CreatePlatformTenantInput): Promise<PlatformTenant> {
   const res = await platformFetch("", {
     method: "POST",

@@ -4,6 +4,7 @@ import {
   activatePlatformTenant,
   approveTenantLifecycleRequest,
   createPlatformTenant,
+  exportPlatformTenant,
   fetchPlatformPublicInfo,
   rejectTenantLifecycleRequest,
   listPendingTenantLifecycleRequests,
@@ -77,6 +78,24 @@ export default function PlatformTenantsPage() {
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Action failed");
+    } finally {
+      setActingId(null);
+    }
+  }
+
+  async function downloadExport(tenant: PlatformTenant) {
+    setActingId(tenant.id);
+    setError(null);
+    try {
+      const blob = await exportPlatformTenant(tenant.id);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `aquasense-tenant-${tenant.code}-export.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Export failed");
     } finally {
       setActingId(null);
     }
@@ -314,6 +333,11 @@ export default function PlatformTenantsPage() {
                             ),
                           )
                         }
+                      />
+                      <ActionButton
+                        disabled={actingId === tenant.id}
+                        label="Export JSON"
+                        onClick={() => void downloadExport(tenant)}
                       />
                     </div>
                   </td>

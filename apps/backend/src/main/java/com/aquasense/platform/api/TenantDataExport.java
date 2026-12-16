@@ -1,0 +1,81 @@
+package com.aquasense.platform.api;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Portable tenant data bundle for onboarding backup and offboarding preparation (FR-TEN-004 partial).
+ * Deletion and legal retention enforcement remain out of scope until OQ-06 is resolved.
+ */
+public record TenantDataExport(
+        int formatVersion,
+        Instant exportedAt,
+        TenantExportSection tenant,
+        List<TenantSettingExport> settings,
+        List<OrganizationLevelExport> organizationLevels,
+        List<OrganizationUnitExport> organizationUnits,
+        ExportCollection<CustomerExport> customers,
+        ExportCollection<CustomerAccountExport> customerAccounts,
+        ExportCollection<ServiceConnectionExport> serviceConnections,
+        Map<String, Long> recordCounts
+) {
+    public static final int CURRENT_FORMAT_VERSION = 1;
+
+    public record TenantExportSection(
+            UUID id,
+            String name,
+            String code,
+            String status,
+            String timezone,
+            String currencyCode,
+            String contactEmail,
+            String contactPhone,
+            boolean nationalReportingParticipant
+    ) {}
+
+    public record TenantSettingExport(String settingKey, Map<String, Object> settingValue) {}
+
+    public record OrganizationLevelExport(UUID id, String name, String code, int depth) {}
+
+    public record OrganizationUnitExport(
+            UUID id,
+            UUID levelId,
+            UUID parentId,
+            String name,
+            String code,
+            String status
+    ) {}
+
+    public record CustomerExport(
+            UUID id,
+            String customerNumber,
+            String customerType,
+            String fullName,
+            String phone,
+            String email,
+            String status
+    ) {}
+
+    public record CustomerAccountExport(
+            UUID id,
+            UUID customerId,
+            String accountNumber,
+            String accountType,
+            String status
+    ) {}
+
+    public record ServiceConnectionExport(
+            UUID id,
+            UUID customerId,
+            UUID accountId,
+            UUID organizationUnitId,
+            String connectionNumber,
+            String serviceType,
+            String status,
+            String serviceAddress
+    ) {}
+
+    public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
+}

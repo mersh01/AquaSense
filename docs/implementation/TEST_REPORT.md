@@ -7,6 +7,8 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 tenant data export, **162 tests**) |
+| Web | `npm run typecheck` | `apps/web` (2026-12-17, platform tenant export) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, organization_units RLS KI-06, **160 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, service_connections RLS + platform info lifecycle flag + web tenant create, **159 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-17, platform tenant create) | **PASS** |
@@ -72,6 +74,7 @@
 | `ModulithArchitectureTests` | Module boundary verification |
 | `PlatformControllerWebMvcTest` | Public platform info |
 | `PlatformTenantControllerTest` | Platform tenant API auth + create |
+| `PlatformTenantDataExportIntegrationTest` | FR-TEN-004 platform JSON export; tenant admin denied |
 | `TenantSettingsControllerTest` | Tenant settings defaults, patch, isolation |
 | `TenantIsolationIntegrationTest` | Cross-tenant + platform operator denial |
 | `OrganizationRowLevelSecurityIntegrationTest` | `aquasense_app` + `app.tenant_id` RLS on `organization_levels`, `organization_units`, `customers`, and `service_connections` |

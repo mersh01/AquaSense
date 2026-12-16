@@ -1,0 +1,225 @@
+package com.aquasense.platform.application;
+
+import com.aquasense.platform.api.TenantDataExport;
+import com.aquasense.platform.infrastructure.TenantEntity;
+import com.aquasense.platform.infrastructure.TenantRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@Service
+@Transactional(readOnly = true)
+public class TenantDataExportService {
+
+    static final int MAX_ROWS_PER_COLLECTION = 1_000;
+
+    private static final TypeReference<Map<String, Object>> JSON_MAP = new TypeReference<>() {};
+
+    private final TenantRepository tenantRepository;
+    private final NamedParameterJdbcTemplate jdbc;
+    private final ObjectMapper objectMapper;
+
+    public TenantDataExportService(
+            TenantRepository tenantRepository, NamedParameterJdbcTemplate jdbc, ObjectMapper objectMapper) {
+        this.tenantRepository = tenantRepository;
+        this.jdbc = jdbc;
+        this.objectMapper = objectMapper;
+    }
+
+    public TenantDataExport export(UUID tenantId) {
+        TenantEntity tenant = tenantRepository.findById(tenantId).orElseThrow(() -> new TenantNotFoundException(tenantId));
+        MapSqlParameterSource params = new MapSqlParameterSource("tenantId", tenantId);
+        MapSqlParameterSource limited = new MapSqlParameterSource("tenantId", tenantId)
+                .addValue("limit", MAX_ROWS_PER_COLLECTION);
+
+        return new TenantDataExport(
+                TenantDataExport.CURRENT_FORMAT_VERSION,
+                Instant.now(),
+                toTenantSection(tenant),
+                loadSettings(params),
+                loadOrganizationLevels(params),
+                loadOrganizationUnits(params),
+                loadCustomers(limited),
+                loadCustomerAccounts(limited),
+                loadServiceConnections(limited),
+                loadRecordCounts(tenantId));
+    }
+
+    private TenantDataExport.TenantExportSection toTenantSection(TenantEntity tenant) {
+        return new TenantDataExport.TenantExportSection(
+                tenant.getId(),
+                tenant.getName(),
+                tenant.getCode(),
+                tenant.getStatus().name(),
+                tenant.getTimezone(),
+                tenant.getCurrencyCode(),
+                tenant.getContactEmail(),
+                tenant.getContactPhone(),
+                tenant.isNationalReportingParticipant());
+    }
+
+    private List<TenantDataExport.TenantSettingExport> loadSettings(MapSqlParameterSource params) {
+        return jdbc.query(
+                """
+                        SELECT setting_key, setting_value::text AS setting_value
+                        FROM tenant_settings
+                        WHERE tenant_id = :tenantId
+                        ORDER BY setting_key
+                        """,
+                params,
+                (rs, rowNum) -> {
+                    try {
+                        Map<String, Object> value =
+                                objectMapper.readValue(rs.getString("setting_value"), JSON_MAP);
+                        return new TenantDataExport.TenantSettingExport(rs.getString("setting_key"), value);
+                    } catch (Exception ex) {
+                        throw new IllegalStateException("Failed to parse tenant setting JSON", ex);
+                    }
+                });
+    }
+
+    private List<TenantDataExport.OrganizationLevelExport> loadOrganizationLevels(MapSqlParameterSource params) {
+        return jdbc.query(
+                """
+                        SELECT id, name, code, depth
+                        FROM organization_levels
+                        WHERE tenant_id = :tenantId
+                        ORDER BY depth, code
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.OrganizationLevelExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("name"),
+                                rs.getString("code"),
+                                rs.getInt("depth")));
+    }
+
+    private List<TenantDataExport.OrganizationUnitExport> loadOrganizationUnits(MapSqlParameterSource params) {
+        return jdbc.query(
+                """
+                        SELECT id, level_id, parent_id, name, code, status
+                        FROM organization_units
+                        WHERE tenant_id = :tenantId
+                        ORDER BY code
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.OrganizationUnitExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("level_id", UUID.class),
+                                rs.getObject("parent_id", UUID.class),
+                                rs.getString("name"),
+                                rs.getString("code"),
+                                rs.getString("status")));
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.CustomerExport> loadCustomers(
+            MapSqlParameterSource params) {
+        long total = countTable("customers", params.getValue("tenantId"));
+        List<TenantDataExport.CustomerExport> items = jdbc.query(
+                """
+                        SELECT id, customer_number, customer_type, full_name, phone, email, status
+                        FROM customers
+                        WHERE tenant_id = :tenantId
+                        ORDER BY customer_number
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.CustomerExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("customer_number"),
+                                rs.getString("customer_type"),
+                                rs.getString("full_name"),
+                                rs.getString("phone"),
+                                rs.getString("email"),
+                                rs.getString("status")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.CustomerAccountExport> loadCustomerAccounts(
+            MapSqlParameterSource params) {
+        long total = countTable("customer_accounts", params.getValue("tenantId"));
+        List<TenantDataExport.CustomerAccountExport> items = jdbc.query(
+                """
+                        SELECT id, customer_id, account_number, account_type, status
+                        FROM customer_accounts
+                        WHERE tenant_id = :tenantId
+                        ORDER BY account_number
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.CustomerAccountExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("customer_id", UUID.class),
+                                rs.getString("account_number"),
+                                rs.getString("account_type"),
+                                rs.getString("status")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.ServiceConnectionExport> loadServiceConnections(
+            MapSqlParameterSource params) {
+        long total = countTable("service_connections", params.getValue("tenantId"));
+        List<TenantDataExport.ServiceConnectionExport> items = jdbc.query(
+                """
+                        SELECT id, customer_id, account_id, organization_unit_id,
+                               connection_number, service_type, status, service_address
+                        FROM service_connections
+                        WHERE tenant_id = :tenantId
+                        ORDER BY connection_number
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.ServiceConnectionExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("customer_id", UUID.class),
+                                rs.getObject("account_id", UUID.class),
+                                rs.getObject("organization_unit_id", UUID.class),
+                                rs.getString("connection_number"),
+                                rs.getString("service_type"),
+                                rs.getString("status"),
+                                rs.getString("service_address")));
+        return collection(total, items);
+    }
+
+    private Map<String, Long> loadRecordCounts(UUID tenantId) {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (String table :
+                List.of(
+                        "devices",
+                        "invoices",
+                        "payment_transactions",
+                        "support_tickets",
+                        "work_orders",
+                        "meter_readings",
+                        "alerts")) {
+            counts.put(table, countTable(table, tenantId));
+        }
+        return counts;
+    }
+
+    private long countTable(String table, Object tenantId) {
+        String sql = "SELECT count(*) FROM " + table + " WHERE tenant_id = :tenantId";
+        Long count = jdbc.queryForObject(sql, new MapSqlParameterSource("tenantId", tenantId), Long.class);
+        return count == null ? 0L : count;
+    }
+
+    private static <T> TenantDataExport.ExportCollection<T> collection(long total, List<T> items) {
+        int exported = items.size();
+        boolean truncated = total > exported;
+        return new TenantDataExport.ExportCollection<>((int) total, exported, truncated, items);
+    }
+}
