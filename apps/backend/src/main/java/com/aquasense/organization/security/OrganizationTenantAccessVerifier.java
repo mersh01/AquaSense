@@ -5,6 +5,7 @@ import com.aquasense.identity.api.UserIdentityApi;
 import com.aquasense.platform.api.TenantQueryApi;
 import com.aquasense.platform.api.TenantStatus;
 import com.aquasense.shared.security.Roles;
+import com.aquasense.shared.security.SuspendedTenantRecoveryAccess;
 import com.aquasense.shared.security.TenantAccessVerifier;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -31,7 +32,7 @@ public class OrganizationTenantAccessVerifier implements TenantAccessVerifier {
     }
 
     @Override
-    public void verifyTenantAccess(UUID tenantId) {
+    public void verifyTenantAccess(UUID tenantId, String requestPath, String httpMethod) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new AccessDeniedException("Authentication required");
@@ -54,8 +55,13 @@ public class OrganizationTenantAccessVerifier implements TenantAccessVerifier {
             throw new AccessDeniedException("No access to requested tenant");
         }
         TenantStatus status = tenantQueryApi.getStatus(tenantId);
-        if (status != TenantStatus.ACTIVE) {
-            throw new AccessDeniedException("Tenant is not active");
+        if (status == TenantStatus.ACTIVE) {
+            return;
         }
+        if (status == TenantStatus.SUSPENDED
+                && SuspendedTenantRecoveryAccess.isPermitted(requestPath, httpMethod)) {
+            return;
+        }
+        throw new AccessDeniedException("Tenant is not active");
     }
 }

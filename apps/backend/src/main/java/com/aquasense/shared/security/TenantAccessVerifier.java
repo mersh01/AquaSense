@@ -4,5 +4,9 @@ import java.util.UUID;
 
 public interface TenantAccessVerifier {
 
-    void verifyTenantAccess(UUID tenantId);
+    default void verifyTenantAccess(UUID tenantId) {
+        verifyTenantAccess(tenantId, null, null);
+    }
+
+    void verifyTenantAccess(UUID tenantId, String requestPath, String httpMethod);
 }

@@ -76,7 +76,8 @@ public class TenantContextFilter extends OncePerRequestFilter {
                 return;
             }
             try {
-                tenantAccessVerifier.verifyTenantAccess(tenantId);
+                tenantAccessVerifier.verifyTenantAccess(
+                        tenantId, request.getRequestURI(), request.getMethod());
             } catch (AccessDeniedException ex) {
                 response.sendError(HttpStatus.FORBIDDEN.value(), ex.getMessage());
                 return;

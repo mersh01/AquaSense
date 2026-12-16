@@ -7,6 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, tenant suspension billing recovery FR-TEN-002, **154 tests**) |
 | Web | `npm run build` | Node 20.x, `apps/web` | **PASS** (prior session) |
 | Web | `npm run typecheck` | `apps/web` | **PASS** |
 | Web | `npm run lint` | `apps/web` | **PASS** |
@@ -65,6 +66,7 @@
 | `TenantIsolationIntegrationTest` | Cross-tenant + platform operator denial |
 | `OrganizationHierarchyIntegrationTest` | Move, hierarchy queries, cycle rejection |
 | `TenantLifecycleAuditIntegrationTest` | Audit rows on tenant suspend/activate |
+| `TenantSuspensionBillingRecoveryIntegrationTest` | Suspended tenant billing reads + payment paths; mutations blocked until activate |
 | `TenantMembershipAccessIntegrationTest` | DB membership grants tenant API access |
 | `PlatformTenantMembershipControllerTest` | Platform operator grants membership |
 | `RolePermissionIntegrationTest` | Permission catalog, default roles, org endpoint enforcement |
