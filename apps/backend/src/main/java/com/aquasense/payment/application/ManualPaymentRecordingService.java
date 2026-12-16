@@ -156,16 +156,21 @@ public class ManualPaymentRecordingService {
         BigDecimal grossAllocated = allocations.stream()
                 .map(PaymentAllocationEntity::getAllocatedAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalRefunded =
-                paymentRefundRepository.sumRefundedAmount(tenantId, payment.getId());
-        BigDecimal reversedAllocations = paymentRefundAllocationRepository.sumReversedForPayment(
-                tenantId, payment.getId());
-        BigDecimal netAllocated = grossAllocated.subtract(reversedAllocations);
-        BigDecimal unapplied = payment
-                .getAmount()
-                .subtract(grossAllocated)
-                .subtract(totalRefunded.subtract(reversedAllocations));
-        return new RecordedPayment(payment, allocations, netAllocated, unapplied, totalRefunded);
+        BigDecimal completedRefunded = paymentRefundRepository.sumCompletedRefundedAmount(tenantId, payment.getId());
+        BigDecimal pendingRefunded = paymentRefundRepository.sumPendingRefundAmount(tenantId, payment.getId());
+        BigDecimal completedReversals =
+                paymentRefundAllocationRepository.sumCompletedReversedForPayment(tenantId, payment.getId());
+        BigDecimal pendingReversals =
+                paymentRefundAllocationRepository.sumPendingReversedForPayment(tenantId, payment.getId());
+        PaymentRefundService.PaymentAmounts amounts = PaymentRefundService.computePaymentAmounts(
+                payment,
+                grossAllocated,
+                completedRefunded,
+                pendingRefunded,
+                completedReversals,
+                pendingReversals);
+        return new RecordedPayment(
+                payment, allocations, amounts.allocatedAmount(), amounts.unappliedAmount(), amounts.refundedAmount());
     }
 
     private static void validateCommand(RecordManualPaymentCommand command) {

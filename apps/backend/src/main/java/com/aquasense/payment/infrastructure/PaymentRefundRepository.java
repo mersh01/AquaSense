@@ -16,11 +16,25 @@ public interface PaymentRefundRepository extends JpaRepository<PaymentRefundEnti
 
     Optional<PaymentRefundEntity> findByTenantIdAndIdempotencyKey(UUID tenantId, String idempotencyKey);
 
+    Optional<PaymentRefundEntity> findByTenantIdAndId(UUID tenantId, UUID id);
+
     @Query(
             """
             SELECT COALESCE(SUM(r.amount), 0) FROM PaymentRefundEntity r
-            WHERE r.tenantId = :tenantId AND r.paymentTransactionId = :paymentTransactionId
+            WHERE r.tenantId = :tenantId
+              AND r.paymentTransactionId = :paymentTransactionId
+              AND r.status = :status
             """)
-    BigDecimal sumRefundedAmount(
-            @Param("tenantId") UUID tenantId, @Param("paymentTransactionId") UUID paymentTransactionId);
+    BigDecimal sumRefundAmountByStatus(
+            @Param("tenantId") UUID tenantId,
+            @Param("paymentTransactionId") UUID paymentTransactionId,
+            @Param("status") String status);
+
+    default BigDecimal sumCompletedRefundedAmount(UUID tenantId, UUID paymentTransactionId) {
+        return sumRefundAmountByStatus(tenantId, paymentTransactionId, PaymentRefundEntity.STATUS_COMPLETED);
+    }
+
+    default BigDecimal sumPendingRefundAmount(UUID tenantId, UUID paymentTransactionId) {
+        return sumRefundAmountByStatus(tenantId, paymentTransactionId, PaymentRefundEntity.STATUS_PENDING);
+    }
 }

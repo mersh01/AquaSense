@@ -98,6 +98,16 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean resolvePaymentRefundsRequireApproval(UUID tenantId) {
+        initializationService.initializeForTenant(tenantId);
+        return tenantSettingsRepository
+                .findByTenantIdAndSettingKey(tenantId, TenantSettingsDefaults.KEY_GENERAL)
+                .map(entity -> parsePaymentRefundsRequireApproval(entity.getSettingValue()))
+                .orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public String resolvePaymentSandboxCallbackSecret(UUID tenantId) {
         initializationService.initializeForTenant(tenantId);
         return tenantSettingsRepository
@@ -126,10 +136,18 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
     }
 
     static boolean parseAdjustmentsRequireApproval(Map<String, Object> generalSettings) {
+        return parseBooleanSetting(generalSettings, "billingAdjustmentsRequireApproval");
+    }
+
+    static boolean parsePaymentRefundsRequireApproval(Map<String, Object> generalSettings) {
+        return parseBooleanSetting(generalSettings, "paymentRefundsRequireApproval");
+    }
+
+    private static boolean parseBooleanSetting(Map<String, Object> generalSettings, String key) {
         if (generalSettings == null) {
             return false;
         }
-        Object raw = generalSettings.get("billingAdjustmentsRequireApproval");
+        Object raw = generalSettings.get(key);
         if (raw == null) {
             return false;
         }

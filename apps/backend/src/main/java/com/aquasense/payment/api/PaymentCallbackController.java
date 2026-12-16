@@ -46,7 +46,7 @@ public class PaymentCallbackController {
                                 .toList()));
         HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
         return ResponseEntity.status(status)
-                .body(PaymentController.PaymentDetailResponse.from(result.recorded()));
+                .body(PaymentController.PaymentDetailResponse.from(result.recorded(), List.of()));
     }
 
     public record SandboxCallbackRequest(

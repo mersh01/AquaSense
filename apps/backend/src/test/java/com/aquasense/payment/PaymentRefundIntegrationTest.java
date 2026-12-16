@@ -24,6 +24,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -162,6 +163,157 @@ class PaymentRefundIntegrationTest extends PostgresIntegrationTest {
                         .get("refundedAmount")
                         .decimalValue())
                 .isEqualByComparingTo(total);
+    }
+
+    @Test
+    void pendingRefundRequiresSeparateApproverBeforeInvoiceReversal() throws Exception {
+        UUID approvalTenant = tenantManagementService
+                .create("Rfd Appr", "TEN-RFDAP-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
+                .getId();
+        String maker = "rfd-maker";
+        String checker = "rfd-checker";
+        var makerUser = userIdentityService.findOrCreate(maker, "maker-rfd@example.com", "Refund Maker");
+        var checkerUser = userIdentityService.findOrCreate(checker, "checker-rfd@example.com", "Refund Checker");
+        tenantMembershipService.grantMembership(approvalTenant, makerUser.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
+        tenantMembershipService.grantMembership(
+                approvalTenant, checkerUser.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
+
+        mockMvc.perform(patch("/api/v1/tenant/settings")
+                        .with(TenantTestAuthentication.memberOfTenantAs(approvalTenant, maker))
+                        .with(TenantTestAuthentication.withTenantHeader(approvalTenant))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "settings": {
+                                    "general": {
+                                      "paymentRefundsRequireApproval": true
+                                    }
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        tenantId = approvalTenant;
+        bootstrapFixture();
+        UUID localInvoiceId = issueInvoice();
+
+        String total = objectMapper
+                .readTree(mockMvc.perform(get("/api/v1/billing/invoices/{id}", localInvoiceId)
+                                .with(TenantTestAuthentication.memberOfTenantAs(approvalTenant, maker))
+                                .with(TenantTestAuthentication.withTenantHeader(approvalTenant)))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString())
+                .get("totalAmount")
+                .asText();
+
+        MvcResult payment = mockMvc.perform(post("/api/v1/payments/manual")
+                        .with(TenantTestAuthentication.memberOfTenantAs(approvalTenant, maker))
+                        .with(TenantTestAuthentication.withTenantHeader(approvalTenant))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(
+                                """
+                                {
+                                  "customerId": "%s",
+                                  "amount": %s,
+                                  "providerReference": "RCPT-RFD-AP",
+                                  "allocations": [
+                                    {
+                                      "invoiceId": "%s",
+                                      "allocatedAmount": %s
+                                    }
+                                  ]
+                                }
+                                """,
+                                customerId, total, localInvoiceId, total))
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        UUID localPaymentId = UUID.fromString(objectMapper
+                .readTree(payment.getResponse().getContentAsString())
+                .get("id")
+                .asText());
+
+        MvcResult requested = mockMvc.perform(post("/api/v1/payments/{id}/refunds", localPaymentId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(approvalTenant, maker))
+                        .with(TenantTestAuthentication.withTenantHeader(approvalTenant))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(
+                                """
+                                {
+                                  "amount": %s,
+                                  "reason": "Awaiting approval",
+                                  "allocations": [
+                                    {
+                                      "invoiceId": "%s",
+                                      "reversedAmount": %s
+                                    }
+                                  ]
+                                }
+                                """,
+                                total, localInvoiceId, total))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        UUID refundId = UUID.fromString(objectMapper
+                .readTree(requested.getResponse().getContentAsString())
+                .get("refunds")
+                .get(0)
+                .get("id")
+                .asText());
+        assertThat(objectMapper
+                        .readTree(requested.getResponse().getContentAsString())
+                        .get("refunds")
+                        .get(0)
+                        .get("status")
+                        .asText())
+                .isEqualTo("PENDING");
+
+        assertThat(objectMapper
+                        .readTree(mockMvc.perform(get("/api/v1/billing/invoices/{id}", localInvoiceId)
+                                        .with(TenantTestAuthentication.memberOfTenantAs(approvalTenant, checker))
+                                        .with(TenantTestAuthentication.withTenantHeader(approvalTenant)))
+                                .andExpect(status().isOk())
+                                .andReturn()
+                                .getResponse()
+                                .getContentAsString())
+                        .get("paidAmount")
+                        .decimalValue())
+                .isEqualByComparingTo(total);
+
+        mockMvc.perform(post(
+                                "/api/v1/payments/{paymentId}/refunds/{refundId}/approve",
+                                localPaymentId,
+                                refundId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(approvalTenant, maker))
+                        .with(TenantTestAuthentication.withTenantHeader(approvalTenant))
+                        .with(csrf()))
+                .andExpect(status().isUnprocessableEntity());
+
+        mockMvc.perform(post(
+                                "/api/v1/payments/{paymentId}/refunds/{refundId}/approve",
+                                localPaymentId,
+                                refundId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(approvalTenant, checker))
+                        .with(TenantTestAuthentication.withTenantHeader(approvalTenant))
+                        .with(csrf()))
+                .andExpect(status().isOk());
+
+        assertThat(objectMapper
+                        .readTree(mockMvc.perform(get("/api/v1/billing/invoices/{id}", localInvoiceId)
+                                        .with(TenantTestAuthentication.memberOfTenantAs(approvalTenant, checker))
+                                        .with(TenantTestAuthentication.withTenantHeader(approvalTenant)))
+                                .andExpect(status().isOk())
+                                .andReturn()
+                                .getResponse()
+                                .getContentAsString())
+                        .get("paidAmount")
+                        .decimalValue())
+                .isEqualByComparingTo("0.00");
     }
 
     @Test

@@ -35,6 +35,7 @@ public class PaymentRefundService {
     private final PaymentAccessContext paymentAccessContext;
     private final ManualPaymentRecordingService manualPaymentRecordingService;
     private final FinancialLedgerService financialLedgerService;
+    private final PaymentRefundPolicyService paymentRefundPolicyService;
 
     public PaymentRefundService(
             PaymentTransactionRepository paymentTransactionRepository,
@@ -44,7 +45,8 @@ public class PaymentRefundService {
             BillingInvoicePaymentApi billingInvoicePaymentApi,
             PaymentAccessContext paymentAccessContext,
             ManualPaymentRecordingService manualPaymentRecordingService,
-            FinancialLedgerService financialLedgerService) {
+            FinancialLedgerService financialLedgerService,
+            PaymentRefundPolicyService paymentRefundPolicyService) {
         this.paymentTransactionRepository = paymentTransactionRepository;
         this.paymentAllocationRepository = paymentAllocationRepository;
         this.paymentRefundRepository = paymentRefundRepository;
@@ -53,6 +55,20 @@ public class PaymentRefundService {
         this.paymentAccessContext = paymentAccessContext;
         this.manualPaymentRecordingService = manualPaymentRecordingService;
         this.financialLedgerService = financialLedgerService;
+        this.paymentRefundPolicyService = paymentRefundPolicyService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<PaymentRefundView> listForPayment(UUID paymentId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        paymentTransactionRepository
+                .findByTenantIdAndId(tenantId, paymentId)
+                .orElseThrow(() -> new UnknownPaymentTransactionException(paymentId));
+        return paymentRefundRepository
+                .findByTenantIdAndPaymentTransactionIdOrderByRefundedAtAsc(tenantId, paymentId)
+                .stream()
+                .map(refund -> toView(tenantId, refund))
+                .toList();
     }
 
     @Transactional
@@ -75,12 +91,170 @@ public class PaymentRefundService {
         }
 
         validateCommand(command);
-        BigDecimal alreadyRefunded = paymentRefundRepository.sumRefundedAmount(tenantId, paymentId);
-        BigDecimal refundable = payment.getAmount().subtract(alreadyRefunded);
-        if (command.amount().compareTo(refundable) > 0) {
-            throw new RefundExceedsAvailableException(command.amount(), refundable);
+        RefundReservation reservation = computeReservation(tenantId, paymentId, payment);
+        if (command.amount().compareTo(reservation.refundable()) > 0) {
+            throw new RefundExceedsAvailableException(command.amount(), reservation.refundable());
         }
 
+        validateAllocationReversals(tenantId, paymentId, payment, command, reservation);
+
+        boolean requiresApproval = paymentRefundPolicyService.requiresApproval(tenantId);
+        UUID requesterId = paymentAccessContext.requireUserId(tenantId);
+        Instant now = Instant.now();
+
+        PaymentRefundEntity refund = new PaymentRefundEntity();
+        refund.setTenantId(tenantId);
+        refund.setPaymentTransactionId(paymentId);
+        refund.setAmount(command.amount());
+        refund.setReason(command.reason().trim());
+        if (command.idempotencyKey() != null && !command.idempotencyKey().isBlank()) {
+            refund.setIdempotencyKey(command.idempotencyKey().trim());
+        }
+        refund.setRefundedByUserId(requesterId);
+        refund.setRefundedAt(now);
+
+        if (requiresApproval) {
+            refund.setStatus(PaymentRefundEntity.STATUS_PENDING);
+        } else {
+            refund.setStatus(PaymentRefundEntity.STATUS_COMPLETED);
+            refund.setApprovedByUserId(requesterId);
+            refund.setApprovedAt(now);
+        }
+
+        try {
+            paymentRefundRepository.save(refund);
+        } catch (DataIntegrityViolationException ex) {
+            if (command.idempotencyKey() != null && !command.idempotencyKey().isBlank()) {
+                return manualPaymentRecordingService.get(paymentId);
+            }
+            throw ex;
+        }
+
+        saveAllocationRows(tenantId, refund.getId(), command.allocations());
+
+        if (requiresApproval) {
+            return manualPaymentRecordingService.get(paymentId);
+        }
+
+        applyCompletedRefund(tenantId, payment, refund);
+        return manualPaymentRecordingService.get(paymentId);
+    }
+
+    @Transactional
+    public ManualPaymentRecordingService.RecordedPayment approve(UUID paymentId, UUID refundId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID approverId = paymentAccessContext.requireUserId(tenantId);
+
+        PaymentRefundEntity refund = paymentRefundRepository
+                .findByTenantIdAndId(tenantId, refundId)
+                .orElseThrow(() -> new UnknownPaymentRefundException(refundId));
+        if (!refund.getPaymentTransactionId().equals(paymentId)) {
+            throw new UnknownPaymentRefundException(refundId);
+        }
+        if (!PaymentRefundEntity.STATUS_PENDING.equals(refund.getStatus())) {
+            throw new PaymentRefundNotPendingException(refundId);
+        }
+        if (approverId.equals(refund.getRefundedByUserId())) {
+            throw new PaymentRefundSelfApprovalException();
+        }
+
+        PaymentTransactionEntity payment = paymentTransactionRepository
+                .findByTenantIdAndId(tenantId, paymentId)
+                .orElseThrow(() -> new UnknownPaymentTransactionException(paymentId));
+
+        Instant now = Instant.now();
+        refund.setStatus(PaymentRefundEntity.STATUS_COMPLETED);
+        refund.setApprovedByUserId(approverId);
+        refund.setApprovedAt(now);
+        refund.setRefundedAt(now);
+
+        applyCompletedRefund(tenantId, payment, refund);
+        return manualPaymentRecordingService.get(paymentId);
+    }
+
+    @Transactional
+    public PaymentRefundView reject(UUID paymentId, UUID refundId, String reason) {
+        UUID tenantId = TenantContext.requireTenantId();
+        PaymentRefundEntity refund = paymentRefundRepository
+                .findByTenantIdAndId(tenantId, refundId)
+                .orElseThrow(() -> new UnknownPaymentRefundException(refundId));
+        if (!refund.getPaymentTransactionId().equals(paymentId)) {
+            throw new UnknownPaymentRefundException(refundId);
+        }
+        if (!PaymentRefundEntity.STATUS_PENDING.equals(refund.getStatus())) {
+            throw new PaymentRefundNotPendingException(refundId);
+        }
+
+        String trimmedReason = reason != null ? reason.trim() : "";
+        if (trimmedReason.isEmpty()) {
+            throw new IllegalArgumentException("reason is required");
+        }
+        if (trimmedReason.length() > 500) {
+            throw new IllegalArgumentException("reason must be at most 500 characters");
+        }
+
+        refund.setStatus(PaymentRefundEntity.STATUS_REJECTED);
+        refund.setRejectedByUserId(paymentAccessContext.requireUserId(tenantId));
+        refund.setRejectedAt(Instant.now());
+        refund.setRejectionReason(trimmedReason);
+        return toView(tenantId, refund);
+    }
+
+    private void applyCompletedRefund(UUID tenantId, PaymentTransactionEntity payment, PaymentRefundEntity refund) {
+        List<PaymentRefundAllocationEntity> allocationRows =
+                paymentRefundAllocationRepository.findByTenantIdAndPaymentRefundIdOrderByCreatedAtAsc(
+                        tenantId, refund.getId());
+
+        for (PaymentRefundAllocationEntity row : allocationRows) {
+            billingInvoicePaymentApi.reversePaymentAllocation(
+                    tenantId, row.getInvoiceId(), row.getReversedAmount());
+        }
+
+        BigDecimal totalRefunded =
+                paymentRefundRepository.sumCompletedRefundedAmount(tenantId, payment.getId());
+        if (totalRefunded.compareTo(payment.getAmount()) == 0) {
+            payment.setStatus(STATUS_REFUNDED);
+        } else {
+            payment.setStatus(STATUS_PARTIALLY_REFUNDED);
+        }
+
+        String ledgerReference = "REFUND:" + refund.getId();
+        financialLedgerService.recordPaymentRefund(
+                tenantId,
+                payment.getCustomerId(),
+                refund.getId(),
+                ledgerReference,
+                refund.getAmount(),
+                payment.getCurrencyCode(),
+                refund.getApprovedAt() != null ? refund.getApprovedAt() : refund.getRefundedAt());
+    }
+
+    private void saveAllocationRows(UUID tenantId, UUID refundId, List<RefundAllocationCommand> allocations) {
+        for (RefundAllocationCommand reversal : allocations) {
+            PaymentRefundAllocationEntity row = new PaymentRefundAllocationEntity();
+            row.setTenantId(tenantId);
+            row.setPaymentRefundId(refundId);
+            row.setInvoiceId(reversal.invoiceId());
+            row.setReversedAmount(reversal.reversedAmount());
+            paymentRefundAllocationRepository.save(row);
+        }
+    }
+
+    private RefundReservation computeReservation(
+            UUID tenantId, UUID paymentId, PaymentTransactionEntity payment) {
+        BigDecimal completedRefunded = paymentRefundRepository.sumCompletedRefundedAmount(tenantId, paymentId);
+        BigDecimal pendingRefunded = paymentRefundRepository.sumPendingRefundAmount(tenantId, paymentId);
+        BigDecimal reserved = completedRefunded.add(pendingRefunded);
+        BigDecimal refundable = payment.getAmount().subtract(reserved);
+        return new RefundReservation(refundable, completedRefunded, pendingRefunded);
+    }
+
+    private void validateAllocationReversals(
+            UUID tenantId,
+            UUID paymentId,
+            PaymentTransactionEntity payment,
+            RefundCommand command,
+            RefundReservation reservation) {
         List<PaymentAllocationEntity> allocations =
                 paymentAllocationRepository.findByTenantIdAndPaymentTransactionIdOrderByCreatedAtAsc(
                         tenantId, paymentId);
@@ -95,9 +269,11 @@ public class PaymentRefundService {
             if (allocated == null) {
                 throw InvalidPaymentRefundAllocationException.invoiceNotAllocated(reversal.invoiceId());
             }
-            BigDecimal alreadyReversed = paymentRefundAllocationRepository.sumReversedForPaymentInvoice(
+            BigDecimal completedReversed = paymentRefundAllocationRepository.sumCompletedReversedForPaymentInvoice(
                     tenantId, paymentId, reversal.invoiceId());
-            BigDecimal remaining = allocated.subtract(alreadyReversed);
+            BigDecimal pendingReversed = paymentRefundAllocationRepository.sumPendingReversedForPaymentInvoice(
+                    tenantId, paymentId, reversal.invoiceId());
+            BigDecimal remaining = allocated.subtract(completedReversed).subtract(pendingReversed);
             if (reversal.reversedAmount().compareTo(remaining) > 0) {
                 throw InvalidPaymentRefundAllocationException.reversalExceedsAllocation(reversal.invoiceId());
             }
@@ -115,61 +291,57 @@ public class PaymentRefundService {
         BigDecimal grossAllocated = allocations.stream()
                 .map(PaymentAllocationEntity::getAllocatedAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal unappliedBefore = payment.getAmount().subtract(grossAllocated).subtract(alreadyRefunded);
+        BigDecimal completedReversals =
+                paymentRefundAllocationRepository.sumCompletedReversedForPayment(tenantId, paymentId);
+        BigDecimal pendingReversals =
+                paymentRefundAllocationRepository.sumPendingReversedForPayment(tenantId, paymentId);
+        BigDecimal unappliedBefore = payment
+                .getAmount()
+                .subtract(grossAllocated)
+                .subtract(reservation.completedRefunded().subtract(completedReversals))
+                .subtract(reservation.pendingRefunded().subtract(pendingReversals));
         BigDecimal unappliedRefund = command.amount().subtract(reversalTotal);
         if (unappliedRefund.compareTo(unappliedBefore) > 0) {
-            throw new RefundExceedsAvailableException(command.amount(), refundable);
+            throw new RefundExceedsAvailableException(command.amount(), reservation.refundable());
         }
+    }
 
-        PaymentRefundEntity refund = new PaymentRefundEntity();
-        refund.setTenantId(tenantId);
-        refund.setPaymentTransactionId(paymentId);
-        refund.setAmount(command.amount());
-        refund.setReason(command.reason().trim());
-        if (command.idempotencyKey() != null && !command.idempotencyKey().isBlank()) {
-            refund.setIdempotencyKey(command.idempotencyKey().trim());
-        }
-        refund.setRefundedByUserId(paymentAccessContext.requireUserId(tenantId));
-        refund.setRefundedAt(Instant.now());
-
-        try {
-            paymentRefundRepository.save(refund);
-        } catch (DataIntegrityViolationException ex) {
-            if (command.idempotencyKey() != null && !command.idempotencyKey().isBlank()) {
-                return manualPaymentRecordingService.get(paymentId);
-            }
-            throw ex;
-        }
-
-        for (RefundAllocationCommand reversal : command.allocations()) {
-            billingInvoicePaymentApi.reversePaymentAllocation(
-                    tenantId, reversal.invoiceId(), reversal.reversedAmount());
-            PaymentRefundAllocationEntity row = new PaymentRefundAllocationEntity();
-            row.setTenantId(tenantId);
-            row.setPaymentRefundId(refund.getId());
-            row.setInvoiceId(reversal.invoiceId());
-            row.setReversedAmount(reversal.reversedAmount());
-            paymentRefundAllocationRepository.save(row);
-        }
-
-        BigDecimal totalRefunded = alreadyRefunded.add(command.amount());
-        if (totalRefunded.compareTo(payment.getAmount()) == 0) {
-            payment.setStatus(STATUS_REFUNDED);
-        } else {
-            payment.setStatus(STATUS_PARTIALLY_REFUNDED);
-        }
-
-        String ledgerReference = "REFUND:" + refund.getId();
-        financialLedgerService.recordPaymentRefund(
-                tenantId,
-                payment.getCustomerId(),
+    private PaymentRefundView toView(UUID tenantId, PaymentRefundEntity refund) {
+        List<PaymentRefundAllocationEntity> allocations =
+                paymentRefundAllocationRepository.findByTenantIdAndPaymentRefundIdOrderByCreatedAtAsc(
+                        tenantId, refund.getId());
+        List<RefundAllocationView> allocationViews = allocations.stream()
+                .map(row -> new RefundAllocationView(row.getInvoiceId(), row.getReversedAmount()))
+                .toList();
+        return new PaymentRefundView(
                 refund.getId(),
-                ledgerReference,
                 refund.getAmount(),
-                payment.getCurrencyCode(),
-                refund.getRefundedAt());
+                refund.getReason(),
+                refund.getStatus(),
+                refund.getRefundedByUserId(),
+                refund.getRefundedAt(),
+                refund.getApprovedByUserId(),
+                refund.getApprovedAt(),
+                refund.getRejectedByUserId(),
+                refund.getRejectedAt(),
+                refund.getRejectionReason(),
+                allocationViews);
+    }
 
-        return manualPaymentRecordingService.get(paymentId);
+    public static PaymentAmounts computePaymentAmounts(
+            PaymentTransactionEntity payment,
+            BigDecimal grossAllocated,
+            BigDecimal completedRefunded,
+            BigDecimal pendingRefunded,
+            BigDecimal completedReversals,
+            BigDecimal pendingReversals) {
+        BigDecimal netAllocated = grossAllocated.subtract(completedReversals);
+        BigDecimal unapplied = payment
+                .getAmount()
+                .subtract(grossAllocated)
+                .subtract(completedRefunded.subtract(completedReversals))
+                .subtract(pendingRefunded.subtract(pendingReversals));
+        return new PaymentAmounts(netAllocated, unapplied, completedRefunded);
     }
 
     private static void validateCommand(RefundCommand command) {
@@ -194,6 +366,26 @@ public class PaymentRefundService {
             }
         }
     }
+
+    private record RefundReservation(BigDecimal refundable, BigDecimal completedRefunded, BigDecimal pendingRefunded) {}
+
+    public record PaymentAmounts(BigDecimal allocatedAmount, BigDecimal unappliedAmount, BigDecimal refundedAmount) {}
+
+    public record RefundAllocationView(UUID invoiceId, BigDecimal reversedAmount) {}
+
+    public record PaymentRefundView(
+            UUID id,
+            BigDecimal amount,
+            String reason,
+            String status,
+            UUID requestedByUserId,
+            Instant requestedAt,
+            UUID approvedByUserId,
+            Instant approvedAt,
+            UUID rejectedByUserId,
+            Instant rejectedAt,
+            String rejectionReason,
+            List<RefundAllocationView> allocations) {}
 
     public record RefundAllocationCommand(UUID invoiceId, BigDecimal reversedAmount) {}
 

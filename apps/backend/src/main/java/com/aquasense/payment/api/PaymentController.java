@@ -17,7 +17,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -103,6 +105,18 @@ public class PaymentController {
         return PagedLedgerEntriesResponse.from(result);
     }
 
+    @GetMapping(value = "/ledger/export", produces = "text/csv")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.read')")
+    ResponseEntity<String> exportLedger(
+            @RequestParam(required = false) UUID customerId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        String csv = financialLedgerService.exportCsv(customerId, fromDate, toDate);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"financial-ledger.csv\"")
+                .body(csv);
+    }
+
     @GetMapping("/ledger/reconciliation")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.read')")
     LedgerReconciliationResponse ledgerReconciliation(
@@ -140,13 +154,13 @@ public class PaymentController {
                         .map(row -> new ManualPaymentRecordingService.AllocationCommand(
                                 row.invoiceId(), row.allocatedAmount()))
                         .toList()));
-        return PaymentDetailResponse.from(recorded);
+        return toDetailResponse(recorded.payment().getId(), recorded);
     }
 
     @GetMapping("/{paymentId}")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.read')")
     PaymentDetailResponse get(@PathVariable UUID paymentId) {
-        return PaymentDetailResponse.from(manualPaymentRecordingService.get(paymentId));
+        return toDetailResponse(paymentId, manualPaymentRecordingService.get(paymentId));
     }
 
     @PostMapping("/{paymentId}/allocations")
@@ -154,8 +168,10 @@ public class PaymentController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.record')")
     PaymentDetailResponse allocate(
             @PathVariable UUID paymentId, @Valid @RequestBody AdditionalAllocationRequest request) {
-        return PaymentDetailResponse.from(paymentAllocationService.allocateUnapplied(
-                paymentId, request.invoiceId(), request.allocatedAmount()));
+        return toDetailResponse(
+                paymentId,
+                paymentAllocationService.allocateUnapplied(
+                        paymentId, request.invoiceId(), request.allocatedAmount()));
     }
 
     @PostMapping("/{paymentId}/refunds")
@@ -163,17 +179,44 @@ public class PaymentController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.refund')")
     PaymentDetailResponse refund(
             @PathVariable UUID paymentId, @Valid @RequestBody RefundPaymentRequest request) {
-        return PaymentDetailResponse.from(paymentRefundService.refund(
+        return toDetailResponse(
                 paymentId,
-                new PaymentRefundService.RefundCommand(
-                        request.amount(),
-                        request.reason(),
-                        request.idempotencyKey(),
-                        (request.allocations() != null ? request.allocations() : List.<RefundAllocationRequest>of())
-                                .stream()
-                                .map(row -> new PaymentRefundService.RefundAllocationCommand(
-                                        row.invoiceId(), row.reversedAmount()))
-                                .toList())));
+                paymentRefundService.refund(
+                        paymentId,
+                        new PaymentRefundService.RefundCommand(
+                                request.amount(),
+                                request.reason(),
+                                request.idempotencyKey(),
+                                (request.allocations() != null
+                                                ? request.allocations()
+                                                : List.<RefundAllocationRequest>of())
+                                        .stream()
+                                        .map(row -> new PaymentRefundService.RefundAllocationCommand(
+                                                row.invoiceId(), row.reversedAmount()))
+                                        .toList())));
+    }
+
+    @PostMapping("/{paymentId}/refunds/{refundId}/approve")
+    @ResponseStatus(HttpStatus.OK)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.refund.approve')")
+    PaymentDetailResponse approveRefund(@PathVariable UUID paymentId, @PathVariable UUID refundId) {
+        return toDetailResponse(paymentId, paymentRefundService.approve(paymentId, refundId));
+    }
+
+    @PostMapping("/{paymentId}/refunds/{refundId}/reject")
+    @ResponseStatus(HttpStatus.OK)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.refund.approve')")
+    PaymentRefundResponse rejectRefund(
+            @PathVariable UUID paymentId,
+            @PathVariable UUID refundId,
+            @Valid @RequestBody RejectRefundRequest request) {
+        return PaymentRefundResponse.from(paymentRefundService.reject(paymentId, refundId, request.reason()));
+    }
+
+    private PaymentDetailResponse toDetailResponse(
+            UUID paymentId, ManualPaymentRecordingService.RecordedPayment recorded) {
+        List<PaymentRefundService.PaymentRefundView> refunds = paymentRefundService.listForPayment(paymentId);
+        return PaymentDetailResponse.from(recorded, refunds);
     }
 
     public record RecordManualPaymentRequest(
@@ -197,6 +240,8 @@ public class PaymentController {
 
     public record RefundAllocationRequest(@NotNull UUID invoiceId, @NotNull BigDecimal reversedAmount) {}
 
+    public record RejectRefundRequest(@NotBlank @Size(max = 500) String reason) {}
+
     public record PaymentDetailResponse(
             UUID id,
             UUID customerId,
@@ -212,9 +257,12 @@ public class PaymentController {
             BigDecimal refundedAmount,
             UUID recordedByUserId,
             Instant createdAt,
-            List<PaymentAllocationResponse> allocations) {
+            List<PaymentAllocationResponse> allocations,
+            List<PaymentRefundResponse> refunds) {
 
-        static PaymentDetailResponse from(ManualPaymentRecordingService.RecordedPayment recorded) {
+        static PaymentDetailResponse from(
+                ManualPaymentRecordingService.RecordedPayment recorded,
+                List<PaymentRefundService.PaymentRefundView> refunds) {
             PaymentTransactionEntity payment = recorded.payment();
             return new PaymentDetailResponse(
                     payment.getId(),
@@ -231,9 +279,45 @@ public class PaymentController {
                     recorded.refundedAmount(),
                     payment.getRecordedByUserId(),
                     payment.getCreatedAt(),
-                    recorded.allocations().stream().map(PaymentAllocationResponse::from).toList());
+                    recorded.allocations().stream().map(PaymentAllocationResponse::from).toList(),
+                    refunds.stream().map(PaymentRefundResponse::from).toList());
         }
     }
+
+    public record PaymentRefundResponse(
+            UUID id,
+            BigDecimal amount,
+            String reason,
+            String status,
+            UUID requestedByUserId,
+            Instant requestedAt,
+            UUID approvedByUserId,
+            Instant approvedAt,
+            UUID rejectedByUserId,
+            Instant rejectedAt,
+            String rejectionReason,
+            List<RefundAllocationResponse> allocations) {
+
+        static PaymentRefundResponse from(PaymentRefundService.PaymentRefundView view) {
+            return new PaymentRefundResponse(
+                    view.id(),
+                    view.amount(),
+                    view.reason(),
+                    view.status(),
+                    view.requestedByUserId(),
+                    view.requestedAt(),
+                    view.approvedByUserId(),
+                    view.approvedAt(),
+                    view.rejectedByUserId(),
+                    view.rejectedAt(),
+                    view.rejectionReason(),
+                    view.allocations().stream()
+                            .map(row -> new RefundAllocationResponse(row.invoiceId(), row.reversedAmount()))
+                            .toList());
+        }
+    }
+
+    public record RefundAllocationResponse(UUID invoiceId, BigDecimal reversedAmount) {}
 
     public record PagedPaymentsResponse(
             List<PaymentSummaryResponse> content,

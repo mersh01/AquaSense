@@ -63,18 +63,19 @@
 - **Receivables aging (FR-PAY-007 partial)**: `BillingReceivablesQueryApi`; `GET /api/v1/payments/receivables/aging` (`payment.read`, optional `customerId` / `asOfDate`); buckets from issued invoice `balanceDue` vs `dueDate`; admin Payments aging panel; `PaymentReceivablesAgingIntegrationTest` + tenant header isolation.
 - **Collections summary (FR-PAY-007 partial)**: `GET /api/v1/payments/collections/summary` sums verified payments by `receivedAt` (default rolling 30 days in tenant timezone); optional `customerId`; Payments page collections card.
 - **Payment refunds (FR-PAY-005 partial)**: `V031` immutable `payment_refunds` + `payment_refund_allocations`; `POST /api/v1/payments/{id}/refunds` (`payment.refund`); reverses invoice `paid_amount` via `BillingInvoicePaymentApi.reversePaymentAllocation`; statuses `PARTIALLY_REFUNDED`/`REFUNDED`; net allocated/unapplied on payment reads; web unapplied refund form; `PaymentRefundIntegrationTest`.
-- **Financial ledger (FR-PAY-006 partial)**: `V032` `financial_ledger_entries`; invoice issue/cancel events + payment/refund recording; `GET /api/v1/payments/ledger` + `GET /api/v1/payments/ledger/reconciliation`; Payments page ledger/reconciliation panel; `PaymentFinancialLedgerIntegrationTest`.
+- **Financial ledger (FR-PAY-006 partial)**: `V032` `financial_ledger_entries`; invoice issue/cancel events + payment/refund recording; `GET /api/v1/payments/ledger` + `GET /api/v1/payments/ledger/reconciliation` + `GET /api/v1/payments/ledger/export` (CSV, 5k rows); Payments page ledger/reconciliation panel + CSV download; `PaymentFinancialLedgerIntegrationTest`.
+- **Refund approval (FR-PAY-005 / FR-IAM-009 partial)**: `V033` refund `status` (`PENDING`/`COMPLETED`/`REJECTED`); tenant `general.paymentRefundsRequireApproval`; `POST .../refunds/{id}/approve|reject` (`payment.refund.approve`); pending reserves balance without invoice reversal; payment detail includes `refunds[]`; web approve/reject + allocation-reversal refund form; `PaymentRefundIntegrationTest` maker-checker case.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (95 tests) |
-| Web `typecheck` | **Passed** (financial ledger UI) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (96 tests) |
+| Web `typecheck` | **Passed** (refund approval + ledger export UI) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. Refund approval workflow; allocation-reversal refund UI; ledger export; extended protocol validation.
+4. Production payment gateways (OQ-07); extended protocol validation; receivables org-scoped drill-down.

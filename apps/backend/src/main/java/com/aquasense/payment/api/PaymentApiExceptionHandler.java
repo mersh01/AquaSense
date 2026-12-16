@@ -11,6 +11,9 @@ import com.aquasense.payment.application.InvalidPaymentRefundAllocationException
 import com.aquasense.payment.application.PaymentNotRefundableException;
 import com.aquasense.payment.application.RefundExceedsAvailableException;
 import com.aquasense.payment.application.PaymentSandboxCallbackDisabledException;
+import com.aquasense.payment.application.PaymentRefundNotPendingException;
+import com.aquasense.payment.application.PaymentRefundSelfApprovalException;
+import com.aquasense.payment.application.UnknownPaymentRefundException;
 import com.aquasense.payment.application.UnknownPaymentTransactionException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -51,6 +54,35 @@ public class PaymentApiExceptionHandler {
         problem.setType(URI.create("https://api.aquasense.local/problems/payment.invalid_request"));
         problem.setInstance(URI.create(request.getRequestURI()));
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+    }
+
+    @ExceptionHandler(UnknownPaymentRefundException.class)
+    ResponseEntity<ProblemDetail> handleRefundNotFound(UnknownPaymentRefundException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle(HttpStatus.NOT_FOUND.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/payment.refund_not_found"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+    }
+
+    @ExceptionHandler(PaymentRefundSelfApprovalException.class)
+    ResponseEntity<ProblemDetail> handleRefundSelfApproval(
+            PaymentRefundSelfApprovalException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/payment.refund_self_approval"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+    }
+
+    @ExceptionHandler(PaymentRefundNotPendingException.class)
+    ResponseEntity<ProblemDetail> handleRefundNotPending(
+            PaymentRefundNotPendingException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/payment.refund_not_pending"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
     }
 
     @ExceptionHandler(UnknownPaymentTransactionException.class)

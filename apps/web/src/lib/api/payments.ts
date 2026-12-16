@@ -7,6 +7,26 @@ export type PaymentAllocation = {
   createdAt: string;
 };
 
+export type PaymentRefundAllocation = {
+  invoiceId: string;
+  reversedAmount: string;
+};
+
+export type PaymentRefund = {
+  id: string;
+  amount: string;
+  reason: string;
+  status: string;
+  requestedByUserId: string;
+  requestedAt: string;
+  approvedByUserId: string | null;
+  approvedAt: string | null;
+  rejectedByUserId: string | null;
+  rejectedAt: string | null;
+  rejectionReason: string | null;
+  allocations: PaymentRefundAllocation[];
+};
+
 export type PaymentDetail = {
   id: string;
   customerId: string;
@@ -23,6 +43,7 @@ export type PaymentDetail = {
   recordedByUserId: string;
   createdAt: string;
   allocations: PaymentAllocation[];
+  refunds: PaymentRefund[];
 };
 
 async function tenantFetch(
@@ -108,6 +129,28 @@ export type LedgerReconciliation = {
   agingOutstanding: string;
   difference: string;
 };
+
+export async function downloadLedgerExport(tenantId: string, options?: { customerId?: string }): Promise<void> {
+  const params = new URLSearchParams();
+  if (options?.customerId) {
+    params.set("customerId", options.customerId);
+  }
+  const query = params.toString();
+  const response = await tenantFetch(
+    tenantId,
+    query ? `payments/ledger/export?${query}` : "payments/ledger/export",
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to export ledger (${response.status})`);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "financial-ledger.csv";
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
 
 export async function listLedgerEntries(
   tenantId: string,
@@ -259,6 +302,41 @@ export async function refundPayment(
     throw new Error(text || `Refund failed (${response.status})`);
   }
   return response.json() as Promise<PaymentDetail>;
+}
+
+export async function approvePaymentRefund(
+  tenantId: string,
+  paymentId: string,
+  refundId: string,
+): Promise<PaymentDetail> {
+  const response = await tenantFetch(
+    tenantId,
+    `payments/${paymentId}/refunds/${refundId}/approve`,
+    { method: "POST" },
+  );
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Refund approval failed (${response.status})`);
+  }
+  return response.json() as Promise<PaymentDetail>;
+}
+
+export async function rejectPaymentRefund(
+  tenantId: string,
+  paymentId: string,
+  refundId: string,
+  reason: string,
+): Promise<PaymentRefund> {
+  const response = await tenantFetch(tenantId, `payments/${paymentId}/refunds/${refundId}/reject`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason }),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Refund rejection failed (${response.status})`);
+  }
+  return response.json() as Promise<PaymentRefund>;
 }
 
 export async function recordManualPayment(

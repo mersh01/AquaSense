@@ -24,6 +24,8 @@ public final class TenantSettingsDefaults {
                         0,
                         "billingAdjustmentsRequireApproval",
                         false,
+                        "paymentRefundsRequireApproval",
+                        false,
                         "paymentSandboxCallbackSecret",
                         ""));
         defaults.put(KEY_ORGANIZATION, Map.of("maxHierarchyDepth", 10));

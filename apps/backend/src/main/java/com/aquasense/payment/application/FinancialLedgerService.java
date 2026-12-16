@@ -9,6 +9,7 @@ import com.aquasense.shared.events.InvoiceIssuedForLedgerEvent;
 import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -126,6 +127,43 @@ public class FinancialLedgerService {
         Instant toExclusive = effectiveTo.plusDays(1).atStartOfDay(zone).toInstant();
         return ledgerEntryRepository.findInEffectiveRange(
                 tenantId, customerId, fromInstant, toExclusive, pageable);
+    }
+
+    public static final int MAX_LEDGER_EXPORT_ROWS = 5_000;
+
+    @Transactional(readOnly = true)
+    public String exportCsv(UUID customerId, LocalDate fromDate, LocalDate toDate) {
+        Page<FinancialLedgerEntryEntity> page =
+                list(customerId, fromDate, toDate, PageRequest.of(0, MAX_LEDGER_EXPORT_ROWS));
+        StringBuilder csv = new StringBuilder();
+        csv.append("id,customerId,entryType,signedAmount,currencyCode,referenceCode,effectiveAt\n");
+        for (FinancialLedgerEntryEntity entry : page.getContent()) {
+            csv.append(entry.getId())
+                    .append(',')
+                    .append(entry.getCustomerId())
+                    .append(',')
+                    .append(escapeCsv(entry.getEntryType()))
+                    .append(',')
+                    .append(entry.getSignedAmount())
+                    .append(',')
+                    .append(escapeCsv(entry.getCurrencyCode()))
+                    .append(',')
+                    .append(escapeCsv(entry.getReferenceCode()))
+                    .append(',')
+                    .append(entry.getEffectiveAt())
+                    .append('\n');
+        }
+        return csv.toString();
+    }
+
+    private static String escapeCsv(String value) {
+        if (value == null) {
+            return "";
+        }
+        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
+            return "\"" + value.replace("\"", "\"\"") + "\"";
+        }
+        return value;
     }
 
     @Transactional(readOnly = true)

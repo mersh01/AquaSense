@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  downloadLedgerExport,
   getCollectionSummary,
   getLedgerReconciliation,
   getReceivablesAging,
@@ -91,6 +92,21 @@ export default function PaymentsPage() {
             {reconciliation.difference}).
           </p>
         </section>
+      ) : null}
+      {tenantId && reconciliation ? (
+        <p className="text-sm">
+          <button
+            type="button"
+            className="text-sky-800 hover:underline"
+            onClick={() => {
+              void downloadLedgerExport(tenantId).catch((err) =>
+                setError(err instanceof Error ? err.message : "Export failed"),
+              );
+            }}
+          >
+            Download ledger CSV (up to 5,000 rows)
+          </button>
+        </p>
       ) : null}
       {ledgerEntries.length ? (
         <section className="rounded border border-slate-200 bg-slate-50 p-4 text-sm">

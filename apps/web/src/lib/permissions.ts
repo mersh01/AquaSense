@@ -27,6 +27,7 @@ export const Permission = {
   paymentRead: "payment.read",
   paymentRecord: "payment.record",
   paymentRefund: "payment.refund",
+  paymentRefundApprove: "payment.refund.approve",
   tariffRead: "tariff.read",
 } as const;
 

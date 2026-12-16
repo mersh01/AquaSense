@@ -1,7 +1,14 @@
 "use client";
 
 import { listInvoices, type InvoiceSummary } from "@/lib/api/billing";
-import { allocatePayment, getPayment, refundPayment, type PaymentDetail } from "@/lib/api/payments";
+import {
+  allocatePayment,
+  approvePaymentRefund,
+  getPayment,
+  refundPayment,
+  rejectPaymentRefund,
+  type PaymentDetail,
+} from "@/lib/api/payments";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
@@ -18,8 +25,14 @@ export default function PaymentDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [canAllocate, setCanAllocate] = useState(false);
   const [canRefund, setCanRefund] = useState(false);
+  const [canApproveRefund, setCanApproveRefund] = useState(false);
   const [refundReason, setRefundReason] = useState("");
   const [refundAmount, setRefundAmount] = useState("");
+  const [reversalInvoiceId, setReversalInvoiceId] = useState("");
+  const [reversalAmount, setReversalAmount] = useState("");
+  const [reversalReason, setReversalReason] = useState("");
+  const [rejectReason, setRejectReason] = useState("");
+  const [actingRefundId, setActingRefundId] = useState<string | null>(null);
   const [invoiceId, setInvoiceId] = useState("");
   const [allocateAmount, setAllocateAmount] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -45,6 +58,7 @@ export default function PaymentDetailPage() {
         const codes = permissions?.permissionCodes ?? [];
         setCanAllocate(permissions === null || hasPermission(codes, Permission.paymentRecord));
         setCanRefund(permissions === null || hasPermission(codes, Permission.paymentRefund));
+        setCanApproveRefund(permissions === null || hasPermission(codes, Permission.paymentRefundApprove));
       })
       .catch((loadError) =>
         setError(loadError instanceof Error ? loadError.message : "Failed to load payment"),
@@ -102,6 +116,197 @@ export default function PaymentDetailPage() {
               </ul>
             )}
           </section>
+          {payment.refunds?.length ? (
+            <section className="space-y-2">
+              <h2 className="text-lg font-medium text-slate-900">Refunds</h2>
+              <ul className="space-y-2 text-sm">
+                {payment.refunds.map((row) => (
+                  <li key={row.id} className="rounded border border-slate-200 p-3">
+                    <p>
+                      {row.status} · {row.amount} · {row.reason}
+                    </p>
+                    <p className="text-xs text-slate-600">Requested {row.requestedAt}</p>
+                    {row.allocations.length > 0 ? (
+                      <ul className="mt-1 text-xs text-slate-600">
+                        {row.allocations.map((allocation) => (
+                          <li key={`${row.id}-${allocation.invoiceId}`}>
+                            Reverse {allocation.reversedAmount} on{" "}
+                            <span className="font-mono">{allocation.invoiceId}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {row.status === "PENDING" && canApproveRefund ? (
+                      <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          className="rounded bg-emerald-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-900 disabled:opacity-50"
+                          onClick={() => {
+                            if (!tenantId) {
+                              return;
+                            }
+                            setSubmitting(true);
+                            setError(null);
+                            void approvePaymentRefund(tenantId, paymentId, row.id)
+                              .then(() => reload(tenantId, paymentId))
+                              .catch((submitError) =>
+                                setError(
+                                  submitError instanceof Error
+                                    ? submitError.message
+                                    : "Approval failed",
+                                ),
+                              )
+                              .finally(() => setSubmitting(false));
+                          }}
+                        >
+                          Approve
+                        </button>
+                        <div className="flex flex-1 flex-col gap-1">
+                          <input
+                            type="text"
+                            className="rounded border border-slate-300 px-2 py-1 text-xs"
+                            placeholder="Rejection reason"
+                            value={actingRefundId === row.id ? rejectReason : ""}
+                            onChange={(event) => {
+                              setActingRefundId(row.id);
+                              setRejectReason(event.target.value);
+                            }}
+                          />
+                          <button
+                            type="button"
+                            disabled={submitting || actingRefundId !== row.id || !rejectReason.trim()}
+                            className="rounded bg-slate-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                            onClick={() => {
+                              if (!tenantId || actingRefundId !== row.id) {
+                                return;
+                              }
+                              setSubmitting(true);
+                              setError(null);
+                              void rejectPaymentRefund(tenantId, paymentId, row.id, rejectReason.trim())
+                                .then(() => reload(tenantId, paymentId))
+                                .then(() => {
+                                  setRejectReason("");
+                                  setActingRefundId(null);
+                                })
+                                .catch((submitError) =>
+                                  setError(
+                                    submitError instanceof Error
+                                      ? submitError.message
+                                      : "Rejection failed",
+                                  ),
+                                )
+                                .finally(() => setSubmitting(false));
+                            }}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {canRefund &&
+          payment.status !== "REFUNDED" &&
+          payment.allocations.length > 0 ? (
+            <section className="space-y-3 rounded-md border border-amber-200 p-4">
+              <h2 className="text-lg font-medium text-slate-900">Refund with allocation reversal</h2>
+              <p className="text-sm text-slate-600">
+                Reverse part or all of an invoice allocation. Total refund amount must be at least the reversed
+                allocation (any excess comes from unapplied balance).
+              </p>
+              <form
+                className="flex flex-col gap-3 sm:max-w-md"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!tenantId) {
+                    return;
+                  }
+                  setSubmitting(true);
+                  setError(null);
+                  void refundPayment(tenantId, paymentId, {
+                    amount: refundAmount,
+                    reason: reversalReason,
+                    allocations: reversalInvoiceId
+                      ? [{ invoiceId: reversalInvoiceId, reversedAmount: reversalAmount }]
+                      : [],
+                  })
+                    .then(() => reload(tenantId, paymentId))
+                    .then(() => {
+                      setReversalInvoiceId("");
+                      setReversalAmount("");
+                      setReversalReason("");
+                      setRefundAmount("");
+                    })
+                    .catch((submitError) =>
+                      setError(submitError instanceof Error ? submitError.message : "Refund failed"),
+                    )
+                    .finally(() => setSubmitting(false));
+                }}
+              >
+                <label className="text-sm">
+                  <span className="mb-1 block text-slate-700">Allocated invoice</span>
+                  <select
+                    className="w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-xs"
+                    value={reversalInvoiceId}
+                    onChange={(event) => setReversalInvoiceId(event.target.value)}
+                    required
+                  >
+                    <option value="">Select allocation…</option>
+                    {payment.allocations.map((row) => (
+                      <option key={row.id} value={row.invoiceId}>
+                        {row.invoiceId} · allocated {row.allocatedAmount}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-sm">
+                  <span className="mb-1 block text-slate-700">Reversed allocation amount</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    className="w-full rounded border border-slate-300 px-2 py-1.5"
+                    value={reversalAmount}
+                    onChange={(event) => setReversalAmount(event.target.value)}
+                    required
+                  />
+                </label>
+                <label className="text-sm">
+                  <span className="mb-1 block text-slate-700">Total refund amount</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    className="w-full rounded border border-slate-300 px-2 py-1.5"
+                    value={refundAmount}
+                    onChange={(event) => setRefundAmount(event.target.value)}
+                    placeholder={reversalAmount || "Same as reversal if fully allocated refund"}
+                    required
+                  />
+                </label>
+                <label className="text-sm">
+                  <span className="mb-1 block text-slate-700">Reason</span>
+                  <input
+                    type="text"
+                    className="w-full rounded border border-slate-300 px-2 py-1.5"
+                    value={reversalReason}
+                    onChange={(event) => setReversalReason(event.target.value)}
+                    required
+                    maxLength={500}
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded bg-amber-800 px-3 py-2 text-sm font-medium text-white hover:bg-amber-900 disabled:opacity-50"
+                >
+                  {submitting ? "Submitting…" : "Request refund"}
+                </button>
+              </form>
+            </section>
+          ) : null}
           {canRefund &&
           payment.status !== "REFUNDED" &&
           Number.parseFloat(payment.unappliedAmount) > 0 ? (

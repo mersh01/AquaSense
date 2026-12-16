@@ -29,6 +29,9 @@ class TenantSettingsQueryServiceTest {
                         Map.of("billingAdjustmentsRequireApproval", true)))
                 .isTrue();
         assertThat(TenantSettingsQueryService.parseAdjustmentsRequireApproval(Map.of())).isFalse();
+        assertThat(TenantSettingsQueryService.parsePaymentRefundsRequireApproval(
+                        Map.of("paymentRefundsRequireApproval", true)))
+                .isTrue();
 
         assertThat(TenantSettingsQueryService.parseVatRatePercent(Map.of("billingVatRatePercent", 150)))
                 .isEqualByComparingTo("100");

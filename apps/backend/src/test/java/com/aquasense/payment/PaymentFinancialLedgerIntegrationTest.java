@@ -123,6 +123,17 @@ class PaymentFinancialLedgerIntegrationTest extends PostgresIntegrationTest {
                         .get("difference")
                         .decimalValue())
                 .isEqualByComparingTo("0.00");
+
+        String exportCsv = mockMvc.perform(get("/api/v1/payments/ledger/export")
+                        .queryParam("customerId", customerId.toString())
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(exportCsv).contains("INVOICE_RECEIVABLE");
+        assertThat(exportCsv).contains("PAYMENT_COLLECTION");
     }
 
     private UUID issueInvoice() throws Exception {

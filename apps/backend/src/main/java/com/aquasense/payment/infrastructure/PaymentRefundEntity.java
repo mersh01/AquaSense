@@ -14,6 +14,10 @@ import java.util.UUID;
 @Table(name = "payment_refunds")
 public class PaymentRefundEntity {
 
+    public static final String STATUS_PENDING = "PENDING";
+    public static final String STATUS_COMPLETED = "COMPLETED";
+    public static final String STATUS_REJECTED = "REJECTED";
+
     @Id
     private UUID id;
 
@@ -40,6 +44,24 @@ public class PaymentRefundEntity {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
+
+    @Column(nullable = false, length = 30)
+    private String status = STATUS_COMPLETED;
+
+    @Column(name = "approved_by_user_id")
+    private UUID approvedByUserId;
+
+    @Column(name = "approved_at")
+    private Instant approvedAt;
+
+    @Column(name = "rejected_by_user_id")
+    private UUID rejectedByUserId;
+
+    @Column(name = "rejected_at")
+    private Instant rejectedAt;
+
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
 
     public UUID getId() {
         return id;
@@ -103,6 +125,54 @@ public class PaymentRefundEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
+
+    public UUID getApprovedByUserId() {
+        return approvedByUserId;
+    }
+
+    public void setApprovedByUserId(UUID approvedByUserId) {
+        this.approvedByUserId = approvedByUserId;
+    }
+
+    public Instant getApprovedAt() {
+        return approvedAt;
+    }
+
+    public void setApprovedAt(Instant approvedAt) {
+        this.approvedAt = approvedAt;
+    }
+
+    public UUID getRejectedByUserId() {
+        return rejectedByUserId;
+    }
+
+    public void setRejectedByUserId(UUID rejectedByUserId) {
+        this.rejectedByUserId = rejectedByUserId;
+    }
+
+    public Instant getRejectedAt() {
+        return rejectedAt;
+    }
+
+    public void setRejectedAt(Instant rejectedAt) {
+        this.rejectedAt = rejectedAt;
+    }
+
+    public String getRejectionReason() {
+        return rejectionReason;
+    }
+
+    public void setRejectionReason(String rejectionReason) {
+        this.rejectionReason = rejectionReason;
     }
 
     @PrePersist

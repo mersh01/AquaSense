@@ -49,15 +49,21 @@ public class PaymentTransactionQueryService {
     private PaymentSummary toSummary(UUID tenantId, PaymentTransactionEntity payment) {
         BigDecimal grossAllocated =
                 paymentAllocationRepository.sumAllocatedAmountByPayment(tenantId, payment.getId());
-        BigDecimal totalRefunded = paymentRefundRepository.sumRefundedAmount(tenantId, payment.getId());
-        BigDecimal reversedAllocations =
-                paymentRefundAllocationRepository.sumReversedForPayment(tenantId, payment.getId());
-        BigDecimal netAllocated = grossAllocated.subtract(reversedAllocations);
-        BigDecimal unapplied = payment
-                .getAmount()
-                .subtract(grossAllocated)
-                .subtract(totalRefunded.subtract(reversedAllocations));
-        return new PaymentSummary(payment, netAllocated, unapplied, totalRefunded);
+        BigDecimal completedRefunded = paymentRefundRepository.sumCompletedRefundedAmount(tenantId, payment.getId());
+        BigDecimal pendingRefunded = paymentRefundRepository.sumPendingRefundAmount(tenantId, payment.getId());
+        BigDecimal completedReversals =
+                paymentRefundAllocationRepository.sumCompletedReversedForPayment(tenantId, payment.getId());
+        BigDecimal pendingReversals =
+                paymentRefundAllocationRepository.sumPendingReversedForPayment(tenantId, payment.getId());
+        PaymentRefundService.PaymentAmounts amounts = PaymentRefundService.computePaymentAmounts(
+                payment,
+                grossAllocated,
+                completedRefunded,
+                pendingRefunded,
+                completedReversals,
+                pendingReversals);
+        return new PaymentSummary(
+                payment, amounts.allocatedAmount(), amounts.unappliedAmount(), amounts.refundedAmount());
     }
 
     public record PaymentSummary(
