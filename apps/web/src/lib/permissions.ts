@@ -54,6 +54,9 @@ export const Permission = {
   portalAccountSelfRead: "portal.account.self.read",
   portalConsumptionSelfRead: "portal.consumption.self.read",
   portalInvoiceSelfRead: "portal.invoice.self.read",
+  alertRead: "alert.read",
+  alertCreate: "alert.create",
+  alertManage: "alert.manage",
 } as const;
 
 export function hasPermission(

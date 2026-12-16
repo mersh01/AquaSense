@@ -87,13 +87,14 @@
 - **Support ticket links (FR-SUP-003 partial)**: `V045` `support_ticket_links`; `GET|POST|DELETE /api/v1/support/tickets/{id}/links`; validates customer/connection alignment; masks target details without module read permission; `BillingInvoiceQueryApi`, `MaintenanceWorkOrderQueryApi`; `SupportTicketLinkIntegrationTest`; web ticket detail link panel.
 - **Customer self-service tickets & support SLA (FR-SUP-001, FR-SUP-004, FR-MNT-005 partial)**: `V046` `customer_user_links` + `support_tickets` SLA due timestamps; `/api/v1/me/support/tickets`; `CustomerSupportTicketIntegrationTest`, `SupportTicketSlaIntegrationTest`; preventive schedule deactivate UI on `/admin/maintenance`.
 - **Customer portal (FR-POR-001 partial)**: `V047` portal self-read permissions; `portal` module `/api/v1/me/portal/account`, `/consumption`, `/invoices`, `/invoices/{id}`; cross-customer access blocked (404); `CustomerPortalIntegrationTest`; web `/portal` page.
+- **Operational alerts (FR-ALT-001, FR-ALT-002)**: `V049` `alerts` + `alert_history` with RLS; `alert` module `/api/v1/alerts` (active `dedupeKey` deduplication, assign, acknowledge, escalate, resolve, history); `AlertIntegrationTest`; web `/admin/alerts`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (122 tests) |
-| Web `lint` + `typecheck` | **Passed** (customer portal `/portal`) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (123 tests) |
+| Web `lint` + `typecheck` | **Passed** (alerts `/admin/alerts` + portal `/portal`) |
 
 ## Next tasks
 

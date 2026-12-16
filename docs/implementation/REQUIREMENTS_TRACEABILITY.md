@@ -101,8 +101,8 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-GIS-002 | The system shall display authorized customers, meters, assets and work orders on maps. | F | GIS | 11 | NOT_STARTED | — |
 | FR-GIS-003 | The system shall support bounding-box queries, clustering and organization filters. | F | GIS | 11 | NOT_STARTED | — |
 | FR-GIS-004 | The system shall record location source, accuracy and update history where available. | F | GIS | 11 | NOT_STARTED | — |
-| FR-ALT-001 | The system shall create alerts for configured telemetry or operational exceptions with severity and status. | M | ALT | 7 | NOT_STARTED | — |
-| FR-ALT-002 | The system shall assign, acknowledge, escalate and resolve alerts with history. | F | ALT | 7 | NOT_STARTED | — |
+| FR-ALT-001 | The system shall create alerts for configured telemetry or operational exceptions with severity and status. | M | ALT | 7 | PARTIAL | `V049` `alerts` + `alert` module `/api/v1/alerts` with active `dedupe_key` deduplication; `AlertIntegrationTest`; web `/admin/alerts` |
+| FR-ALT-002 | The system shall assign, acknowledge, escalate and resolve alerts with history. | F | ALT | 7 | VERIFIED | `V049` `alert_history` + `/api/v1/alerts/{id}/{assign,acknowledge,escalate,resolve,history}`; `AlertIntegrationTest`; web `/admin/alerts` |
 | FR-ALT-003 | The system shall send approved email, SMS, push or in-app notifications through adapters. | F | ALT | 7 | NOT_STARTED | — |
 | FR-ALT-004 | The system shall respect recipient authorization, preferences and required operational notices. | F | ALT | 7 | NOT_STARTED | — |
 | FR-REP-001 | The system shall show scoped customer, connection, meter, consumption and billing indicators. | M | REP | 7 | NOT_STARTED | — |
