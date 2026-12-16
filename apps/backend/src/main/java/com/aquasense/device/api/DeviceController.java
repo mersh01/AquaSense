@@ -1,6 +1,7 @@
 package com.aquasense.device.api;
 
 import com.aquasense.device.application.DeviceCredentialProvisioningService;
+import com.aquasense.device.application.DeviceInstallLocationService;
 import com.aquasense.device.application.DeviceRegistryService;
 import com.aquasense.device.infrastructure.DeviceCredentialEntity;
 import com.aquasense.device.infrastructure.DeviceEntity;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -36,14 +38,17 @@ public class DeviceController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final DeviceRegistryService deviceRegistryService;
+    private final DeviceInstallLocationService deviceInstallLocationService;
     private final DeviceCredentialProvisioningService credentialProvisioningService;
     private final DeviceModelRepository deviceModelRepository;
 
     public DeviceController(
             DeviceRegistryService deviceRegistryService,
+            DeviceInstallLocationService deviceInstallLocationService,
             DeviceCredentialProvisioningService credentialProvisioningService,
             DeviceModelRepository deviceModelRepository) {
         this.deviceRegistryService = deviceRegistryService;
+        this.deviceInstallLocationService = deviceInstallLocationService;
         this.credentialProvisioningService = credentialProvisioningService;
         this.deviceModelRepository = deviceModelRepository;
     }
@@ -99,6 +104,25 @@ public class DeviceController {
                 deviceRegistryService.updateDevice(deviceId, request.status(), request.firmwareVersion());
         return DeviceResponse.from(updated);
     }
+
+    @PatchMapping("/devices/{deviceId}/install-location")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('device.update')")
+    DeviceResponse updateInstallLocation(
+            @PathVariable UUID deviceId, @Valid @RequestBody UpdateInstallLocationRequest request) {
+        deviceInstallLocationService.updateInstallLocation(
+                deviceId,
+                request.latitude(),
+                request.longitude(),
+                request.locationSource(),
+                request.accuracyMeters());
+        return DeviceResponse.from(deviceRegistryService.getDevice(deviceId));
+    }
+
+    public record UpdateInstallLocationRequest(
+            @NotNull BigDecimal latitude,
+            @NotNull BigDecimal longitude,
+            String locationSource,
+            BigDecimal accuracyMeters) {}
 
     public record RegisterDeviceRequest(
             @NotNull UUID deviceModelId,
@@ -161,7 +185,11 @@ public class DeviceController {
             String externalDeviceId,
             String status,
             String firmwareVersion,
-            java.time.Instant lastSeenAt) {
+            java.time.Instant lastSeenAt,
+            BigDecimal installLatitude,
+            BigDecimal installLongitude,
+            String installLocationSource,
+            BigDecimal installLocationAccuracyMeters) {
         static DeviceResponse from(DeviceEntity entity) {
             return new DeviceResponse(
                     entity.getId(),
@@ -170,7 +198,11 @@ public class DeviceController {
                     entity.getExternalDeviceId(),
                     entity.getStatus(),
                     entity.getFirmwareVersion(),
-                    entity.getLastSeenAt());
+                    entity.getLastSeenAt(),
+                    entity.getInstallLatitude(),
+                    entity.getInstallLongitude(),
+                    entity.getInstallLocationSource(),
+                    entity.getInstallLocationAccuracyMeters());
         }
     }
 

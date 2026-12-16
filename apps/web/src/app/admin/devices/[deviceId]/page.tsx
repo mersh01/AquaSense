@@ -5,10 +5,12 @@ import {
   listDeviceCredentials,
   listDeviceInstallations,
   revokeDeviceCredential,
+  updateDeviceInstallLocation,
   type Device,
   type DeviceCredential,
   type DeviceInstallation,
 } from "@/lib/api/devices";
+import { syncDeviceToMap } from "@/lib/api/gis";
 import { uploadTenantFile } from "@/lib/api/files";
 import { linkSerialUnitToDevice, listSerialUnits, type SerialUnit } from "@/lib/api/inventory";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
@@ -61,6 +63,10 @@ export default function DeviceDetailPage() {
   const [replayMeasuredAt, setReplayMeasuredAt] = useState("");
   const [replayMessageId, setReplayMessageId] = useState("");
   const [replayBusy, setReplayBusy] = useState(false);
+  const [canUpdateDevice, setCanUpdateDevice] = useState(false);
+  const [canSyncMap, setCanSyncMap] = useState(false);
+  const [installLat, setInstallLat] = useState("");
+  const [installLon, setInstallLon] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   async function refreshTelemetry(id: string) {
@@ -131,6 +137,16 @@ export default function DeviceDetailPage() {
           permissions === null ||
             hasPermission(permissions.permissionCodes, Permission.telemetryReplay),
         );
+        setCanUpdateDevice(
+          permissions === null ||
+            hasPermission(permissions.permissionCodes, Permission.deviceUpdate),
+        );
+        setCanSyncMap(
+          permissions !== null &&
+            hasPermission(permissions.permissionCodes, Permission.gisAssetManage),
+        );
+        if (dev.installLatitude != null) setInstallLat(String(dev.installLatitude));
+        if (dev.installLongitude != null) setInstallLon(String(dev.installLongitude));
         const canManageSerial =
           permissions === null ||
           hasPermission(permissions.permissionCodes, Permission.inventorySerialManage);
@@ -458,6 +474,74 @@ export default function DeviceDetailPage() {
           <p className="text-sm text-slate-500">No manual readings submitted yet.</p>
         ) : null}
       </section>
+
+      {canUpdateDevice && tenantId && device ? (
+        <section className="rounded-md border border-slate-200 p-4">
+          <h2 className="text-lg font-medium text-slate-800">Install location (map sync)</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Coordinates from field install; sync creates or updates a linked METER geographic asset.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3 items-end">
+            <label className="text-sm text-slate-600">
+              Latitude
+              <input
+                type="text"
+                value={installLat}
+                onChange={(e) => setInstallLat(e.target.value)}
+                className="mt-1 block w-36 rounded-md border border-slate-300 px-2 py-1.5"
+              />
+            </label>
+            <label className="text-sm text-slate-600">
+              Longitude
+              <input
+                type="text"
+                value={installLon}
+                onChange={(e) => setInstallLon(e.target.value)}
+                className="mt-1 block w-36 rounded-md border border-slate-300 px-2 py-1.5"
+              />
+            </label>
+            <button
+              type="button"
+              className="rounded-md bg-slate-800 px-3 py-1.5 text-sm text-white hover:bg-slate-900"
+              onClick={() => {
+                const lat = Number.parseFloat(installLat);
+                const lon = Number.parseFloat(installLon);
+                if (Number.isNaN(lat) || Number.isNaN(lon)) {
+                  setError("Install latitude and longitude must be valid numbers");
+                  return;
+                }
+                void updateDeviceInstallLocation(tenantId, deviceId, {
+                  latitude: lat,
+                  longitude: lon,
+                  locationSource: "FIELD_SURVEY",
+                })
+                  .then((updated) => {
+                    setDevice(updated);
+                    setError(null);
+                  })
+                  .catch((err) =>
+                    setError(err instanceof Error ? err.message : "Install location save failed"),
+                  );
+              }}
+            >
+              Save location
+            </button>
+            {canSyncMap ? (
+              <button
+                type="button"
+                className="rounded-md bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
+                onClick={() => {
+                  void syncDeviceToMap(tenantId, deviceId).catch((err) =>
+                    setError(err instanceof Error ? err.message : "Map sync failed"),
+                  );
+                }}
+              >
+                Sync to map
+              </button>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       <section>
         <h2 className="text-lg font-medium text-slate-800">Recent ingestion failures</h2>

@@ -16,6 +16,10 @@ export type Device = {
   status: string;
   firmwareVersion: string | null;
   lastSeenAt: string | null;
+  installLatitude?: number | null;
+  installLongitude?: number | null;
+  installLocationSource?: string | null;
+  installLocationAccuracyMeters?: number | null;
 };
 
 export type DeviceCredential = {
@@ -166,6 +170,27 @@ export async function listConnectionInstallations(
     throw new Error(`Failed to load installations (${response.status})`);
   }
   return response.json() as Promise<DeviceInstallation[]>;
+}
+
+export async function updateDeviceInstallLocation(
+  tenantId: string,
+  deviceId: string,
+  payload: {
+    latitude: number;
+    longitude: number;
+    locationSource?: string;
+    accuracyMeters?: number;
+  },
+): Promise<Device> {
+  const response = await tenantFetch(tenantId, `devices/${deviceId}/install-location`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update install location (${response.status})`);
+  }
+  return response.json() as Promise<Device>;
 }
 
 export async function registerDevice(

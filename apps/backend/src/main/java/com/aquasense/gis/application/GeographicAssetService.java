@@ -1,5 +1,6 @@
 package com.aquasense.gis.application;
 
+import com.aquasense.device.api.DeviceInstallLocationApi;
 import com.aquasense.gis.infrastructure.GeographicAssetEntity;
 import com.aquasense.gis.infrastructure.GeographicAssetLocationHistoryEntity;
 import com.aquasense.gis.infrastructure.GeographicAssetLocationHistoryRepository;
@@ -126,6 +127,43 @@ public class GeographicAssetService {
                 saved.getAccuracyMeters(),
                 saved.getGeometryGeojson(),
                 null);
+        return saved;
+    }
+
+    @Transactional
+    public GeographicAssetEntity createLinkedDeviceMeter(DeviceInstallLocationApi.DeviceMapSyncContext context) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = gisAccessContext.requireUserId(tenantId);
+        assertOrgManageable(userId, tenantId, context.organizationUnitId());
+        String locationSource =
+                context.locationSource() != null ? context.locationSource() : "DEVICE_REGISTRY";
+        GeographicAssetEntity entity = new GeographicAssetEntity();
+        entity.setTenantId(tenantId);
+        entity.setOrganizationUnitId(context.organizationUnitId());
+        entity.setAssetType("METER");
+        entity.setName("Meter " + context.serialNumber());
+        entity.setGeometryType(GeographicAssetEntity.GEOMETRY_POINT);
+        entity.setLatitude(context.latitude());
+        entity.setLongitude(context.longitude());
+        entity.setLocationSource(locationSource);
+        entity.setAccuracyMeters(context.accuracyMeters());
+        entity.setLinkedDeviceId(context.deviceId());
+        validateGeometry(
+                GeographicAssetEntity.GEOMETRY_POINT,
+                context.latitude(),
+                context.longitude(),
+                null);
+        GeographicAssetEntity saved = geographicAssetRepository.save(entity);
+        recordLocationHistory(
+                saved,
+                userId,
+                GeographicAssetLocationHistoryEntity.KIND_INITIAL,
+                saved.getLatitude(),
+                saved.getLongitude(),
+                saved.getLocationSource(),
+                saved.getAccuracyMeters(),
+                null,
+                "Synced from device registry");
         return saved;
     }
 

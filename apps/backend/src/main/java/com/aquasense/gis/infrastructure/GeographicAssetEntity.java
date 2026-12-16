@@ -58,6 +58,9 @@ public class GeographicAssetEntity {
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> metadata;
 
+    @Column(name = "linked_device_id")
+    private UUID linkedDeviceId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -169,6 +172,14 @@ public class GeographicAssetEntity {
 
     public void setMetadata(Map<String, Object> metadata) {
         this.metadata = metadata;
+    }
+
+    public UUID getLinkedDeviceId() {
+        return linkedDeviceId;
+    }
+
+    public void setLinkedDeviceId(UUID linkedDeviceId) {
+        this.linkedDeviceId = linkedDeviceId;
     }
 
     public Instant getCreatedAt() {

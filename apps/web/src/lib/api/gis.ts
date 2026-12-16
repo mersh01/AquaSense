@@ -101,6 +101,12 @@ export async function listAssetLocationHistory(
   return res.json();
 }
 
+export async function syncDeviceToMap(tenantId: string, deviceId: string): Promise<GeographicAsset> {
+  const res = await tenantFetch(tenantId, `gis/sync/devices/${deviceId}`, { method: "POST" });
+  if (!res.ok) throw new Error(`Failed to sync device to map (${res.status})`);
+  return res.json();
+}
+
 export async function updateGeographicAssetLocation(
   tenantId: string,
   assetId: string,

@@ -7,6 +7,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -37,6 +38,18 @@ public class DeviceEntity {
 
     @Column(name = "last_seen_at")
     private Instant lastSeenAt;
+
+    @Column(name = "install_latitude")
+    private BigDecimal installLatitude;
+
+    @Column(name = "install_longitude")
+    private BigDecimal installLongitude;
+
+    @Column(name = "install_location_source", length = 50)
+    private String installLocationSource;
+
+    @Column(name = "install_location_accuracy_meters")
+    private BigDecimal installLocationAccuracyMeters;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -117,5 +130,37 @@ public class DeviceEntity {
 
     public void setLastSeenAt(Instant lastSeenAt) {
         this.lastSeenAt = lastSeenAt;
+    }
+
+    public BigDecimal getInstallLatitude() {
+        return installLatitude;
+    }
+
+    public void setInstallLatitude(BigDecimal installLatitude) {
+        this.installLatitude = installLatitude;
+    }
+
+    public BigDecimal getInstallLongitude() {
+        return installLongitude;
+    }
+
+    public void setInstallLongitude(BigDecimal installLongitude) {
+        this.installLongitude = installLongitude;
+    }
+
+    public String getInstallLocationSource() {
+        return installLocationSource;
+    }
+
+    public void setInstallLocationSource(String installLocationSource) {
+        this.installLocationSource = installLocationSource;
+    }
+
+    public BigDecimal getInstallLocationAccuracyMeters() {
+        return installLocationAccuracyMeters;
+    }
+
+    public void setInstallLocationAccuracyMeters(BigDecimal installLocationAccuracyMeters) {
+        this.installLocationAccuracyMeters = installLocationAccuracyMeters;
     }
 }
