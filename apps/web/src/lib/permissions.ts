@@ -60,6 +60,7 @@ export const Permission = {
   alertCreate: "alert.create",
   alertManage: "alert.manage",
   reportDashboardRead: "report.dashboard.read",
+  reportNationalRead: "report.national.read",
   gisAssetRead: "gis.asset.read",
   gisAssetManage: "gis.asset.manage",
   gisBoundaryRead: "gis.boundary.read",

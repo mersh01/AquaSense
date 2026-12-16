@@ -1,33 +1,83 @@
 "use client";
 
-import { getNationalIndicators, type NationalIndicatorsReport } from "@/lib/api/reports";
-import { useEffect, useState } from "react";
+import {
+  getNationalIndicatorsForTenant,
+  type NationalIndicatorsReport,
+} from "@/lib/api/reports";
+import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
+import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { hasPermission, Permission } from "@/lib/permissions";
+import { useCallback, useEffect, useState } from "react";
 
 export default function NationalReportsPage() {
+  const [tenantId, setTenantId] = useState<string | null>(null);
+  const [canRead, setCanRead] = useState(false);
   const [report, setReport] = useState<NationalIndicatorsReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    void getNationalIndicators()
-      .then(setReport)
-      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load"))
-      .finally(() => setLoading(false));
+  const load = useCallback(async (activeTenantId: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const permissions = await fetchCurrentUserPermissions(activeTenantId).catch(() => null);
+      const allowed =
+        permissions === null ||
+        hasPermission(permissions.permissionCodes, Permission.reportNationalRead);
+      setCanRead(allowed);
+      if (!allowed) {
+        setReport(null);
+        return;
+      }
+      const data = await getNationalIndicatorsForTenant(activeTenantId);
+      setReport(data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load");
+      setReport(null);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    const sync = () => {
+      const id = getDevTenantId();
+      setTenantId(id);
+      if (id) {
+        void load(id);
+      } else {
+        setLoading(false);
+        setCanRead(false);
+      }
+    };
+    sync();
+    window.addEventListener("aquasense-tenant-changed", sync);
+    return () => window.removeEventListener("aquasense-tenant-changed", sync);
+  }, [load]);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">National aggregate indicators</h1>
         <p className="text-sm text-slate-600">
-          Platform-operator view across tenants that participate in national reporting. No tenant
-          header is used; tenant business APIs remain blocked for platform operators.
+          Authorized users with <code className="text-xs">report.national.read</code> see aggregates
+          across tenants that participate in national reporting. Assign the National report viewer
+          role or grant the permission via a custom role.
         </p>
       </div>
+      {!tenantId ? (
+        <p className="text-sm text-amber-700">Select a tenant in the header.</p>
+      ) : null}
       {loading && <p className="text-sm text-slate-500">Loading…</p>}
+      {!loading && tenantId && !canRead ? (
+        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          You do not have <code className="text-xs">report.national.read</code> for this tenant.
+          Platform operators can use the platform API without a tenant context (not exposed here).
+        </div>
+      ) : null}
       {error && (
         <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-          {error} — sign in as a platform operator (ROLE_PLATFORM_OPERATOR) in dev or OIDC.
+          {error}
         </div>
       )}
       {report && (
@@ -62,10 +112,7 @@ export default function NationalReportsPage() {
               <tbody className="divide-y divide-slate-100">
                 {report.tenants.map((row) => (
                   <tr key={row.tenantId}>
-                    <td className="py-2 pr-3">
-                      <span className="font-medium">{row.tenantName}</span>
-                      <span className="ml-2 text-xs text-slate-500">{row.tenantCode}</span>
-                    </td>
+                    <td className="py-2 pr-3">{row.tenantName}</td>
                     <td className="py-2 pr-3">{row.totalCustomers}</td>
                     <td className="py-2 pr-3">{row.activeConnections}</td>
                     <td className="py-2 pr-3">{row.installedMeters}</td>
@@ -84,7 +131,7 @@ export default function NationalReportsPage() {
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
       <p className="mt-1 text-2xl font-semibold text-slate-900">{value}</p>
     </div>
   );

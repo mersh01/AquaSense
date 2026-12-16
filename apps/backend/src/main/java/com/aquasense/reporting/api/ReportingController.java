@@ -1,5 +1,6 @@
 package com.aquasense.reporting.api;
 
+import com.aquasense.reporting.application.NationalReportingService;
 import com.aquasense.reporting.application.ReportingDashboardService;
 import com.aquasense.reporting.application.ReportingMetricCatalog;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,9 +16,13 @@ import java.util.UUID;
 public class ReportingController {
 
     private final ReportingDashboardService reportingDashboardService;
+    private final NationalReportingService nationalReportingService;
 
-    public ReportingController(ReportingDashboardService reportingDashboardService) {
+    public ReportingController(
+            ReportingDashboardService reportingDashboardService,
+            NationalReportingService nationalReportingService) {
         this.reportingDashboardService = reportingDashboardService;
+        this.nationalReportingService = nationalReportingService;
     }
 
     @GetMapping("/indicators")
@@ -31,5 +36,11 @@ public class ReportingController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"report.dashboard.read\")")
     java.util.List<ReportingMetricCatalog.MetricDefinition> metricDefinitions() {
         return reportingDashboardService.listMetricDefinitions();
+    }
+
+    @GetMapping("/national-indicators")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"report.national.read\")")
+    NationalReportingService.NationalIndicatorsReport nationalIndicators() {
+        return nationalReportingService.getNationalIndicators();
     }
 }

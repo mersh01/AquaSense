@@ -1,8 +1,8 @@
 package com.aquasense.reporting;
 
 import com.aquasense.authorization.application.AuthorizationService;
-import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
+import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.platform.application.TenantManagementService;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.aquasense.support.TenantTestAuthentication;
@@ -46,7 +46,11 @@ class NationalReportingIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private AuthorizationService authorizationService;
+
     private UUID tenantId;
+    private UUID tenantAdminUserId;
 
     @BeforeEach
     void seedTenantWithCustomer() throws Exception {
@@ -58,6 +62,7 @@ class NationalReportingIntegrationTest extends PostgresIntegrationTest {
                         "ETB")
                 .getId();
         var admin = userIdentityService.findOrCreate("nat-admin", "nat@example.com", "Nat Admin");
+        tenantAdminUserId = admin.getId();
         tenantMembershipService.grantMembership(tenantId, admin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
 
         mockMvc.perform(post("/api/v1/customers")
@@ -76,11 +81,37 @@ class NationalReportingIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void tenantUserCannotAccessNationalIndicators() throws Exception {
+    void tenantUserCannotAccessPlatformNationalIndicators() throws Exception {
         mockMvc.perform(get("/api/v1/platform/reports/national-indicators")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void tenantAdminDoesNotReceiveNationalReadByDefault() {
+        assertThat(authorizationService.userHasPermission(tenantAdminUserId, tenantId, "report.national.read"))
+                .isFalse();
+        assertThat(authorizationService.userHasPermission(tenantAdminUserId, tenantId, "report.dashboard.read"))
+                .isTrue();
+    }
+
+    @Test
+    void nationalReportViewerCanAccessTenantNationalIndicators() throws Exception {
+        var analyst = userIdentityService.findOrCreate("nat-analyst", "natanalyst@example.com", "Nat Analyst");
+        tenantMembershipService.grantMembership(
+                tenantId, analyst.getId(), AuthorizationService.ROLE_NATIONAL_REPORT_VIEWER);
+        assertThat(authorizationService.userHasPermission(analyst.getId(), tenantId, "report.national.read"))
+                .isTrue();
+
+        var response = mockMvc.perform(get("/api/v1/reports/national-indicators")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "nat-analyst"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode body = objectMapper.readTree(response.getResponse().getContentAsString());
+        assertThat(body.get("participatingTenantCount").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(body.get("totals").get("totalCustomers").asLong()).isGreaterThanOrEqualTo(1);
     }
 
     @Test

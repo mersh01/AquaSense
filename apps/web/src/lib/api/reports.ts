@@ -76,7 +76,18 @@ export type NationalIndicatorsReport = {
   }>;
 };
 
-export async function getNationalIndicators(): Promise<NationalIndicatorsReport> {
+export async function getNationalIndicatorsForTenant(
+  tenantId: string,
+): Promise<NationalIndicatorsReport> {
+  const res = await tenantFetch(tenantId, "reports/national-indicators");
+  if (!res.ok) {
+    throw new Error(`Failed to load national indicators (${res.status})`);
+  }
+  return res.json() as Promise<NationalIndicatorsReport>;
+}
+
+/** Platform operators only — requires ROLE_PLATFORM_OPERATOR, no tenant header. */
+export async function getNationalIndicatorsAsPlatformOperator(): Promise<NationalIndicatorsReport> {
   const res = await fetch("/api/backend/platform/reports/national-indicators", {
     cache: "no-store",
   });

@@ -28,6 +28,10 @@ public class AuthorizationService implements AuthorizationApi {
     public static final String ROLE_TENANT_MEMBER = "TENANT_MEMBER";
     public static final String ROLE_TENANT_ADMIN = "TENANT_ADMIN";
     public static final String ROLE_CUSTOMER_PORTAL = "CUSTOMER_PORTAL";
+    public static final String ROLE_NATIONAL_REPORT_VIEWER = "NATIONAL_REPORT_VIEWER";
+
+    private static final List<String> NATIONAL_REPORT_VIEWER_PERMISSIONS =
+            List.of("report.national.read", "report.dashboard.read");
 
     private static final List<String> CUSTOMER_PORTAL_PERMISSIONS = List.of(
             "portal.account.self.read",
@@ -243,6 +247,14 @@ public class AuthorizationService implements AuthorizationApi {
                     ROLE_CUSTOMER_PORTAL,
                     "Self-service portal access for linked customer users");
             attachPermissions(portal.getId(), CUSTOMER_PORTAL_PERMISSIONS);
+        }
+        if (!roleRepository.existsByTenantIdAndCode(tenantId, ROLE_NATIONAL_REPORT_VIEWER)) {
+            RoleEntity national = createTenantRole(
+                    tenantId,
+                    "National report viewer",
+                    ROLE_NATIONAL_REPORT_VIEWER,
+                    "View authorized national aggregate indicators across participating tenants");
+            attachPermissions(national.getId(), NATIONAL_REPORT_VIEWER_PERMISSIONS);
         }
     }
 

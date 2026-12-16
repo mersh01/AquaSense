@@ -14,7 +14,7 @@ const MODULES = [
   { href: "/admin/organization", label: "Organization" },
   { href: "/admin/audit", label: "Audit" },
   { href: "/admin/reports", label: "Reports" },
-  { href: "/admin/national-reports", label: "National reports (platform)" },
+  { href: "/admin/national-reports", label: "National reports" },
   { href: "/admin/alerts", label: "Alerts" },
   { href: "/portal", label: "Customer portal" },
 ] as const;
