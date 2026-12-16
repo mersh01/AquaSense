@@ -97,7 +97,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-SUP-002 | The system shall assign, prioritize, escalate and resolve tickets with status history. | F | SUP | 12 | PARTIAL | `V044`; assign/status/priority PATCH; status history; assignee validation; lifecycle integration test; web ticket detail |
 | FR-SUP-003 | The system shall link tickets to invoices, devices or work orders without exposing unauthorized records. | F | SUP | 12 | PARTIAL | `V045` links API; cross-module validation; redacted list without target read permission; integration test |
 | FR-SUP-004 | The system shall track response and resolution against configurable service targets. | F | SUP | 12 | PARTIAL | `V046` SLA due timestamps + `TenantSettingsDefaults` targets + `SupportTicketSlaIntegrationTest` |
-| FR-GIS-001 | The system shall store and validate geographic points, lines and service-area polygons. | F | GIS | 11 | NOT_STARTED | — |
+| FR-GIS-001 | The system shall store and validate geographic points, lines and service-area polygons. | F | GIS | 11 | PARTIAL | `V055` `geographic_assets` + `service_boundaries` (lat/lon + GeoJSON); `/api/v1/gis/{assets,service-boundaries}`; org scope + RLS; `GeographicAssetIntegrationTest`; web `/admin/gis` |
 | FR-GIS-002 | The system shall display authorized customers, meters, assets and work orders on maps. | F | GIS | 11 | NOT_STARTED | — |
 | FR-GIS-003 | The system shall support bounding-box queries, clustering and organization filters. | F | GIS | 11 | NOT_STARTED | — |
 | FR-GIS-004 | The system shall record location source, accuracy and update history where available. | F | GIS | 11 | NOT_STARTED | — |

@@ -1,0 +1,42 @@
+package com.aquasense.gis.application;
+
+import com.aquasense.identity.api.UserIdentityApi;
+import com.aquasense.shared.security.Roles;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
+
+import java.util.Optional;
+import java.util.UUID;
+
+@Component
+public class GisAccessContext {
+
+    static final UUID DEV_PLACEHOLDER = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+    private final UserIdentityApi userIdentityApi;
+
+    public GisAccessContext(UserIdentityApi userIdentityApi) {
+        this.userIdentityApi = userIdentityApi;
+    }
+
+    public UUID requireUserId(UUID tenantId) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new IllegalStateException("Authentication required");
+        }
+        Optional<UUID> resolved =
+                userIdentityApi.resolveUserIdFromAuthenticationPrincipal(authentication.getName());
+        if (resolved.isPresent()) {
+            return resolved.get();
+        }
+        String expected = Roles.tenantAuthority(tenantId);
+        for (GrantedAuthority authority : authentication.getAuthorities()) {
+            if (expected.equals(authority.getAuthority())) {
+                return DEV_PLACEHOLDER;
+            }
+        }
+        throw new IllegalStateException("Authenticated user profile required");
+    }
+}

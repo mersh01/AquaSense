@@ -1,6 +1,6 @@
 # Known Issues and Limitations
 
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 
 | ID | Severity | Description | Workaround |
 |---|---|---|---|
@@ -12,3 +12,4 @@
 | KI-06 | Low | RLS not exercised under `aquasense_app` in automated tests | Add dedicated integration tests with restricted DB user |
 | KI-07 | Info | Suspend/reactivate tenant has no audit event stream yet | FR-TEN-002; audit module Phase 1+ backlog |
 | KI-08 | Info | Device credential revoke uses `LoggingDeviceSecretStore` (no Vault/MinIO integration) | Replace with production secret backend when infrastructure is available |
+| KI-09 | Info | Embedded test PostgreSQL lacks PostGIS; GIS stores points as lat/lon and vectors/boundaries as GeoJSON | Use `postgis/postgis` in Compose/CI for native `GEOGRAPHY` columns and spatial indexes when FR-GIS-003 matures |

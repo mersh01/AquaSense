@@ -24,6 +24,7 @@ export function AdminNav() {
   const [reportsVisible, setReportsVisible] = useState(true);
   const [auditVisible, setAuditVisible] = useState(true);
   const [supportVisible, setSupportVisible] = useState(true);
+  const [gisVisible, setGisVisible] = useState(true);
 
   useEffect(() => {
     function refresh() {
@@ -41,6 +42,7 @@ export function AdminNav() {
         setReportsVisible(true);
         setAuditVisible(true);
         setSupportVisible(true);
+        setGisVisible(true);
         return;
       }
       void fetchCurrentUserPermissions(tenantId)
@@ -70,6 +72,7 @@ export function AdminNav() {
           setReportsVisible(hasPermission(result.permissionCodes, Permission.reportDashboardRead));
           setAuditVisible(hasPermission(result.permissionCodes, Permission.auditLogRead));
           setSupportVisible(hasPermission(result.permissionCodes, Permission.supportTicketRead));
+          setGisVisible(hasPermission(result.permissionCodes, Permission.gisAssetRead));
         })
         .catch(() => {
           setOrganizationVisible(true);
@@ -84,6 +87,7 @@ export function AdminNav() {
           setReportsVisible(true);
           setAuditVisible(true);
           setSupportVisible(true);
+          setGisVisible(true);
         });
     }
     refresh();
@@ -103,13 +107,19 @@ export function AdminNav() {
     !alertsVisible &&
     !reportsVisible &&
     !auditVisible &&
-    !supportVisible
+    !supportVisible &&
+    !gisVisible
   ) {
     return null;
   }
 
   return (
     <>
+      {gisVisible ? (
+        <Link href="/admin/gis" className="text-slate-600 hover:text-sky-800">
+          GIS
+        </Link>
+      ) : null}
       {supportVisible ? (
         <Link href="/admin/support" className="text-slate-600 hover:text-sky-800">
           Support

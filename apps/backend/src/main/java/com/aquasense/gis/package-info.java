@@ -1,0 +1,9 @@
+@org.springframework.modulith.ApplicationModule(
+        displayName = "GIS",
+        allowedDependencies = {
+            "authorization :: api",
+            "identity :: api",
+            "organization :: api",
+            "shared"
+        })
+package com.aquasense.gis;
