@@ -1,0 +1,116 @@
+const TENANT_HEADER = "x-tenant-id";
+
+async function tenantFetch(
+  tenantId: string,
+  path: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  headers.set(TENANT_HEADER, tenantId);
+  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
+}
+
+export type MaintenanceRequest = {
+  id: string;
+  deviceId: string | null;
+  serviceConnectionId: string | null;
+  reportedBy: string | null;
+  issueType: string;
+  description: string;
+  priority: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type WorkOrder = {
+  id: string;
+  maintenanceRequestId: string;
+  assignedTo: string | null;
+  organizationUnitId: string | null;
+  status: string;
+  scheduledAt: string | null;
+  completedAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type WorkOrderStatusHistoryEntry = {
+  id: string;
+  fromStatus: string | null;
+  toStatus: string;
+  changedBy: string | null;
+  changedAt: string;
+  notes: string | null;
+};
+
+type Paged<T> = {
+  content: T[];
+  totalElements: number;
+};
+
+export async function listMaintenanceRequests(
+  tenantId: string,
+  page = 0,
+  size = 20,
+): Promise<Paged<MaintenanceRequest>> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  const response = await tenantFetch(tenantId, `maintenance/requests?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load maintenance requests (${response.status})`);
+  }
+  return response.json() as Promise<Paged<MaintenanceRequest>>;
+}
+
+export async function listWorkOrders(
+  tenantId: string,
+  page = 0,
+  size = 20,
+): Promise<Paged<WorkOrder>> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  const response = await tenantFetch(tenantId, `maintenance/work-orders?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load work orders (${response.status})`);
+  }
+  return response.json() as Promise<Paged<WorkOrder>>;
+}
+
+export async function getWorkOrder(tenantId: string, workOrderId: string): Promise<WorkOrder> {
+  const response = await tenantFetch(tenantId, `maintenance/work-orders/${workOrderId}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load work order (${response.status})`);
+  }
+  return response.json() as Promise<WorkOrder>;
+}
+
+export async function listWorkOrderStatusHistory(
+  tenantId: string,
+  workOrderId: string,
+): Promise<WorkOrderStatusHistoryEntry[]> {
+  const response = await tenantFetch(
+    tenantId,
+    `maintenance/work-orders/${workOrderId}/status-history`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load status history (${response.status})`);
+  }
+  return response.json() as Promise<WorkOrderStatusHistoryEntry[]>;
+}
+
+export async function updateWorkOrderStatus(
+  tenantId: string,
+  workOrderId: string,
+  status: string,
+  notes?: string,
+): Promise<WorkOrder> {
+  const response = await tenantFetch(tenantId, `maintenance/work-orders/${workOrderId}/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status, notes: notes?.trim() || undefined }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update work order status (${response.status})`);
+  }
+  return response.json() as Promise<WorkOrder>;
+}

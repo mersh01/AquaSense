@@ -19,6 +19,7 @@ export function AdminNav() {
   const [billingVisible, setBillingVisible] = useState(true);
   const [paymentsVisible, setPaymentsVisible] = useState(true);
   const [inventoryVisible, setInventoryVisible] = useState(true);
+  const [maintenanceVisible, setMaintenanceVisible] = useState(true);
 
   useEffect(() => {
     function refresh() {
@@ -31,6 +32,7 @@ export function AdminNav() {
         setBillingVisible(true);
         setPaymentsVisible(true);
         setInventoryVisible(true);
+        setMaintenanceVisible(true);
         return;
       }
       void fetchCurrentUserPermissions(tenantId)
@@ -52,6 +54,10 @@ export function AdminNav() {
               hasPermission(result.permissionCodes, Permission.inventoryMovementRead) ||
               hasPermission(result.permissionCodes, Permission.inventorySerialRead),
           );
+          setMaintenanceVisible(
+            hasPermission(result.permissionCodes, Permission.maintenanceRequestRead) ||
+              hasPermission(result.permissionCodes, Permission.maintenanceWorkOrderRead),
+          );
         })
         .catch(() => {
           setOrganizationVisible(true);
@@ -61,6 +67,7 @@ export function AdminNav() {
           setBillingVisible(true);
           setPaymentsVisible(true);
           setInventoryVisible(true);
+          setMaintenanceVisible(true);
         });
     }
     refresh();
@@ -75,13 +82,19 @@ export function AdminNav() {
     !devicesVisible &&
     !billingVisible &&
     !paymentsVisible &&
-    !inventoryVisible
+    !inventoryVisible &&
+    !maintenanceVisible
   ) {
     return null;
   }
 
   return (
     <>
+      {maintenanceVisible ? (
+        <Link href="/admin/maintenance" className="text-slate-600 hover:text-sky-800">
+          Maintenance
+        </Link>
+      ) : null}
       {inventoryVisible ? (
         <Link href="/admin/inventory" className="text-slate-600 hover:text-sky-800">
           Inventory

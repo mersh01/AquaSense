@@ -33,6 +33,9 @@ export const Permission = {
   inventoryItemRead: "inventory.item.read",
   inventoryMovementRead: "inventory.movement.read",
   inventorySerialRead: "inventory.serial.read",
+  maintenanceRequestRead: "maintenance.request.read",
+  maintenanceWorkOrderRead: "maintenance.workorder.read",
+  maintenanceWorkOrderManage: "maintenance.workorder.manage",
 } as const;
 
 export function hasPermission(
