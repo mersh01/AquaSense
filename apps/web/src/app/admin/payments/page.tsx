@@ -2,9 +2,13 @@
 
 import {
   getCollectionSummary,
+  getLedgerReconciliation,
   getReceivablesAging,
+  listLedgerEntries,
   listPayments,
   type CollectionSummary,
+  type LedgerEntry,
+  type LedgerReconciliation,
   type PaymentSummary,
   type ReceivablesAging,
 } from "@/lib/api/payments";
@@ -19,6 +23,8 @@ export default function PaymentsPage() {
   const [payments, setPayments] = useState<PaymentSummary[]>([]);
   const [aging, setAging] = useState<ReceivablesAging | null>(null);
   const [collections, setCollections] = useState<CollectionSummary | null>(null);
+  const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
+  const [reconciliation, setReconciliation] = useState<LedgerReconciliation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState(true);
 
@@ -32,12 +38,16 @@ export default function PaymentsPage() {
       listPayments(id),
       getReceivablesAging(id).catch(() => null),
       getCollectionSummary(id).catch(() => null),
+      listLedgerEntries(id, { size: 8 }).catch(() => ({ content: [] })),
+      getLedgerReconciliation(id).catch(() => null),
       fetchCurrentUserPermissions(id).catch(() => null),
     ])
-      .then(([page, agingReport, collectionReport, permissions]) => {
+      .then(([page, agingReport, collectionReport, ledgerPage, ledgerRecon, permissions]) => {
         setPayments(page.content);
         setAging(agingReport);
         setCollections(collectionReport);
+        setLedgerEntries(ledgerPage.content);
+        setReconciliation(ledgerRecon);
         if (permissions !== null) {
           setVisible(hasPermission(permissions.permissionCodes, Permission.paymentRead));
         }
@@ -70,6 +80,28 @@ export default function PaymentsPage() {
             {collections.currencyCode} collected across {collections.paymentCount} verified payment
             {collections.paymentCount === 1 ? "" : "s"} (default last 30 days when dates omitted).
           </p>
+        </section>
+      ) : null}
+      {reconciliation ? (
+        <section className="rounded border border-slate-200 bg-white p-4 text-sm">
+          <h2 className="text-base font-medium text-slate-800">Ledger reconciliation</h2>
+          <p className="mt-1 text-slate-600">
+            As of {reconciliation.asOfDate}: ledger net {reconciliation.ledgerNetReceivable}{" "}
+            {reconciliation.currencyCode} vs aging outstanding {reconciliation.agingOutstanding} (difference{" "}
+            {reconciliation.difference}).
+          </p>
+        </section>
+      ) : null}
+      {ledgerEntries.length ? (
+        <section className="rounded border border-slate-200 bg-slate-50 p-4 text-sm">
+          <h2 className="text-base font-medium text-slate-800">Recent ledger entries</h2>
+          <ul className="mt-2 space-y-1">
+            {ledgerEntries.map((row) => (
+              <li key={row.id} className="font-mono text-xs text-slate-700">
+                {row.effectiveAt} · {row.entryType} · {row.signedAmount} {row.currencyCode} · {row.referenceCode}
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
       {aging ? (

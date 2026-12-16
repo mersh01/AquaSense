@@ -8,11 +8,14 @@ import com.aquasense.billing.infrastructure.InvoiceRepository;
 import com.aquasense.customer.api.ServiceConnectionQueryApi;
 import com.aquasense.device.api.UnknownServiceConnectionException;
 import com.aquasense.platform.api.TenantQueryApi;
+import com.aquasense.shared.events.InvoiceIssuedForLedgerEvent;
 import com.aquasense.shared.tenant.TenantContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -31,6 +34,7 @@ public class BillingInvoiceIssueService {
     private final BillingInvoiceNumberAllocator invoiceNumberAllocator;
     private final InvoiceRepository invoiceRepository;
     private final InvoiceItemRepository invoiceItemRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public BillingInvoiceIssueService(
             BillingPeriodManagementService billingPeriodManagementService,
@@ -39,7 +43,8 @@ public class BillingInvoiceIssueService {
             TenantQueryApi tenantQueryApi,
             BillingInvoiceNumberAllocator invoiceNumberAllocator,
             InvoiceRepository invoiceRepository,
-            InvoiceItemRepository invoiceItemRepository) {
+            InvoiceItemRepository invoiceItemRepository,
+            ApplicationEventPublisher eventPublisher) {
         this.billingPeriodManagementService = billingPeriodManagementService;
         this.chargeCalculationService = chargeCalculationService;
         this.serviceConnectionQueryApi = serviceConnectionQueryApi;
@@ -47,6 +52,7 @@ public class BillingInvoiceIssueService {
         this.invoiceNumberAllocator = invoiceNumberAllocator;
         this.invoiceRepository = invoiceRepository;
         this.invoiceItemRepository = invoiceItemRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -149,6 +155,16 @@ public class BillingInvoiceIssueService {
             items.add(taxLine);
         }
         invoiceItemRepository.saveAll(items);
+
+        Instant effectiveAt = resolvedIssueDate.atStartOfDay(zone).toInstant();
+        eventPublisher.publishEvent(new InvoiceIssuedForLedgerEvent(
+                tenantId,
+                invoice.getCustomerId(),
+                invoice.getId(),
+                invoice.getInvoiceNumber(),
+                invoice.getTotalAmount(),
+                currency,
+                effectiveAt));
 
         return new IssuedInvoice(invoice, items);
     }

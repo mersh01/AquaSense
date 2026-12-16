@@ -34,6 +34,7 @@ public class PaymentRefundService {
     private final BillingInvoicePaymentApi billingInvoicePaymentApi;
     private final PaymentAccessContext paymentAccessContext;
     private final ManualPaymentRecordingService manualPaymentRecordingService;
+    private final FinancialLedgerService financialLedgerService;
 
     public PaymentRefundService(
             PaymentTransactionRepository paymentTransactionRepository,
@@ -42,7 +43,8 @@ public class PaymentRefundService {
             PaymentRefundAllocationRepository paymentRefundAllocationRepository,
             BillingInvoicePaymentApi billingInvoicePaymentApi,
             PaymentAccessContext paymentAccessContext,
-            ManualPaymentRecordingService manualPaymentRecordingService) {
+            ManualPaymentRecordingService manualPaymentRecordingService,
+            FinancialLedgerService financialLedgerService) {
         this.paymentTransactionRepository = paymentTransactionRepository;
         this.paymentAllocationRepository = paymentAllocationRepository;
         this.paymentRefundRepository = paymentRefundRepository;
@@ -50,6 +52,7 @@ public class PaymentRefundService {
         this.billingInvoicePaymentApi = billingInvoicePaymentApi;
         this.paymentAccessContext = paymentAccessContext;
         this.manualPaymentRecordingService = manualPaymentRecordingService;
+        this.financialLedgerService = financialLedgerService;
     }
 
     @Transactional
@@ -155,6 +158,16 @@ public class PaymentRefundService {
         } else {
             payment.setStatus(STATUS_PARTIALLY_REFUNDED);
         }
+
+        String ledgerReference = "REFUND:" + refund.getId();
+        financialLedgerService.recordPaymentRefund(
+                tenantId,
+                payment.getCustomerId(),
+                refund.getId(),
+                ledgerReference,
+                refund.getAmount(),
+                payment.getCurrencyCode(),
+                refund.getRefundedAt());
 
         return manualPaymentRecordingService.get(paymentId);
     }

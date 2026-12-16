@@ -80,6 +80,75 @@ export type CollectionSummary = {
   totalCollected: string;
 };
 
+export type LedgerEntry = {
+  id: string;
+  customerId: string;
+  entryType: string;
+  signedAmount: string;
+  currencyCode: string;
+  sourceModule: string;
+  sourceEntityId: string;
+  referenceCode: string;
+  effectiveAt: string;
+  createdAt: string;
+};
+
+export type PagedLedgerEntries = {
+  content: LedgerEntry[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type LedgerReconciliation = {
+  asOfDate: string;
+  currencyCode: string;
+  ledgerNetReceivable: string;
+  agingOutstanding: string;
+  difference: string;
+};
+
+export async function listLedgerEntries(
+  tenantId: string,
+  options?: { page?: number; size?: number; customerId?: string },
+): Promise<PagedLedgerEntries> {
+  const params = new URLSearchParams({
+    page: String(options?.page ?? 0),
+    size: String(options?.size ?? 10),
+  });
+  if (options?.customerId) {
+    params.set("customerId", options.customerId);
+  }
+  const response = await tenantFetch(tenantId, `payments/ledger?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load ledger (${response.status})`);
+  }
+  return response.json() as Promise<PagedLedgerEntries>;
+}
+
+export async function getLedgerReconciliation(
+  tenantId: string,
+  options?: { customerId?: string; asOfDate?: string },
+): Promise<LedgerReconciliation> {
+  const params = new URLSearchParams();
+  if (options?.customerId) {
+    params.set("customerId", options.customerId);
+  }
+  if (options?.asOfDate) {
+    params.set("asOfDate", options.asOfDate);
+  }
+  const query = params.toString();
+  const response = await tenantFetch(
+    tenantId,
+    query ? `payments/ledger/reconciliation?${query}` : "payments/ledger/reconciliation",
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load ledger reconciliation (${response.status})`);
+  }
+  return response.json() as Promise<LedgerReconciliation>;
+}
+
 export async function getCollectionSummary(
   tenantId: string,
   options?: { fromDate?: string; toDate?: string; customerId?: string },

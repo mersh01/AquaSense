@@ -13,7 +13,7 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, payment refunds) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, financial ledger) |
 | Web | `npm run typecheck` | `apps/web` (payments receivables aging) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (invoice balance in list) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (adjustment approval) | **PASS** (2026-12-16) |
@@ -25,7 +25,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (94 tests)
+### Backend test classes (95 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -85,6 +85,8 @@
 | `PaymentReceivablesTenantIsolationIntegrationTest` | Receivables aging denied when tenant header mismatches membership |
 | `PaymentRefundIntegrationTest` | Full refund with allocation reversal; partial unapplied refund |
 | `PaymentRefundTenantIsolationIntegrationTest` | Cross-tenant refund denied |
+| `PaymentFinancialLedgerIntegrationTest` | Ledger entries; reconciliation matches aging when fully paid |
+| `PaymentFinancialLedgerTenantIsolationIntegrationTest` | Ledger list denied on tenant header mismatch |
 | `BillingVatPolicyIntegrationTest` | Tenant VAT applied on charge preview and issued invoice |
 | `ManualPaymentIntegrationTest` | Manual payment allocates to invoice; idempotency; cancel blocked after pay |
 | `ManualPaymentTenantIsolationIntegrationTest` | Cross-tenant payment access denied |

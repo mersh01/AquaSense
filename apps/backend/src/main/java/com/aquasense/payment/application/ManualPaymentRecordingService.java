@@ -32,6 +32,7 @@ public class ManualPaymentRecordingService {
     private final PaymentAccessContext paymentAccessContext;
     private final PaymentRefundRepository paymentRefundRepository;
     private final PaymentRefundAllocationRepository paymentRefundAllocationRepository;
+    private final FinancialLedgerService financialLedgerService;
 
     public ManualPaymentRecordingService(
             PaymentTransactionRepository paymentTransactionRepository,
@@ -40,7 +41,8 @@ public class ManualPaymentRecordingService {
             TenantQueryApi tenantQueryApi,
             PaymentAccessContext paymentAccessContext,
             PaymentRefundRepository paymentRefundRepository,
-            PaymentRefundAllocationRepository paymentRefundAllocationRepository) {
+            PaymentRefundAllocationRepository paymentRefundAllocationRepository,
+            FinancialLedgerService financialLedgerService) {
         this.paymentTransactionRepository = paymentTransactionRepository;
         this.paymentAllocationRepository = paymentAllocationRepository;
         this.billingInvoicePaymentApi = billingInvoicePaymentApi;
@@ -48,6 +50,7 @@ public class ManualPaymentRecordingService {
         this.paymentAccessContext = paymentAccessContext;
         this.paymentRefundRepository = paymentRefundRepository;
         this.paymentRefundAllocationRepository = paymentRefundAllocationRepository;
+        this.financialLedgerService = financialLedgerService;
     }
 
     @Transactional
@@ -124,6 +127,15 @@ public class ManualPaymentRecordingService {
             row.setAllocatedAmount(allocation.allocatedAmount());
             savedAllocations.add(paymentAllocationRepository.save(row));
         }
+
+        financialLedgerService.recordPaymentCollection(
+                tenantId,
+                payment.getCustomerId(),
+                payment.getId(),
+                payment.getProviderReference(),
+                payment.getAmount(),
+                payment.getCurrencyCode(),
+                payment.getReceivedAt());
 
         return loadRecordedPayment(tenantId, payment);
     }

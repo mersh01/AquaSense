@@ -3,8 +3,12 @@ package com.aquasense.payment.api;
 import com.aquasense.billing.api.BillingReceivablesQueryApi;
 import com.aquasense.payment.application.ManualPaymentRecordingService;
 import com.aquasense.payment.application.PaymentAllocationService;
+import com.aquasense.payment.application.FinancialLedgerService;
 import com.aquasense.payment.application.PaymentCollectionSummaryService;
 import com.aquasense.payment.application.PaymentRefundService;
+import com.aquasense.payment.infrastructure.FinancialLedgerEntryEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import com.aquasense.payment.application.PaymentTransactionQueryService;
 import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.payment.infrastructure.PaymentAllocationEntity;
@@ -45,6 +49,7 @@ public class PaymentController {
     private final BillingReceivablesQueryApi billingReceivablesQueryApi;
     private final PaymentCollectionSummaryService paymentCollectionSummaryService;
     private final PaymentRefundService paymentRefundService;
+    private final FinancialLedgerService financialLedgerService;
 
     public PaymentController(
             ManualPaymentRecordingService manualPaymentRecordingService,
@@ -52,13 +57,15 @@ public class PaymentController {
             PaymentAllocationService paymentAllocationService,
             BillingReceivablesQueryApi billingReceivablesQueryApi,
             PaymentCollectionSummaryService paymentCollectionSummaryService,
-            PaymentRefundService paymentRefundService) {
+            PaymentRefundService paymentRefundService,
+            FinancialLedgerService financialLedgerService) {
         this.manualPaymentRecordingService = manualPaymentRecordingService;
         this.paymentQueryService = paymentQueryService;
         this.paymentAllocationService = paymentAllocationService;
         this.billingReceivablesQueryApi = billingReceivablesQueryApi;
         this.paymentCollectionSummaryService = paymentCollectionSummaryService;
         this.paymentRefundService = paymentRefundService;
+        this.financialLedgerService = financialLedgerService;
     }
 
     @GetMapping
@@ -82,6 +89,30 @@ public class PaymentController {
         BillingReceivablesQueryApi.ReceivablesAgingReport report =
                 billingReceivablesQueryApi.summarizeAging(tenantId, customerId, asOfDate);
         return ReceivablesAgingResponse.from(report);
+    }
+
+    @GetMapping("/ledger")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.read')")
+    PagedLedgerEntriesResponse ledger(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) UUID customerId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        Page<FinancialLedgerEntryEntity> result =
+                financialLedgerService.list(customerId, fromDate, toDate, PageRequest.of(page, safeSize));
+        return PagedLedgerEntriesResponse.from(result);
+    }
+
+    @GetMapping("/ledger/reconciliation")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.read')")
+    LedgerReconciliationResponse ledgerReconciliation(
+            @RequestParam(required = false) UUID customerId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate) {
+        FinancialLedgerService.ReconciliationReport report =
+                financialLedgerService.reconcile(customerId, asOfDate);
+        return LedgerReconciliationResponse.from(report);
     }
 
     @GetMapping("/collections/summary")
@@ -280,6 +311,67 @@ public class PaymentController {
                     report.openInvoiceCount(),
                     report.totalOutstanding(),
                     AgingBucketsResponse.from(report.buckets()));
+        }
+    }
+
+    public record LedgerEntryResponse(
+            UUID id,
+            UUID customerId,
+            String entryType,
+            BigDecimal signedAmount,
+            String currencyCode,
+            String sourceModule,
+            UUID sourceEntityId,
+            String referenceCode,
+            Instant effectiveAt,
+            Instant createdAt) {
+
+        static LedgerEntryResponse from(FinancialLedgerEntryEntity entity) {
+            return new LedgerEntryResponse(
+                    entity.getId(),
+                    entity.getCustomerId(),
+                    entity.getEntryType(),
+                    entity.getSignedAmount(),
+                    entity.getCurrencyCode(),
+                    entity.getSourceModule(),
+                    entity.getSourceEntityId(),
+                    entity.getReferenceCode(),
+                    entity.getEffectiveAt(),
+                    entity.getCreatedAt());
+        }
+    }
+
+    public record PagedLedgerEntriesResponse(
+            List<LedgerEntryResponse> content,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages) {
+
+        static PagedLedgerEntriesResponse from(Page<FinancialLedgerEntryEntity> page) {
+            return new PagedLedgerEntriesResponse(
+                    page.getContent().stream().map(LedgerEntryResponse::from).toList(),
+                    page.getNumber(),
+                    page.getSize(),
+                    page.getTotalElements(),
+                    page.getTotalPages());
+        }
+    }
+
+    public record LedgerReconciliationResponse(
+            LocalDate asOfDate,
+            String currencyCode,
+            BigDecimal ledgerNetReceivable,
+            BigDecimal agingOutstanding,
+            BigDecimal difference) {
+
+        static LedgerReconciliationResponse from(FinancialLedgerService.ReconciliationReport report) {
+            return new LedgerReconciliationResponse(
+                    report.asOfDate(),
+                    report.currencyCode(),
+                    report.ledgerNetReceivable(),
+                    report.agingOutstanding(),
+                    report.difference());
         }
     }
 
