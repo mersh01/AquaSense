@@ -21,6 +21,11 @@ export type IngestionFailure = {
   failureCode: string;
   failureDetail: string;
   receivedAt: string;
+  replayStatus?: string | null;
+  replayedAt?: string | null;
+  replayReadingId?: string | null;
+  discardedAt?: string | null;
+  quarantinePayload?: Record<string, unknown> | null;
 };
 
 export type PagedIngestionFailures = {
@@ -141,6 +146,43 @@ export async function listIngestionFailures(
     throw new Error(`Failed to load ingestion failures (${response.status})`);
   }
   return response.json() as Promise<PagedIngestionFailures>;
+}
+
+export async function replayIngestionFailure(
+  tenantId: string,
+  failureId: string,
+  payload: {
+    externalDeviceId: string;
+    messageId: string;
+    readingValue: number;
+    readingUnit: string;
+    measuredAt: string;
+    sequenceNumber?: number | null;
+  },
+): Promise<{ readingId: string; duplicate: boolean }> {
+  const response = await tenantFetch(tenantId, `telemetry/ingestion-failures/${failureId}/replay`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`Replay failed (${response.status}) ${text}`.trim());
+  }
+  return response.json() as Promise<{ readingId: string; duplicate: boolean }>;
+}
+
+export async function discardIngestionFailure(
+  tenantId: string,
+  failureId: string,
+): Promise<void> {
+  const response = await tenantFetch(tenantId, `telemetry/ingestion-failures/${failureId}/discard`, {
+    method: "POST",
+  });
+  if (!response.ok && response.status !== 204) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`Discard failed (${response.status}) ${text}`.trim());
+  }
 }
 
 export type ManualMeterReadingSubmission = {

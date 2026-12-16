@@ -15,10 +15,12 @@ import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { hasPermission, Permission } from "@/lib/permissions";
 import {
   approveManualReading,
+  discardIngestionFailure,
   getIngestionSummary,
   listIngestionFailures,
   listManualReadings,
   listMeterReadings,
+  replayIngestionFailure,
   rejectManualReading,
   submitManualReading,
   type IngestionFailure,
@@ -52,17 +54,45 @@ export default function DeviceDetailPage() {
   const [manualNotes, setManualNotes] = useState("");
   const [manualEvidenceUri, setManualEvidenceUri] = useState("");
   const [submittingManual, setSubmittingManual] = useState(false);
+  const [canReplayIngestion, setCanReplayIngestion] = useState(false);
+  const [replayTargetId, setReplayTargetId] = useState<string | null>(null);
+  const [replayValue, setReplayValue] = useState("");
+  const [replayUnit, setReplayUnit] = useState("m3");
+  const [replayMeasuredAt, setReplayMeasuredAt] = useState("");
+  const [replayMessageId, setReplayMessageId] = useState("");
+  const [replayBusy, setReplayBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function refreshTelemetry(id: string) {
-    const [readingPage, summary, manualPage] = await Promise.all([
+    const [readingPage, summary, manualPage, failurePage] = await Promise.all([
       listMeterReadings(id, { deviceId }),
       getIngestionSummary(id, deviceId),
       listManualReadings(id, deviceId),
+      listIngestionFailures(id, deviceId),
     ]);
     setReadings(readingPage.content);
     setIngestionSummary(summary);
     setManualReadings(manualPage.content);
+    setIngestionFailures(failurePage.content);
+  }
+
+  function openReplayForm(row: IngestionFailure) {
+    const payload = row.quarantinePayload ?? {};
+    const rawValue = payload.readingValue;
+    const suggestedValue =
+      typeof rawValue === "number"
+        ? rawValue < 0
+          ? 0
+          : rawValue
+        : "";
+    setReplayValue(suggestedValue === "" ? "" : String(suggestedValue));
+    setReplayUnit(typeof payload.readingUnit === "string" ? payload.readingUnit : "m3");
+    const measured =
+      typeof payload.measuredAt === "string" ? payload.measuredAt : row.receivedAt;
+    setReplayMeasuredAt(measured ? measured.slice(0, 16) : "");
+    const baseMsg = row.messageId ?? `msg-${row.id.slice(0, 8)}`;
+    setReplayMessageId(`${baseMsg}-replay`);
+    setReplayTargetId(row.id);
   }
 
   useEffect(() => {
@@ -96,6 +126,10 @@ export default function DeviceDetailPage() {
         setCanApproveManual(
           permissions === null ||
             hasPermission(permissions.permissionCodes, Permission.telemetryManualApprove),
+        );
+        setCanReplayIngestion(
+          permissions === null ||
+            hasPermission(permissions.permissionCodes, Permission.telemetryReplay),
         );
         const canManageSerial =
           permissions === null ||
@@ -434,20 +468,152 @@ export default function DeviceDetailPage() {
                 <th className="py-2">Received</th>
                 <th className="py-2">Code</th>
                 <th className="py-2">Detail</th>
+                <th className="py-2">Replay</th>
+                {canReplayIngestion ? <th className="py-2">Actions</th> : null}
               </tr>
             </thead>
             <tbody>
-              {ingestionFailures.map((row) => (
-                <tr key={row.id} className="border-b border-slate-100">
-                  <td className="py-2">{new Date(row.receivedAt).toLocaleString()}</td>
-                  <td className="py-2 font-mono text-xs">{row.failureCode}</td>
-                  <td className="py-2">{row.failureDetail}</td>
-                </tr>
-              ))}
+              {ingestionFailures.map((row) => {
+                const status = row.replayStatus ?? "QUARANTINED";
+                const quarantined = status === "QUARANTINED";
+                return (
+                  <tr key={row.id} className="border-b border-slate-100 align-top">
+                    <td className="py-2">{new Date(row.receivedAt).toLocaleString()}</td>
+                    <td className="py-2 font-mono text-xs">{row.failureCode}</td>
+                    <td className="py-2">{row.failureDetail}</td>
+                    <td className="py-2 font-mono text-xs">{status}</td>
+                    {canReplayIngestion ? (
+                      <td className="py-2">
+                        {quarantined && tenantId && device ? (
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              className="text-sky-700 hover:underline"
+                              onClick={() => openReplayForm(row)}
+                            >
+                              Correct &amp; replay
+                            </button>
+                            <button
+                              type="button"
+                              className="text-slate-600 hover:underline"
+                              onClick={() => {
+                                void discardIngestionFailure(tenantId, row.id)
+                                  .then(() => refreshTelemetry(tenantId))
+                                  .catch((err) =>
+                                    setError(err instanceof Error ? err.message : "Discard failed"),
+                                  );
+                              }}
+                            >
+                              Discard
+                            </button>
+                          </div>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    ) : null}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         ) : tenantId ? (
           <p className="mt-2 text-sm text-slate-500">No rejected ingest attempts recorded.</p>
+        ) : null}
+        {replayTargetId && tenantId && device && canReplayIngestion ? (
+          <form
+            className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-4 grid gap-3 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const value = Number.parseFloat(replayValue);
+              if (Number.isNaN(value) || value < 0) {
+                setError("Reading value must be a non-negative number");
+                return;
+              }
+              const measuredIso = replayMeasuredAt
+                ? new Date(replayMeasuredAt).toISOString()
+                : new Date().toISOString();
+              setReplayBusy(true);
+              setError(null);
+              void replayIngestionFailure(tenantId, replayTargetId, {
+                externalDeviceId: device.externalDeviceId,
+                messageId: replayMessageId.trim() || `replay-${Date.now()}`,
+                readingValue: value,
+                readingUnit: replayUnit,
+                measuredAt: measuredIso,
+              })
+                .then(() => {
+                  setReplayTargetId(null);
+                  return refreshTelemetry(tenantId);
+                })
+                .catch((err) =>
+                  setError(err instanceof Error ? err.message : "Replay failed"),
+                )
+                .finally(() => setReplayBusy(false));
+            }}
+          >
+            <p className="sm:col-span-2 text-sm font-medium text-slate-800">
+              Replay quarantined message (tenant-admin permission required)
+            </p>
+            <label className="text-sm text-slate-600">
+              Reading value
+              <input
+                type="text"
+                required
+                value={replayValue}
+                onChange={(ev) => setReplayValue(ev.target.value)}
+                className="mt-1 block w-full rounded-md border border-slate-300 px-2 py-1.5"
+              />
+            </label>
+            <label className="text-sm text-slate-600">
+              Unit
+              <select
+                value={replayUnit}
+                onChange={(ev) => setReplayUnit(ev.target.value)}
+                className="mt-1 block w-full rounded-md border border-slate-300 px-2 py-1.5"
+              >
+                <option value="m3">m3</option>
+                <option value="L">L</option>
+                <option value="gal">gal</option>
+              </select>
+            </label>
+            <label className="text-sm text-slate-600">
+              Measured at
+              <input
+                type="datetime-local"
+                required
+                value={replayMeasuredAt}
+                onChange={(ev) => setReplayMeasuredAt(ev.target.value)}
+                className="mt-1 block w-full rounded-md border border-slate-300 px-2 py-1.5"
+              />
+            </label>
+            <label className="text-sm text-slate-600">
+              Message ID (dedupe key)
+              <input
+                type="text"
+                required
+                value={replayMessageId}
+                onChange={(ev) => setReplayMessageId(ev.target.value)}
+                className="mt-1 block w-full rounded-md border border-slate-300 px-2 py-1.5 font-mono text-xs"
+              />
+            </label>
+            <div className="sm:col-span-2 flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={replayBusy}
+                className="rounded-md bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                {replayBusy ? "Replaying…" : "Submit replay"}
+              </button>
+              <button
+                type="button"
+                className="rounded-md border border-slate-300 px-4 py-1.5 text-sm text-slate-700"
+                onClick={() => setReplayTargetId(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
         ) : null}
       </section>
 

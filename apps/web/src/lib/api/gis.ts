@@ -77,6 +77,51 @@ export async function createGeographicAsset(
   return res.json();
 }
 
+export type LocationHistoryEntry = {
+  id: string;
+  changedAt: string;
+  changedByUserId: string | null;
+  changeKind: string;
+  latitude: number | null;
+  longitude: number | null;
+  locationSource: string | null;
+  accuracyMeters: number | null;
+  notes: string | null;
+};
+
+export async function listAssetLocationHistory(
+  tenantId: string,
+  assetId: string,
+  page = 0,
+  size = 20,
+): Promise<Paged<LocationHistoryEntry>> {
+  const q = new URLSearchParams({ page: String(page), size: String(size) });
+  const res = await tenantFetch(tenantId, `gis/assets/${assetId}/location-history?${q}`);
+  if (!res.ok) throw new Error(`Failed to load location history (${res.status})`);
+  return res.json();
+}
+
+export async function updateGeographicAssetLocation(
+  tenantId: string,
+  assetId: string,
+  payload: {
+    latitude: number;
+    longitude: number;
+    locationSource?: string;
+    accuracyMeters?: number;
+    changeKind?: string;
+    notes?: string;
+  },
+): Promise<GeographicAsset> {
+  const res = await tenantFetch(tenantId, `gis/assets/${assetId}/location`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Failed to update location (${res.status})`);
+  return res.json();
+}
+
 export type MapFeatures = {
   minLat: number;
   maxLat: number;

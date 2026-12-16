@@ -16,6 +16,7 @@
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, GIS location history FR-GIS-004, **141 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, telemetry ingestion replay FR-IOT-007, **140 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, GIS map features API + clustering, **138 tests**) |
+| Web | `npm run typecheck` | `apps/web` (2026-12-16, device ingestion replay + GIS location history) | **PASS** |
 | Web | `npm run typecheck` | `apps/web` (2026-12-16, home module links, support nav + SLA overdue) | **PASS** |
 | Web | `npm run lint` + `npm run typecheck` | `apps/web` (2026-12-16, `/admin/devices/[deviceId]` manual readings UI) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Temurin 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, audit search & export FR-AUD-004, **128 tests**) |

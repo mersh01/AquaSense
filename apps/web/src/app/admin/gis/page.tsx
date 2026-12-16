@@ -4,9 +4,12 @@ import { MapViewer } from "@/components/gis/MapViewer";
 import {
   createGeographicAsset,
   getMapFeatures,
+  listAssetLocationHistory,
   listGeographicAssets,
   listServiceBoundaries,
+  updateGeographicAssetLocation,
   type GeographicAsset,
+  type LocationHistoryEntry,
   type MapFeatures,
   type ServiceBoundary,
 } from "@/lib/api/gis";
@@ -32,6 +35,14 @@ export default function GisAdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [mapFeatures, setMapFeatures] = useState<MapFeatures | null>(null);
   const [clusterMap, setClusterMap] = useState(true);
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+  const [locationHistory, setLocationHistory] = useState<LocationHistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [corrLat, setCorrLat] = useState("");
+  const [corrLon, setCorrLon] = useState("");
+  const [corrSource, setCorrSource] = useState("FIELD_SURVEY");
+  const [corrAccuracy, setCorrAccuracy] = useState("");
+  const [corrNotes, setCorrNotes] = useState("");
 
   const load = useCallback(async (activeTenantId: string, unitId: string) => {
     setLoading(true);
@@ -102,6 +113,31 @@ export default function GisAdminPage() {
     window.addEventListener("aquasense-tenant-changed", sync);
     return () => window.removeEventListener("aquasense-tenant-changed", sync);
   }, [load, selectedUnitId]);
+
+  const selectedAsset =
+    selectedAssetId != null ? assets.find((a) => a.id === selectedAssetId) ?? null : null;
+
+  async function loadLocationHistory(activeTenantId: string, assetId: string, asset: GeographicAsset) {
+    setHistoryLoading(true);
+    try {
+      const page = await listAssetLocationHistory(activeTenantId, assetId);
+      setLocationHistory(page.content);
+      if (asset.geometryType === "POINT" && asset.latitude != null && asset.longitude != null) {
+        setCorrLat(String(asset.latitude));
+        setCorrLon(String(asset.longitude));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load location history");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  async function selectAsset(asset: GeographicAsset) {
+    if (!tenantId) return;
+    setSelectedAssetId(asset.id);
+    await loadLocationHistory(tenantId, asset.id, asset);
+  }
 
   async function handleCreatePoint(e: React.FormEvent) {
     e.preventDefault();
@@ -263,7 +299,13 @@ export default function GisAdminPage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {assets.map((a) => (
-                <tr key={a.id}>
+                <tr
+                  key={a.id}
+                  className={
+                    selectedAssetId === a.id ? "bg-sky-50" : "cursor-pointer hover:bg-slate-50"
+                  }
+                  onClick={() => void selectAsset(a)}
+                >
                   <td className="py-2 pr-4 font-medium text-slate-900">{a.name}</td>
                   <td className="py-2 pr-4">{a.assetType}</td>
                   <td className="py-2 pr-4">{a.geometryType}</td>
@@ -271,6 +313,9 @@ export default function GisAdminPage() {
                     {a.geometryType === "POINT"
                       ? `${a.latitude ?? "—"}, ${a.longitude ?? "—"}`
                       : "GeoJSON"}
+                    {a.locationSource ? (
+                      <span className="ml-2 text-xs text-slate-500">({a.locationSource})</span>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -278,6 +323,131 @@ export default function GisAdminPage() {
           </table>
         )}
       </section>
+
+      {selectedAsset && (
+        <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-4">
+          <div>
+            <h2 className="text-lg font-medium text-slate-900">Location history</h2>
+            <p className="text-sm text-slate-600">{selectedAsset.name}</p>
+          </div>
+          {historyLoading ? (
+            <p className="text-sm text-slate-500">Loading history…</p>
+          ) : locationHistory.length === 0 ? (
+            <p className="text-sm text-slate-500">No location changes recorded.</p>
+          ) : (
+            <table className="min-w-full divide-y divide-slate-200 text-sm">
+              <thead>
+                <tr className="text-left text-slate-500">
+                  <th className="py-2 pr-3">When</th>
+                  <th className="py-2 pr-3">Kind</th>
+                  <th className="py-2 pr-3">Coordinates</th>
+                  <th className="py-2 pr-3">Source</th>
+                  <th className="py-2">Notes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {locationHistory.map((h) => (
+                  <tr key={h.id}>
+                    <td className="py-2 pr-3">{new Date(h.changedAt).toLocaleString()}</td>
+                    <td className="py-2 pr-3 font-mono text-xs">{h.changeKind}</td>
+                    <td className="py-2 pr-3">
+                      {h.latitude ?? "—"}, {h.longitude ?? "—"}
+                      {h.accuracyMeters != null ? (
+                        <span className="text-xs text-slate-500"> ±{h.accuracyMeters}m</span>
+                      ) : null}
+                    </td>
+                    <td className="py-2 pr-3">{h.locationSource ?? "—"}</td>
+                    <td className="py-2">{h.notes ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {canManage && selectedAsset.geometryType === "POINT" && tenantId && (
+            <form
+              className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const lat = Number.parseFloat(corrLat);
+                const lon = Number.parseFloat(corrLon);
+                if (Number.isNaN(lat) || Number.isNaN(lon)) {
+                  setError("Latitude and longitude must be valid numbers");
+                  return;
+                }
+                const accuracy = corrAccuracy.trim()
+                  ? Number.parseFloat(corrAccuracy)
+                  : undefined;
+                void updateGeographicAssetLocation(tenantId, selectedAsset.id, {
+                  latitude: lat,
+                  longitude: lon,
+                  locationSource: corrSource,
+                  accuracyMeters: accuracy,
+                  changeKind: "CORRECTION",
+                  notes: corrNotes.trim() || undefined,
+                })
+                  .then(async (updated) => {
+                    setCorrNotes("");
+                    setCorrLat(String(updated.latitude ?? lat));
+                    setCorrLon(String(updated.longitude ?? lon));
+                    await loadLocationHistory(tenantId, selectedAsset.id, updated);
+                    await load(tenantId, selectedUnitId);
+                  })
+                  .catch((err) =>
+                    setError(err instanceof Error ? err.message : "Location update failed"),
+                  );
+              }}
+            >
+              <p className="sm:col-span-2 text-sm font-medium text-slate-800">Correct point location</p>
+              <input
+                type="text"
+                required
+                placeholder="Latitude"
+                value={corrLat}
+                onChange={(e) => setCorrLat(e.target.value)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Longitude"
+                value={corrLon}
+                onChange={(e) => setCorrLon(e.target.value)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              />
+              <select
+                value={corrSource}
+                onChange={(e) => setCorrSource(e.target.value)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              >
+                <option value="GPS">GPS</option>
+                <option value="FIELD_SURVEY">FIELD_SURVEY</option>
+                <option value="MANUAL">MANUAL</option>
+                <option value="GEOCODE">GEOCODE</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Accuracy (m)"
+                value={corrAccuracy}
+                onChange={(e) => setCorrAccuracy(e.target.value)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              />
+              <input
+                type="text"
+                placeholder="Notes"
+                value={corrNotes}
+                onChange={(e) => setCorrNotes(e.target.value)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm sm:col-span-2"
+              />
+              <button
+                type="submit"
+                className="rounded-md bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 sm:w-fit"
+              >
+                Save correction
+              </button>
+            </form>
+          )}
+        </section>
+      )}
 
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-lg font-medium text-slate-900">Service boundaries</h2>
