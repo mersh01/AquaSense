@@ -29,6 +29,9 @@ public interface InvoiceRepository extends JpaRepository<InvoiceEntity, UUID> {
     Page<InvoiceEntity> findByTenantIdAndCustomerIdOrderByCreatedAtDesc(
             UUID tenantId, UUID customerId, Pageable pageable);
 
+    Page<InvoiceEntity> findByTenantIdAndCustomerIdAndStatusOrderByCreatedAtDesc(
+            UUID tenantId, UUID customerId, String status, Pageable pageable);
+
     List<InvoiceEntity> findByTenantIdAndStatus(UUID tenantId, String status);
 
     List<InvoiceEntity> findByTenantIdAndCustomerIdAndStatus(UUID tenantId, UUID customerId, String status);

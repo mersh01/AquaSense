@@ -7,6 +7,7 @@ import com.aquasense.identity.infrastructure.UserEntity;
 import com.aquasense.identity.infrastructure.UserRepository;
 import com.aquasense.platform.api.TenantQueryApi;
 import com.aquasense.shared.events.TenantMembershipGrantedEvent;
+import com.aquasense.shared.tenant.TenantDatabaseSynchronization;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,16 +24,19 @@ public class TenantMembershipService implements TenantMembershipApi {
     private final UserRepository userRepository;
     private final TenantQueryApi tenantQueryApi;
     private final ApplicationEventPublisher eventPublisher;
+    private final TenantDatabaseSynchronization tenantDatabaseSynchronization;
 
     public TenantMembershipService(
             TenantMembershipRepository membershipRepository,
             UserRepository userRepository,
             TenantQueryApi tenantQueryApi,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            TenantDatabaseSynchronization tenantDatabaseSynchronization) {
         this.membershipRepository = membershipRepository;
         this.userRepository = userRepository;
         this.tenantQueryApi = tenantQueryApi;
         this.eventPublisher = eventPublisher;
+        this.tenantDatabaseSynchronization = tenantDatabaseSynchronization;
     }
 
     @Override
@@ -56,7 +60,9 @@ public class TenantMembershipService implements TenantMembershipApi {
         return grantMembership(tenantId, userId, null);
     }
 
+    @Transactional
     public TenantMembershipEntity grantMembership(UUID tenantId, UUID userId, String initialRoleCode) {
+        tenantDatabaseSynchronization.setLocalTenant(tenantId);
         tenantQueryApi.getStatus(tenantId);
         UserEntity user = userRepository
                 .findById(userId)

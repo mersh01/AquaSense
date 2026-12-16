@@ -6,9 +6,10 @@ type AppShellProps = {
 };
 
 export function AppShell({ children }: AppShellProps) {
+  const oidcEnabled = Boolean(process.env.AUTH_KEYCLOAK_ISSUER);
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <AppHeaderNav />
+      <AppHeaderNav oidcEnabled={oidcEnabled} />
       <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
     </div>
   );

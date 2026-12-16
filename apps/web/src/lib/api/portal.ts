@@ -1,0 +1,176 @@
+const TENANT_HEADER = "x-tenant-id";
+
+async function tenantFetch(
+  tenantId: string,
+  path: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  headers.set(TENANT_HEADER, tenantId);
+  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
+}
+
+export type PortalCustomerSummary = {
+  id: string;
+  customerNumber: string;
+  customerType: string;
+  fullName: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  status: string;
+};
+
+export type PortalCustomerAccount = {
+  id: string;
+  customerId: string;
+  accountNumber: string;
+  accountType: string;
+  status: string;
+  openedAt: string;
+  closedAt: string | null;
+};
+
+export type PortalConnection = {
+  id: string;
+  customerId: string;
+  customerAccountId: string;
+  organizationUnitId: string;
+  connectionNumber: string;
+  serviceType: string;
+  status: string;
+  serviceAddress: string | null;
+  installedAt: string | null;
+};
+
+export type PortalAccountOverview = {
+  customer: PortalCustomerSummary;
+  accounts: PortalCustomerAccount[];
+  connections: PortalConnection[];
+};
+
+export type PortalConsumptionView = {
+  serviceConnectionId: string;
+  deviceId: string | null;
+  externalDeviceId: string | null;
+  measuredFrom: string;
+  measuredTo: string;
+  unit: string | null;
+  billableConsumption: string;
+  excludedAnomalyVolume: string;
+  billableIntervalCount: number;
+  anomalyIntervalCount: number;
+  hasActiveMeter: boolean;
+};
+
+export type PortalInvoiceSummary = {
+  id: string;
+  serviceConnectionId: string;
+  invoiceNumber: string;
+  issueDate: string;
+  dueDate: string;
+  subtotal: string;
+  taxAmount: string;
+  totalAmount: string;
+  paidAmount: string;
+  balanceDue: string;
+  currencyCode: string;
+  status: string;
+  billableConsumption: string;
+  consumptionUnit: string | null;
+  measuredFrom: string;
+  measuredTo: string;
+  createdAt: string;
+};
+
+export type PortalInvoiceItem = {
+  lineNumber: number;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  amount: string;
+  itemType: string;
+};
+
+export type PortalInvoiceDetail = {
+  id: string;
+  serviceConnectionId: string;
+  billingPeriodId: string;
+  invoiceNumber: string;
+  issueDate: string;
+  dueDate: string;
+  subtotal: string;
+  taxAmount: string;
+  vatRatePercent: string;
+  totalAmount: string;
+  paidAmount: string;
+  balanceDue: string;
+  currencyCode: string;
+  status: string;
+  tariffCode: string;
+  tariffName: string;
+  consumptionUnit: string | null;
+  billableConsumption: string;
+  measuredFrom: string;
+  measuredTo: string;
+  createdAt: string;
+  items: PortalInvoiceItem[];
+};
+
+export type PagedPortalInvoices = {
+  content: PortalInvoiceSummary[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export async function getPortalAccount(tenantId: string): Promise<PortalAccountOverview> {
+  const res = await tenantFetch(tenantId, "me/portal/account");
+  if (!res.ok) {
+    throw new Error(`Failed to load portal account (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function getPortalConsumption(
+  tenantId: string,
+  serviceConnectionId: string,
+  measuredFrom?: string,
+  measuredTo?: string,
+): Promise<PortalConsumptionView> {
+  const params = new URLSearchParams({ serviceConnectionId });
+  if (measuredFrom) params.set("measuredFrom", measuredFrom);
+  if (measuredTo) params.set("measuredTo", measuredTo);
+  const res = await tenantFetch(tenantId, `me/portal/consumption?${params.toString()}`);
+  if (!res.ok) {
+    throw new Error(`Failed to load consumption (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function listPortalInvoices(
+  tenantId: string,
+  page = 0,
+  size = 20,
+): Promise<PagedPortalInvoices> {
+  const res = await tenantFetch(
+    tenantId,
+    `me/portal/invoices?page=${page}&size=${size}`,
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to load invoices (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function getPortalInvoice(
+  tenantId: string,
+  invoiceId: string,
+): Promise<PortalInvoiceDetail> {
+  const res = await tenantFetch(tenantId, `me/portal/invoices/${invoiceId}`);
+  if (!res.ok) {
+    throw new Error(`Failed to load invoice detail (${res.status})`);
+  }
+  return res.json();
+}

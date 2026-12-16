@@ -1,0 +1,270 @@
+"use client";
+
+import {
+  getPortalAccount,
+  getPortalConsumption,
+  getPortalInvoice,
+  listPortalInvoices,
+  type PortalAccountOverview,
+  type PortalConsumptionView,
+  type PortalInvoiceDetail,
+  type PortalInvoiceSummary,
+} from "@/lib/api/portal";
+import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useCallback, useEffect, useState } from "react";
+
+export default function CustomerPortalPage() {
+  const [tenantId, setTenantId] = useState<string | null>(null);
+  const [overview, setOverview] = useState<PortalAccountOverview | null>(null);
+  const [selectedConnectionId, setSelectedConnectionId] = useState<string>("");
+  const [consumption, setConsumption] = useState<PortalConsumptionView | null>(null);
+  const [invoices, setInvoices] = useState<PortalInvoiceSummary[]>([]);
+  const [selectedInvoice, setSelectedInvoice] = useState<PortalInvoiceDetail | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadPortal = useCallback(async (activeTenantId: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [accountData, invoicePage] = await Promise.all([
+        getPortalAccount(activeTenantId),
+        listPortalInvoices(activeTenantId, 0, 20),
+      ]);
+      setOverview(accountData);
+      setInvoices(invoicePage.content);
+      if (accountData.connections.length > 0) {
+        const firstConnId = accountData.connections[0].id;
+        setSelectedConnectionId(firstConnId);
+        const consumptionData = await getPortalConsumption(activeTenantId, firstConnId);
+        setConsumption(consumptionData);
+      } else {
+        setSelectedConnectionId("");
+        setConsumption(null);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load customer portal");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const syncTenant = () => {
+      const current = getDevTenantId();
+      setTenantId(current);
+      if (current) {
+        void loadPortal(current);
+      }
+    };
+    syncTenant();
+    window.addEventListener("aquasense-tenant-changed", syncTenant);
+    return () => window.removeEventListener("aquasense-tenant-changed", syncTenant);
+  }, [loadPortal]);
+
+  async function handleConnectionChange(connectionId: string) {
+    setSelectedConnectionId(connectionId);
+    if (!tenantId || !connectionId) return;
+    try {
+      const data = await getPortalConsumption(tenantId, connectionId);
+      setConsumption(data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load consumption");
+    }
+  }
+
+  async function handleViewInvoice(invoiceId: string) {
+    if (!tenantId) return;
+    try {
+      const detail = await getPortalInvoice(tenantId, invoiceId);
+      setSelectedInvoice(detail);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load invoice detail");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold text-slate-900">Customer Portal</h1>
+        <p className="text-sm text-slate-600">
+          View your customer account, validated water consumption, and issued invoices.
+        </p>
+      </div>
+
+      {!tenantId && (
+        <div className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          Select an active tenant in the header to access the customer portal.
+        </div>
+      )}
+
+      {error && (
+        <div className="rounded-md border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          {error}
+        </div>
+      )}
+
+      {loading && <p className="text-sm text-slate-500">Loading portal...</p>}
+
+      {overview && (
+        <>
+          <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="text-lg font-medium text-slate-900">Account Overview</h2>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3 text-sm">
+              <div>
+                <div className="text-slate-500">Customer</div>
+                <div className="font-medium text-slate-900">
+                  {overview.customer.fullName} ({overview.customer.customerNumber})
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-500">Status</div>
+                <div className="font-medium text-slate-900">{overview.customer.status}</div>
+              </div>
+              <div>
+                <div className="text-slate-500">Accounts</div>
+                <div className="font-medium text-slate-900">
+                  {overview.accounts.map((a) => `${a.accountNumber} (${a.status})`).join(", ") || "—"}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-medium text-slate-900">Validated Consumption (Last 30 Days)</h2>
+              {overview.connections.length > 0 && (
+                <select
+                  value={selectedConnectionId}
+                  onChange={(e) => void handleConnectionChange(e.target.value)}
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                >
+                  {overview.connections.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.connectionNumber} ({c.status})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {consumption ? (
+              consumption.hasActiveMeter ? (
+                <div className="grid gap-3 sm:grid-cols-3 text-sm">
+                  <div>
+                    <div className="text-slate-500">Meter ID</div>
+                    <div className="font-medium text-slate-900">{consumption.externalDeviceId}</div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">Billable Consumption</div>
+                    <div className="font-semibold text-sky-700">
+                      {consumption.billableConsumption} {consumption.unit ?? "m3"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">Validated Intervals</div>
+                    <div className="font-medium text-slate-900">{consumption.billableIntervalCount}</div>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500">No active meter installed on this service connection.</p>
+              )
+            ) : (
+              <p className="text-sm text-slate-500">No service connections found.</p>
+            )}
+          </section>
+
+          <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+            <h2 className="text-lg font-medium text-slate-900">Issued Invoices</h2>
+            {invoices.length === 0 ? (
+              <p className="text-sm text-slate-500">No issued invoices yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200 text-sm">
+                  <thead>
+                    <tr className="text-left text-slate-500">
+                      <th className="py-2 pr-4">Invoice #</th>
+                      <th className="py-2 pr-4">Issue Date</th>
+                      <th className="py-2 pr-4">Due Date</th>
+                      <th className="py-2 pr-4">Total</th>
+                      <th className="py-2 pr-4">Balance Due</th>
+                      <th className="py-2">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {invoices.map((inv) => (
+                      <tr key={inv.id}>
+                        <td className="py-2 pr-4 font-medium text-slate-900">{inv.invoiceNumber}</td>
+                        <td className="py-2 pr-4">{inv.issueDate}</td>
+                        <td className="py-2 pr-4">{inv.dueDate}</td>
+                        <td className="py-2 pr-4">
+                          {inv.totalAmount} {inv.currencyCode}
+                        </td>
+                        <td className="py-2 pr-4 font-medium">
+                          {inv.balanceDue} {inv.currencyCode}
+                        </td>
+                        <td className="py-2">
+                          <button
+                            type="button"
+                            onClick={() => void handleViewInvoice(inv.id)}
+                            className="text-sky-700 hover:underline"
+                          >
+                            View details
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {selectedInvoice && (
+            <section className="rounded-lg border border-sky-200 bg-sky-50/40 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-semibold text-slate-900">
+                  Invoice {selectedInvoice.invoiceNumber}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setSelectedInvoice(null)}
+                  className="text-xs text-slate-600 hover:underline"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="text-sm text-slate-700">
+                Tariff: {selectedInvoice.tariffName} ({selectedInvoice.tariffCode}) · Consumption:{" "}
+                {selectedInvoice.billableConsumption} {selectedInvoice.consumptionUnit ?? "m3"} · Balance Due:{" "}
+                <strong>
+                  {selectedInvoice.balanceDue} {selectedInvoice.currencyCode}
+                </strong>
+              </div>
+              <table className="min-w-full divide-y divide-slate-200 text-sm">
+                <thead>
+                  <tr className="text-left text-slate-500">
+                    <th className="py-1.5 pr-4">Description</th>
+                    <th className="py-1.5 pr-4">Qty</th>
+                    <th className="py-1.5 pr-4">Unit Price</th>
+                    <th className="py-1.5">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {selectedInvoice.items.map((item) => (
+                    <tr key={item.lineNumber}>
+                      <td className="py-1.5 pr-4">{item.description}</td>
+                      <td className="py-1.5 pr-4">{item.quantity}</td>
+                      <td className="py-1.5 pr-4">{item.unitPrice}</td>
+                      <td className="py-1.5">{item.amount}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

@@ -5,6 +5,7 @@ import com.aquasense.identity.infrastructure.TenantMembershipRepository;
 import com.aquasense.platform.api.TenantQueryApi;
 import com.aquasense.platform.api.TenantStatus;
 import com.aquasense.platform.api.TenantSummary;
+import com.aquasense.shared.tenant.TenantDatabaseSynchronization;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,15 +21,20 @@ public class UserTenantMembershipQueryService {
 
     private final TenantMembershipRepository membershipRepository;
     private final TenantQueryApi tenantQueryApi;
+    private final TenantDatabaseSynchronization tenantDatabaseSynchronization;
 
     public UserTenantMembershipQueryService(
-            TenantMembershipRepository membershipRepository, TenantQueryApi tenantQueryApi) {
+            TenantMembershipRepository membershipRepository,
+            TenantQueryApi tenantQueryApi,
+            TenantDatabaseSynchronization tenantDatabaseSynchronization) {
         this.membershipRepository = membershipRepository;
         this.tenantQueryApi = tenantQueryApi;
+        this.tenantDatabaseSynchronization = tenantDatabaseSynchronization;
     }
 
     @Transactional(readOnly = true)
     public List<UserTenantMembershipView> listActiveMemberships(UUID userId) {
+        tenantDatabaseSynchronization.setLocalUser(userId);
         List<TenantMembershipEntity> memberships =
                 membershipRepository.findByUserIdAndStatus(userId, TenantMembershipService.STATUS_ACTIVE);
         if (memberships.isEmpty()) {

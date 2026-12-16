@@ -13,7 +13,8 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, ticket links FR-SUP-003, **120 tests**) |
+| Backend | `./mvnw test` | JDK 21 (Temurin 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, customer portal FR-POR-001 + support SLA FR-SUP-004, **122 tests**) |
+| Web | `npm run lint` + `npm run typecheck` | `apps/web` (2026-12-16, `/portal` UI) | **PASS** |
 | Web | `npm run typecheck` | `apps/web` (inventory admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (maintenance admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments org breakdown + maintenance assign) | **PASS** (2026-12-16) |

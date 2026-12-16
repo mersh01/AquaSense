@@ -1,29 +1,42 @@
 "use client";
 
-import { signInAction, signOutAction } from "@/components/layout/auth-actions";
-import { useSession } from "next-auth/react";
+import { signIn, signOut, useSession } from "next-auth/react";
 
-export function AuthNav() {
+export function AuthNav({ oidcEnabled = false }: { oidcEnabled?: boolean }) {
   const { data: session } = useSession();
+
+  if (!oidcEnabled) {
+    return (
+      <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+        Dev mode
+      </span>
+    );
+  }
 
   if (!session?.user) {
     return (
-      <form action={signInAction}>
-        <button type="submit" className="text-sm text-sky-700 hover:text-sky-900">
-          Sign in
-        </button>
-      </form>
+      <button
+        type="button"
+        onClick={() => void signIn("keycloak")}
+        className="text-sm text-sky-700 hover:text-sky-900"
+      >
+        Sign in
+      </button>
     );
   }
 
   const label = session.user.email ?? session.user.name ?? "Account";
 
   return (
-    <form action={signOutAction} className="flex items-center gap-2">
+    <div className="flex items-center gap-2">
       <span className="text-xs text-slate-500">{label}</span>
-      <button type="submit" className="text-sm text-slate-600 hover:text-sky-800">
+      <button
+        type="button"
+        onClick={() => void signOut()}
+        className="text-sm text-slate-600 hover:text-sky-800"
+      >
         Sign out
       </button>
-    </form>
+    </div>
   );
 }

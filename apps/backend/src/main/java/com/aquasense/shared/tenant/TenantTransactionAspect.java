@@ -14,10 +14,9 @@ public class TenantTransactionAspect {
         this.tenantDatabaseSynchronization = tenantDatabaseSynchronization;
     }
 
-    @Before("(within(com.aquasense.organization..*) || within(com.aquasense.customer..*) "
-            + "|| within(com.aquasense.device..*) || within(com.aquasense.telemetry..*) "
-            + "|| within(com.aquasense.platform.application.TenantSettingsService)) "
-            + "&& @annotation(org.springframework.transaction.annotation.Transactional)")
+    @Before("within(com.aquasense..*) "
+            + "&& (@annotation(org.springframework.transaction.annotation.Transactional) "
+            + "|| @within(org.springframework.transaction.annotation.Transactional))")
     public void bindTenantContextForTenantScopedTransactions() {
         tenantDatabaseSynchronization.bindCurrentTenantToTransaction();
     }

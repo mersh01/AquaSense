@@ -35,4 +35,11 @@ public class TenantDatabaseSynchronization {
                 String.class,
                 tenantId.toString());
     }
+
+    public void setLocalUser(UUID userId) {
+        jdbcTemplate.queryForObject(
+                "SELECT set_config('app.user_id', ?, true)",
+                String.class,
+                userId.toString());
+    }
 }

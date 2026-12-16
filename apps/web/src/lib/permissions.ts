@@ -51,6 +51,9 @@ export const Permission = {
   supportTicketRead: "support.ticket.read",
   supportTicketCreate: "support.ticket.create",
   supportTicketManage: "support.ticket.manage",
+  portalAccountSelfRead: "portal.account.self.read",
+  portalConsumptionSelfRead: "portal.consumption.self.read",
+  portalInvoiceSelfRead: "portal.invoice.self.read",
 } as const;
 
 export function hasPermission(

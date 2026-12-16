@@ -4,12 +4,15 @@ import com.aquasense.customer.api.ServiceConnectionQueryApi;
 import com.aquasense.customer.infrastructure.ServiceConnectionEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionRepository;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -43,6 +46,26 @@ public class ServiceConnectionQueryService implements ServiceConnectionQueryApi 
                         e.getAccountId(),
                         e.getOrganizationUnitId(),
                         e.getStatus()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CustomerConnectionRef> listConnectionsForCustomer(UUID tenantId, UUID customerId) {
+        return connectionRepository
+                .search(tenantId, null, customerId, null, PageRequest.of(0, 200, Sort.by("createdAt").ascending()))
+                .getContent()
+                .stream()
+                .map(e -> new CustomerConnectionRef(
+                        e.getId(),
+                        e.getCustomerId(),
+                        e.getAccountId(),
+                        e.getOrganizationUnitId(),
+                        e.getConnectionNumber(),
+                        e.getServiceType(),
+                        e.getStatus(),
+                        e.getServiceAddress(),
+                        e.getInstalledAt()))
+                .toList();
     }
 
     @Override

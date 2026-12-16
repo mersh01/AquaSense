@@ -5,7 +5,7 @@ import { AuthNav } from "@/components/layout/auth-nav";
 import { ActiveTenantPicker } from "@/components/tenant/active-tenant-picker";
 import Link from "next/link";
 
-export function AppHeaderNav() {
+export function AppHeaderNav({ oidcEnabled = false }: { oidcEnabled?: boolean }) {
   return (
   <header className="border-b border-slate-200 bg-white">
     <div className="mx-auto max-w-6xl px-4 py-3">
@@ -18,7 +18,10 @@ export function AppHeaderNav() {
         </div>
         <nav className="flex items-center gap-4 text-sm">
           <AdminNav />
-          <AuthNav />
+          <Link href="/portal" className="text-slate-700 hover:text-sky-700">
+            Portal
+          </Link>
+          <AuthNav oidcEnabled={oidcEnabled} />
         </nav>
       </div>
     </div>

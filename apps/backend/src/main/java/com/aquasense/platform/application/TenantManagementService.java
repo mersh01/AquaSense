@@ -2,6 +2,7 @@ package com.aquasense.platform.application;
 
 import com.aquasense.audit.api.AuditRecordingApi;
 import com.aquasense.shared.events.TenantCreatedEvent;
+import com.aquasense.shared.tenant.TenantDatabaseSynchronization;
 import org.springframework.context.ApplicationEventPublisher;
 import com.aquasense.platform.api.TenantStatus;
 import com.aquasense.platform.infrastructure.TenantEntity;
@@ -21,16 +22,19 @@ public class TenantManagementService {
     private final TenantSettingsInitializationService settingsInitializationService;
     private final AuditRecordingApi auditRecordingApi;
     private final ApplicationEventPublisher eventPublisher;
+    private final TenantDatabaseSynchronization tenantDatabaseSynchronization;
 
     public TenantManagementService(
             TenantRepository tenantRepository,
             TenantSettingsInitializationService settingsInitializationService,
             AuditRecordingApi auditRecordingApi,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            TenantDatabaseSynchronization tenantDatabaseSynchronization) {
         this.tenantRepository = tenantRepository;
         this.settingsInitializationService = settingsInitializationService;
         this.auditRecordingApi = auditRecordingApi;
         this.eventPublisher = eventPublisher;
+        this.tenantDatabaseSynchronization = tenantDatabaseSynchronization;
     }
 
     public TenantEntity create(String name, String code, String timezone, String currencyCode) {
@@ -44,6 +48,7 @@ public class TenantManagementService {
         entity.setCurrencyCode(currencyCode.toUpperCase());
         entity.setStatus(TenantStatus.ACTIVE);
         TenantEntity saved = tenantRepository.save(entity);
+        tenantDatabaseSynchronization.setLocalTenant(saved.getId());
         settingsInitializationService.initializeForTenant(saved.getId());
         eventPublisher.publishEvent(new TenantCreatedEvent(saved.getId()));
         return saved;
