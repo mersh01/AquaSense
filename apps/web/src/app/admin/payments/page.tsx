@@ -1,6 +1,13 @@
 "use client";
 
-import { getReceivablesAging, listPayments, type PaymentSummary, type ReceivablesAging } from "@/lib/api/payments";
+import {
+  getCollectionSummary,
+  getReceivablesAging,
+  listPayments,
+  type CollectionSummary,
+  type PaymentSummary,
+  type ReceivablesAging,
+} from "@/lib/api/payments";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
@@ -11,6 +18,7 @@ export default function PaymentsPage() {
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [payments, setPayments] = useState<PaymentSummary[]>([]);
   const [aging, setAging] = useState<ReceivablesAging | null>(null);
+  const [collections, setCollections] = useState<CollectionSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState(true);
 
@@ -23,11 +31,13 @@ export default function PaymentsPage() {
     void Promise.all([
       listPayments(id),
       getReceivablesAging(id).catch(() => null),
+      getCollectionSummary(id).catch(() => null),
       fetchCurrentUserPermissions(id).catch(() => null),
     ])
-      .then(([page, agingReport, permissions]) => {
+      .then(([page, agingReport, collectionReport, permissions]) => {
         setPayments(page.content);
         setAging(agingReport);
+        setCollections(collectionReport);
         if (permissions !== null) {
           setVisible(hasPermission(permissions.permissionCodes, Permission.paymentRead));
         }
@@ -52,6 +62,16 @@ export default function PaymentsPage() {
       </div>
       {!tenantId ? <p className="text-sm text-slate-600">Select a tenant in the header.</p> : null}
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {collections ? (
+        <section className="rounded border border-slate-200 bg-white p-4 text-sm">
+          <h2 className="text-base font-medium text-slate-800">Collections</h2>
+          <p className="mt-1 text-slate-600">
+            {collections.fromDate} – {collections.toDate}: {collections.totalCollected}{" "}
+            {collections.currencyCode} collected across {collections.paymentCount} verified payment
+            {collections.paymentCount === 1 ? "" : "s"} (default last 30 days when dates omitted).
+          </p>
+        </section>
+      ) : null}
       {aging ? (
         <section className="rounded border border-slate-200 bg-slate-50 p-4 text-sm">
           <h2 className="text-base font-medium text-slate-800">Receivables aging</h2>

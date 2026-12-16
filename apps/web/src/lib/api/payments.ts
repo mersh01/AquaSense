@@ -70,6 +70,39 @@ export type ReceivablesAging = {
   };
 };
 
+export type CollectionSummary = {
+  fromDate: string;
+  toDate: string;
+  currencyCode: string;
+  paymentCount: number;
+  totalCollected: string;
+};
+
+export async function getCollectionSummary(
+  tenantId: string,
+  options?: { fromDate?: string; toDate?: string; customerId?: string },
+): Promise<CollectionSummary> {
+  const params = new URLSearchParams();
+  if (options?.fromDate) {
+    params.set("fromDate", options.fromDate);
+  }
+  if (options?.toDate) {
+    params.set("toDate", options.toDate);
+  }
+  if (options?.customerId) {
+    params.set("customerId", options.customerId);
+  }
+  const query = params.toString();
+  const response = await tenantFetch(
+    tenantId,
+    query ? `payments/collections/summary?${query}` : "payments/collections/summary",
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load collection summary (${response.status})`);
+  }
+  return response.json() as Promise<CollectionSummary>;
+}
+
 export async function getReceivablesAging(
   tenantId: string,
   options?: { customerId?: string; asOfDate?: string },

@@ -3,6 +3,7 @@ package com.aquasense.payment.api;
 import com.aquasense.billing.api.BillingReceivablesQueryApi;
 import com.aquasense.payment.application.ManualPaymentRecordingService;
 import com.aquasense.payment.application.PaymentAllocationService;
+import com.aquasense.payment.application.PaymentCollectionSummaryService;
 import com.aquasense.payment.application.PaymentTransactionQueryService;
 import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.payment.infrastructure.PaymentAllocationEntity;
@@ -41,16 +42,19 @@ public class PaymentController {
     private final PaymentTransactionQueryService paymentQueryService;
     private final PaymentAllocationService paymentAllocationService;
     private final BillingReceivablesQueryApi billingReceivablesQueryApi;
+    private final PaymentCollectionSummaryService paymentCollectionSummaryService;
 
     public PaymentController(
             ManualPaymentRecordingService manualPaymentRecordingService,
             PaymentTransactionQueryService paymentQueryService,
             PaymentAllocationService paymentAllocationService,
-            BillingReceivablesQueryApi billingReceivablesQueryApi) {
+            BillingReceivablesQueryApi billingReceivablesQueryApi,
+            PaymentCollectionSummaryService paymentCollectionSummaryService) {
         this.manualPaymentRecordingService = manualPaymentRecordingService;
         this.paymentQueryService = paymentQueryService;
         this.paymentAllocationService = paymentAllocationService;
         this.billingReceivablesQueryApi = billingReceivablesQueryApi;
+        this.paymentCollectionSummaryService = paymentCollectionSummaryService;
     }
 
     @GetMapping
@@ -74,6 +78,17 @@ public class PaymentController {
         BillingReceivablesQueryApi.ReceivablesAgingReport report =
                 billingReceivablesQueryApi.summarizeAging(tenantId, customerId, asOfDate);
         return ReceivablesAgingResponse.from(report);
+    }
+
+    @GetMapping("/collections/summary")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.read')")
+    CollectionSummaryResponse collectionsSummary(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+            @RequestParam(required = false) UUID customerId) {
+        PaymentCollectionSummaryService.CollectionSummary summary =
+                paymentCollectionSummaryService.summarize(fromDate, toDate, customerId);
+        return CollectionSummaryResponse.from(summary);
     }
 
     @PostMapping("/manual")
@@ -231,6 +246,23 @@ public class PaymentController {
                     report.openInvoiceCount(),
                     report.totalOutstanding(),
                     AgingBucketsResponse.from(report.buckets()));
+        }
+    }
+
+    public record CollectionSummaryResponse(
+            LocalDate fromDate,
+            LocalDate toDate,
+            String currencyCode,
+            long paymentCount,
+            BigDecimal totalCollected) {
+
+        static CollectionSummaryResponse from(PaymentCollectionSummaryService.CollectionSummary summary) {
+            return new CollectionSummaryResponse(
+                    summary.fromDate(),
+                    summary.toDate(),
+                    summary.currencyCode(),
+                    summary.paymentCount(),
+                    summary.totalCollected());
         }
     }
 

@@ -82,7 +82,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-PAY-004 | The system shall reconcile provider statements against internal transactions and record discrepancies. | F | PAY | 9 | NOT_STARTED | — |
 | FR-PAY-005 | The system shall process approved refunds and reversals through linked immutable records. | F | PAY | 9 | NOT_STARTED | — |
 | FR-PAY-006 | The system shall maintain auditable receivables and collection ledger with transaction references. | F | PAY | 9 | NOT_STARTED | — |
-| FR-PAY-007 | The system shall produce aging, collection and outstanding-balance reports by authorized scope. | F | PAY | 9 | IN_PROGRESS | `GET /api/v1/payments/receivables/aging`; collection-period reports deferred |
+| FR-PAY-007 | The system shall produce aging, collection and outstanding-balance reports by authorized scope. | F | PAY | 9 | IN_PROGRESS | `GET /api/v1/payments/receivables/aging` + `GET /api/v1/payments/collections/summary`; org-scoped aging drill-down deferred |
 | FR-INV-001 | The system shall manage item catalog, units, serial tracking and stock locations. | F | INV | 10 | NOT_STARTED | — |
 | FR-INV-002 | The system shall record receipts, issues, transfers and adjustments with source references. | F | INV | 10 | NOT_STARTED | — |
 | FR-INV-003 | The system shall maintain stock balances consistent with movement history. | F | INV | 10 | NOT_STARTED | — |

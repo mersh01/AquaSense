@@ -61,6 +61,7 @@
 - **Sandbox payment callback (FR-PAY-002 interim, OQ-07)**: `V030` tenant `general.paymentSandboxCallbackSecret` (min 16 chars); `POST /api/v1/payments/callbacks/sandbox` with `X-Payment-Signature` HMAC; dedupe by `(tenant, SANDBOX, providerReference)` → 201/200; integration principal + tenant isolation via signature secret; `PaymentSandboxCallbackIntegrationTest`.
 - **Adjustment reject (FR-BIL-007 partial)**: `V030` adjustment `REJECTED` + rejection audit fields; `POST .../adjustments/{id}/reject`; web reject action; `BillingInvoiceAdjustmentRejectIntegrationTest`.
 - **Receivables aging (FR-PAY-007 partial)**: `BillingReceivablesQueryApi`; `GET /api/v1/payments/receivables/aging` (`payment.read`, optional `customerId` / `asOfDate`); buckets from issued invoice `balanceDue` vs `dueDate`; admin Payments aging panel; `PaymentReceivablesAgingIntegrationTest` + tenant header isolation.
+- **Collections summary (FR-PAY-007 partial)**: `GET /api/v1/payments/collections/summary` sums verified payments by `receivedAt` (default rolling 30 days in tenant timezone); optional `customerId`; Payments page collections card.
 
 ## Evidence
 

@@ -176,6 +176,24 @@ class PaymentReceivablesAgingIntegrationTest extends PostgresIntegrationTest {
                         .get("openInvoiceCount")
                         .asInt())
                 .isEqualTo(1);
+
+        MvcResult collections = mockMvc.perform(get("/api/v1/payments/collections/summary")
+                        .queryParam("fromDate", "2026-12-01")
+                        .queryParam("toDate", "2026-12-31")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper
+                        .readTree(collections.getResponse().getContentAsString())
+                        .get("paymentCount")
+                        .asLong())
+                .isEqualTo(2);
+        assertThat(objectMapper
+                        .readTree(collections.getResponse().getContentAsString())
+                        .get("totalCollected")
+                        .decimalValue())
+                .isEqualByComparingTo(partialPayment.add(currentTotal));
     }
 
     private java.math.BigDecimal invoiceTotal(UUID invoiceId) throws Exception {
