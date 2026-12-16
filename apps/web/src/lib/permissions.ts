@@ -60,6 +60,7 @@ export const Permission = {
   alertCreate: "alert.create",
   alertManage: "alert.manage",
   reportDashboardRead: "report.dashboard.read",
+  auditLogRead: "audit.log.read",
 } as const;
 
 export function hasPermission(

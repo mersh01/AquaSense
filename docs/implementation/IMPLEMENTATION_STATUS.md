@@ -94,13 +94,14 @@
 - **Reading lifecycle & corrections (FR-MET-001, FR-MET-005)**: `V052` reading statuses + `meter_reading_corrections` (`calculation_version`, `original_value`, `reason`, `actor_user_id`); `POST/GET /api/v1/telemetry/readings/{id}/correct|corrections`; `MeterReadingCorrectionIntegrationTest`.
 - **Leak & unusual consumption detection (FR-MET-007)**: configurable tenant thresholds (`highConsumptionThresholdM3`, `leakMinFlowM3PerHour`), `POST /api/v1/telemetry/anomaly-check` raising deduplicated `HIGH_CONSUMPTION` / `POTENTIAL_LEAK` alerts via `AlertRaisingApi`; `ConsumptionAnomalyDetectionIntegrationTest`.
 - **Customer portal service requests (FR-POR-002)**: `V053` `portal.request.self.*` permissions; `MaintenanceCustomerRequestApi` exposing request + linked work order progress; `GET/POST /api/v1/me/portal/service-requests`; web `/portal` service request form + progress table; `CustomerPortalIntegrationTest`.
+- **Audit search & export (FR-AUD-004 partial)**: `GET /api/v1/audit-logs` filters (`action`, `resourceType`, `from`, `to`) + `GET /api/v1/audit-logs/export` (CSV); web `/admin/audit`; `AuditImmutabilityAndRedactionIntegrationTest`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
 | Backend tests (`mvnw test`, JDK 21) | **Passed** (128 tests) |
-| Web `lint` + `typecheck` | **Passed** (portal service requests `/portal` + `/admin/reports`) |
+| Web `lint` + `typecheck` | **Passed** (audit `/admin/audit` + portal `/portal`) |
 
 ## Next tasks
 

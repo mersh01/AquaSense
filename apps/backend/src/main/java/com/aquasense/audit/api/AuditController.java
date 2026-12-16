@@ -5,12 +5,17 @@ import com.aquasense.audit.infrastructure.AuditLogEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -31,9 +36,18 @@ public class AuditController {
     @GetMapping
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"audit.log.read\")")
     PagedAuditLogsResponse list(
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String resourceType,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-        Page<AuditLogEntity> result = auditRecordingService.listForCurrentTenant(
+        Page<AuditLogEntity> result = auditRecordingService.searchForCurrentTenant(
+                action,
+                resourceType,
+                from,
+                to,
                 PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
         return new PagedAuditLogsResponse(
                 result.getContent().stream().map(AuditLogResponse::from).toList(),
@@ -41,6 +55,49 @@ public class AuditController {
                 result.getSize(),
                 result.getTotalElements(),
                 result.getTotalPages());
+    }
+
+    @GetMapping("/export")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"audit.log.read\")")
+    ResponseEntity<byte[]> exportCsv(
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String resourceType,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+        List<AuditLogEntity> rows =
+                auditRecordingService.exportForCurrentTenant(action, resourceType, from, to);
+        StringBuilder csv = new StringBuilder("id,tenantId,actorUserId,action,resourceType,resourceId,createdAt\n");
+        for (AuditLogEntity row : rows) {
+            csv.append(csvCell(row.getId()))
+                    .append(',')
+                    .append(csvCell(row.getTenantId()))
+                    .append(',')
+                    .append(csvCell(row.getActorUserId()))
+                    .append(',')
+                    .append(csvCell(row.getAction()))
+                    .append(',')
+                    .append(csvCell(row.getResourceType()))
+                    .append(',')
+                    .append(csvCell(row.getResourceId()))
+                    .append(',')
+                    .append(csvCell(row.getCreatedAt()))
+                    .append('\n');
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audit-logs.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=utf-8"))
+                .body(csv.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String csvCell(Object value) {
+        if (value == null) {
+            return "";
+        }
+        String text = value.toString();
+        if (text.contains(",") || text.contains("\"") || text.contains("\n") || text.contains("\r")) {
+            return "\"" + text.replace("\"", "\"\"") + "\"";
+        }
+        return text;
     }
 
     public record AuditLogResponse(

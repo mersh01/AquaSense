@@ -5,13 +5,16 @@ import com.aquasense.audit.infrastructure.AuditLogEntity;
 import com.aquasense.audit.infrastructure.AuditLogRepository;
 import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -71,6 +74,22 @@ public class AuditRecordingService implements AuditRecordingApi {
     public Page<AuditLogEntity> listForCurrentTenant(Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
         return auditLogRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AuditLogEntity> searchForCurrentTenant(
+            String action, String resourceType, Instant from, Instant to, Pageable pageable) {
+        UUID tenantId = TenantContext.requireTenantId();
+        return auditLogRepository.search(tenantId, action, resourceType, from, to, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuditLogEntity> exportForCurrentTenant(
+            String action, String resourceType, Instant from, Instant to) {
+        UUID tenantId = TenantContext.requireTenantId();
+        return auditLogRepository
+                .search(tenantId, action, resourceType, from, to, PageRequest.of(0, 5000))
+                .getContent();
     }
 
     private static java.util.Optional<String> resolveActorPrincipal() {

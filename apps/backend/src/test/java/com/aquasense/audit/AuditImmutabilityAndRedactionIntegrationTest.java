@@ -134,5 +134,26 @@ class AuditImmutabilityAndRedactionIntegrationTest extends PostgresIntegrationTe
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(otherTenantId)))
                 .andExpect(status().isForbidden());
+
+        // Search filter & CSV export (FR-AUD-004)
+        MvcResult filtered = mockMvc.perform(get("/api/v1/audit-logs")
+                        .param("action", "SETTINGS_UPDATED")
+                        .param("resourceType", "TENANT_SETTINGS")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(filtered.getResponse().getContentAsString()).get("content"))
+                .hasSize(1);
+
+        MvcResult csvRes = mockMvc.perform(get("/api/v1/audit-logs/export")
+                        .param("action", "SETTINGS_UPDATED")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        String csvBody = csvRes.getResponse().getContentAsString();
+        assertThat(csvBody).contains("id,tenantId,actorUserId,action,resourceType,resourceId,createdAt");
+        assertThat(csvBody).contains("SETTINGS_UPDATED,TENANT_SETTINGS");
     }
 }

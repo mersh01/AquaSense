@@ -22,6 +22,7 @@ export function AdminNav() {
   const [maintenanceVisible, setMaintenanceVisible] = useState(true);
   const [alertsVisible, setAlertsVisible] = useState(true);
   const [reportsVisible, setReportsVisible] = useState(true);
+  const [auditVisible, setAuditVisible] = useState(true);
 
   useEffect(() => {
     function refresh() {
@@ -37,6 +38,7 @@ export function AdminNav() {
         setMaintenanceVisible(true);
         setAlertsVisible(true);
         setReportsVisible(true);
+        setAuditVisible(true);
         return;
       }
       void fetchCurrentUserPermissions(tenantId)
@@ -64,6 +66,7 @@ export function AdminNav() {
           );
           setAlertsVisible(hasPermission(result.permissionCodes, Permission.alertRead));
           setReportsVisible(hasPermission(result.permissionCodes, Permission.reportDashboardRead));
+          setAuditVisible(hasPermission(result.permissionCodes, Permission.auditLogRead));
         })
         .catch(() => {
           setOrganizationVisible(true);
@@ -76,6 +79,7 @@ export function AdminNav() {
           setMaintenanceVisible(true);
           setAlertsVisible(true);
           setReportsVisible(true);
+          setAuditVisible(true);
         });
     }
     refresh();
@@ -93,13 +97,19 @@ export function AdminNav() {
     !inventoryVisible &&
     !maintenanceVisible &&
     !alertsVisible &&
-    !reportsVisible
+    !reportsVisible &&
+    !auditVisible
   ) {
     return null;
   }
 
   return (
     <>
+      {auditVisible ? (
+        <Link href="/admin/audit" className="text-slate-600 hover:text-sky-800">
+          Audit
+        </Link>
+      ) : null}
       {reportsVisible ? (
         <Link href="/admin/reports" className="text-slate-600 hover:text-sky-800">
           Reports
