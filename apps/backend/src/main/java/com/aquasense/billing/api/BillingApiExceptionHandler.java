@@ -5,7 +5,10 @@ import com.aquasense.billing.application.BillingPeriodNotOpenForInvoiceException
 import com.aquasense.billing.application.DuplicateInvoiceForPeriodException;
 import com.aquasense.billing.application.InvoiceAlreadyCancelledException;
 import com.aquasense.billing.application.InvoiceHasPaymentsException;
+import com.aquasense.billing.application.InvoiceAdjustmentNotPendingException;
+import com.aquasense.billing.application.InvoiceAdjustmentSelfApprovalException;
 import com.aquasense.billing.application.InvoiceNotAdjustableException;
+import com.aquasense.billing.application.UnknownInvoiceAdjustmentException;
 import com.aquasense.billing.api.InvoiceAllocationExceedsBalanceDueException;
 import com.aquasense.billing.api.InvoiceNotPayableForPaymentException;
 import com.aquasense.billing.application.InvalidRebillReferenceException;
@@ -50,6 +53,7 @@ public class BillingApiExceptionHandler {
         UnknownBillingPeriodException.class,
         UnknownTariffPlanException.class,
         UnknownInvoiceException.class,
+        UnknownInvoiceAdjustmentException.class,
         UnknownBulkIssuanceJobException.class,
         UnknownBillingDeviceException.class,
         UnknownServiceConnectionException.class,
@@ -68,7 +72,8 @@ public class BillingApiExceptionHandler {
         BillingPeriodAlreadyClosedException.class,
         InvoiceAlreadyCancelledException.class,
         InvoiceHasPaymentsException.class,
-        RebillReferenceAlreadyUsedException.class
+        RebillReferenceAlreadyUsedException.class,
+        InvoiceAdjustmentNotPendingException.class
     })
     ResponseEntity<ProblemDetail> handleConflict(RuntimeException ex, HttpServletRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
@@ -94,6 +99,16 @@ public class BillingApiExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
         problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
         problem.setType(URI.create("https://api.aquasense.local/problems/billing.invoice_not_payable"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+    }
+
+    @ExceptionHandler(InvoiceAdjustmentSelfApprovalException.class)
+    ResponseEntity<ProblemDetail> handleAdjustmentSelfApproval(
+            InvoiceAdjustmentSelfApprovalException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/billing.adjustment_self_approval"));
         problem.setInstance(URI.create(request.getRequestURI()));
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
     }

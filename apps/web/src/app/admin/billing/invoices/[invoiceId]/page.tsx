@@ -2,6 +2,7 @@
 
 import {
   cancelInvoice,
+  approveInvoiceAdjustment,
   createInvoiceAdjustment,
   getInvoice,
   type InvoiceDetail,
@@ -22,6 +23,7 @@ export default function InvoiceDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [canCancel, setCanCancel] = useState(false);
   const [canAdjust, setCanAdjust] = useState(false);
+  const [canApproveAdjustments, setCanApproveAdjustments] = useState(false);
   const [canRecordPayment, setCanRecordPayment] = useState(false);
   const [payReference, setPayReference] = useState("");
   const [payAmount, setPayAmount] = useState("");
@@ -48,6 +50,9 @@ export default function InvoiceDetailPage() {
         );
         setCanAdjust(
           permissions === null || hasPermission(codes, Permission.billingInvoiceAdjust),
+        );
+        setCanApproveAdjustments(
+          permissions === null || hasPermission(codes, Permission.billingInvoiceAdjustApprove),
         );
         setCanRecordPayment(
           permissions === null || hasPermission(codes, Permission.paymentRecord),
@@ -293,6 +298,8 @@ export default function InvoiceDetailPage() {
                     <th className="py-2 pr-2">Type</th>
                     <th className="py-2 pr-2">Amount</th>
                     <th className="py-2 pr-2">Reason</th>
+                    <th className="py-2 pr-2">Status</th>
+                    <th className="py-2 pr-2" />
                   </tr>
                 </thead>
                 <tbody>
@@ -302,6 +309,32 @@ export default function InvoiceDetailPage() {
                       <td className="py-2 pr-2">{row.adjustmentType}</td>
                       <td className="py-2 pr-2">{row.amount}</td>
                       <td className="py-2 pr-2">{row.reason}</td>
+                      <td className="py-2 pr-2">{row.status}</td>
+                      <td className="py-2 pr-2">
+                        {canApproveAdjustments &&
+                        row.status === "PENDING" &&
+                        tenantId &&
+                        invoiceId ? (
+                          <button
+                            type="button"
+                            className="text-sky-800 hover:underline"
+                            onClick={() =>
+                              void approveInvoiceAdjustment(tenantId, invoiceId, row.id)
+                                .then(() => getInvoice(tenantId, invoiceId))
+                                .then(setInvoice)
+                                .catch((approveError) =>
+                                  setError(
+                                    approveError instanceof Error
+                                      ? approveError.message
+                                      : "Approval failed",
+                                  ),
+                                )
+                            }
+                          >
+                            Approve
+                          </button>
+                        ) : null}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

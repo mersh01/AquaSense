@@ -13,7 +13,8 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, payment detail APIs + invoice customer filter) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, invoice adjustment approval) |
+| Web | `npm run typecheck` | `apps/web` (adjustment approval) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payment detail page) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (billing admin) | **PASS** (2026-12-15) |
@@ -22,7 +23,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (84 tests)
+### Backend test classes (85 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -74,6 +75,7 @@
 | `BillingInvoiceRebillReferenceTenantIsolationIntegrationTest` | Cross-tenant rebill reference denied |
 | `BillingInvoiceAdjustmentIntegrationTest` | Credit/debit adjustments update `balanceDue`; blocked on cancelled invoice |
 | `BillingInvoiceAdjustmentTenantIsolationIntegrationTest` | Cross-tenant adjustment access denied |
+| `BillingInvoiceAdjustmentApprovalIntegrationTest` | Pending adjustments; maker-checker approve; balance due after apply |
 | `BillingVatPolicyIntegrationTest` | Tenant VAT applied on charge preview and issued invoice |
 | `ManualPaymentIntegrationTest` | Manual payment allocates to invoice; idempotency; cancel blocked after pay |
 | `ManualPaymentTenantIsolationIntegrationTest` | Cross-tenant payment access denied |

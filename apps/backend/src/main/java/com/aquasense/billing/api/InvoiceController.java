@@ -126,6 +126,14 @@ public class InvoiceController {
                 invoiceId, request.adjustmentType(), request.amount(), request.reason()));
     }
 
+    @PostMapping("/{invoiceId}/adjustments/{adjustmentId}/approve")
+    @ResponseStatus(HttpStatus.OK)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.adjust.approve')")
+    InvoiceAdjustmentResponse approveAdjustment(
+            @PathVariable UUID invoiceId, @PathVariable UUID adjustmentId) {
+        return InvoiceAdjustmentResponse.from(adjustmentService.approve(invoiceId, adjustmentId));
+    }
+
     @PostMapping("/{invoiceId}/cancel")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.cancel')")
     InvoiceDetailResponse cancel(
@@ -273,8 +281,11 @@ public class InvoiceController {
             String adjustmentType,
             BigDecimal amount,
             String reason,
+            String status,
             UUID createdByUserId,
-            Instant createdAt) {
+            Instant createdAt,
+            UUID approvedByUserId,
+            Instant approvedAt) {
 
         static InvoiceAdjustmentResponse from(InvoiceAdjustmentEntity entity) {
             return new InvoiceAdjustmentResponse(
@@ -282,8 +293,11 @@ public class InvoiceController {
                     entity.getAdjustmentType(),
                     entity.getAmount(),
                     entity.getReason(),
+                    entity.getStatus(),
                     entity.getCreatedByUserId(),
-                    entity.getCreatedAt());
+                    entity.getCreatedAt(),
+                    entity.getApprovedByUserId(),
+                    entity.getApprovedAt());
         }
     }
 

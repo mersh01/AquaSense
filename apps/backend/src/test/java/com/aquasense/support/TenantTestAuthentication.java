@@ -16,8 +16,12 @@ public final class TenantTestAuthentication {
     }
 
     public static RequestPostProcessor memberOfTenant(UUID tenantId) {
+        return memberOfTenantAs(tenantId, "tenant-user");
+    }
+
+    public static RequestPostProcessor memberOfTenantAs(UUID tenantId, String principalName) {
         return SecurityMockMvcRequestPostProcessors.authentication(new UsernamePasswordAuthenticationToken(
-                "tenant-user",
+                principalName,
                 "n/a",
                 List.of(new SimpleGrantedAuthority(Roles.tenantAuthority(tenantId)))));
     }

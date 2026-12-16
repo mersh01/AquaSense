@@ -71,8 +71,11 @@ export type InvoiceAdjustment = {
   adjustmentType: "CREDIT" | "DEBIT";
   amount: string;
   reason: string;
+  status: string;
   createdByUserId: string;
   createdAt: string;
+  approvedByUserId: string | null;
+  approvedAt: string | null;
 };
 
 export type InvoiceDetail = InvoiceSummary & {
@@ -215,6 +218,23 @@ export async function createInvoiceAdjustment(
   if (!response.ok) {
     const text = await response.text();
     throw new Error(text || `Adjustment failed (${response.status})`);
+  }
+  return response.json() as Promise<InvoiceAdjustment>;
+}
+
+export async function approveInvoiceAdjustment(
+  tenantId: string,
+  invoiceId: string,
+  adjustmentId: string,
+): Promise<InvoiceAdjustment> {
+  const response = await tenantFetch(
+    tenantId,
+    `billing/invoices/${invoiceId}/adjustments/${adjustmentId}/approve`,
+    { method: "POST" },
+  );
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Approve adjustment failed (${response.status})`);
   }
   return response.json() as Promise<InvoiceAdjustment>;
 }

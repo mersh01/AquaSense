@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -19,14 +20,17 @@ public class BillingInvoiceAdjustmentService {
     private final InvoiceRepository invoiceRepository;
     private final InvoiceAdjustmentRepository adjustmentRepository;
     private final BillingAccessContext billingAccessContext;
+    private final BillingAdjustmentPolicyService billingAdjustmentPolicyService;
 
     public BillingInvoiceAdjustmentService(
             InvoiceRepository invoiceRepository,
             InvoiceAdjustmentRepository adjustmentRepository,
-            BillingAccessContext billingAccessContext) {
+            BillingAccessContext billingAccessContext,
+            BillingAdjustmentPolicyService billingAdjustmentPolicyService) {
         this.invoiceRepository = invoiceRepository;
         this.adjustmentRepository = adjustmentRepository;
         this.billingAccessContext = billingAccessContext;
+        this.billingAdjustmentPolicyService = billingAdjustmentPolicyService;
     }
 
     @Transactional
@@ -54,14 +58,49 @@ public class BillingInvoiceAdjustmentService {
             throw new IllegalArgumentException("reason must be at most 500 characters");
         }
 
+        UUID createdBy = billingAccessContext.requireUserId(tenantId);
+        boolean requiresApproval = billingAdjustmentPolicyService.requiresApproval(tenantId);
+
         InvoiceAdjustmentEntity adjustment = new InvoiceAdjustmentEntity();
         adjustment.setTenantId(tenantId);
         adjustment.setInvoiceId(invoiceId);
         adjustment.setAdjustmentType(adjustmentType);
         adjustment.setAmount(amount);
         adjustment.setReason(trimmedReason);
-        adjustment.setCreatedByUserId(billingAccessContext.requireUserId(tenantId));
+        adjustment.setCreatedByUserId(createdBy);
+        if (requiresApproval) {
+            adjustment.setStatus(InvoiceAdjustmentEntity.STATUS_PENDING);
+        } else {
+            adjustment.setStatus(InvoiceAdjustmentEntity.STATUS_APPLIED);
+            adjustment.setApprovedByUserId(createdBy);
+            adjustment.setApprovedAt(Instant.now());
+        }
         return adjustmentRepository.save(adjustment);
+    }
+
+    @Transactional
+    public InvoiceAdjustmentEntity approve(UUID invoiceId, UUID adjustmentId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        invoiceRepository
+                .findByTenantIdAndId(tenantId, invoiceId)
+                .orElseThrow(() -> new UnknownInvoiceException(invoiceId));
+        InvoiceAdjustmentEntity adjustment = adjustmentRepository
+                .findByTenantIdAndId(tenantId, adjustmentId)
+                .orElseThrow(() -> new UnknownInvoiceAdjustmentException(adjustmentId));
+        if (!adjustment.getInvoiceId().equals(invoiceId)) {
+            throw new UnknownInvoiceAdjustmentException(adjustmentId);
+        }
+        if (!InvoiceAdjustmentEntity.STATUS_PENDING.equals(adjustment.getStatus())) {
+            throw new InvoiceAdjustmentNotPendingException(adjustmentId);
+        }
+        UUID approverId = billingAccessContext.requireUserId(tenantId);
+        if (approverId.equals(adjustment.getCreatedByUserId())) {
+            throw new InvoiceAdjustmentSelfApprovalException();
+        }
+        adjustment.setStatus(InvoiceAdjustmentEntity.STATUS_APPLIED);
+        adjustment.setApprovedByUserId(approverId);
+        adjustment.setApprovedAt(Instant.now());
+        return adjustment;
     }
 
     @Transactional(readOnly = true)
@@ -78,6 +117,9 @@ public class BillingInvoiceAdjustmentService {
         BigDecimal credits = BigDecimal.ZERO;
         BigDecimal debits = BigDecimal.ZERO;
         for (InvoiceAdjustmentEntity adjustment : adjustments) {
+            if (!InvoiceAdjustmentEntity.STATUS_APPLIED.equals(adjustment.getStatus())) {
+                continue;
+            }
             if (InvoiceAdjustmentEntity.TYPE_CREDIT.equals(adjustment.getAdjustmentType())) {
                 credits = credits.add(adjustment.getAmount());
             } else {

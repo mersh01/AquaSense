@@ -17,6 +17,9 @@ public class InvoiceAdjustmentEntity {
     public static final String TYPE_CREDIT = "CREDIT";
     public static final String TYPE_DEBIT = "DEBIT";
 
+    public static final String STATUS_PENDING = "PENDING";
+    public static final String STATUS_APPLIED = "APPLIED";
+
     @Id
     private UUID id;
 
@@ -40,6 +43,15 @@ public class InvoiceAdjustmentEntity {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
+
+    @Column(nullable = false, length = 30)
+    private String status = STATUS_APPLIED;
+
+    @Column(name = "approved_by_user_id")
+    private UUID approvedByUserId;
+
+    @Column(name = "approved_at")
+    private Instant approvedAt;
 
     public UUID getId() {
         return id;
@@ -95,6 +107,30 @@ public class InvoiceAdjustmentEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
+
+    public UUID getApprovedByUserId() {
+        return approvedByUserId;
+    }
+
+    public void setApprovedByUserId(UUID approvedByUserId) {
+        this.approvedByUserId = approvedByUserId;
+    }
+
+    public Instant getApprovedAt() {
+        return approvedAt;
+    }
+
+    public void setApprovedAt(Instant approvedAt) {
+        this.approvedAt = approvedAt;
     }
 
     @PrePersist

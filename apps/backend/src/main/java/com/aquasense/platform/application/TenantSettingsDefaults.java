@@ -21,7 +21,9 @@ public final class TenantSettingsDefaults {
                         "deviceOfflineThresholdHours",
                         72,
                         "billingVatRatePercent",
-                        0));
+                        0,
+                        "billingAdjustmentsRequireApproval",
+                        false));
         defaults.put(KEY_ORGANIZATION, Map.of("maxHierarchyDepth", 10));
         return defaults;
     }

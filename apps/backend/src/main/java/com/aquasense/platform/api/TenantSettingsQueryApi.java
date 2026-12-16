@@ -16,4 +16,6 @@ public interface TenantSettingsQueryApi {
     long resolveDeviceOfflineThresholdHours(UUID tenantId);
 
     BigDecimal resolveBillingVatRatePercent(UUID tenantId);
+
+    boolean resolveBillingAdjustmentsRequireApproval(UUID tenantId);
 }

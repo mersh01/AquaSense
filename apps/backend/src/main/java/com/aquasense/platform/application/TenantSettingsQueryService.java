@@ -85,4 +85,30 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
         }
         return parsed.setScale(2, java.math.RoundingMode.HALF_UP);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean resolveBillingAdjustmentsRequireApproval(UUID tenantId) {
+        initializationService.initializeForTenant(tenantId);
+        return tenantSettingsRepository
+                .findByTenantIdAndSettingKey(tenantId, TenantSettingsDefaults.KEY_GENERAL)
+                .map(entity -> parseAdjustmentsRequireApproval(entity.getSettingValue()))
+                .orElse(false);
+    }
+
+    static boolean parseAdjustmentsRequireApproval(Map<String, Object> generalSettings) {
+        if (generalSettings == null) {
+            return false;
+        }
+        Object raw = generalSettings.get("billingAdjustmentsRequireApproval");
+        if (raw == null) {
+            return false;
+        }
+        return switch (raw) {
+            case Boolean value -> value;
+            case String text -> Boolean.parseBoolean(text.trim());
+            case Number number -> number.intValue() != 0;
+            default -> false;
+        };
+    }
 }
