@@ -1,10 +1,13 @@
 "use client";
 
+import { MapViewer } from "@/components/gis/MapViewer";
 import {
   createGeographicAsset,
+  getMapFeatures,
   listGeographicAssets,
   listServiceBoundaries,
   type GeographicAsset,
+  type MapFeatures,
   type ServiceBoundary,
 } from "@/lib/api/gis";
 import { listOrganizationUnits, type OrganizationUnit } from "@/lib/api/organization";
@@ -27,6 +30,8 @@ export default function GisAdminPage() {
   const [longitude, setLongitude] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mapFeatures, setMapFeatures] = useState<MapFeatures | null>(null);
+  const [clusterMap, setClusterMap] = useState(true);
 
   const load = useCallback(async (activeTenantId: string, unitId: string) => {
     setLoading(true);
@@ -56,12 +61,34 @@ export default function GisAdminPage() {
       }
       setAssets(assetPage.content);
       setBoundaries(boundaryPage.content);
+
+      const pointAssets = assetPage.content.filter(
+        (a) => a.geometryType === "POINT" && a.latitude != null && a.longitude != null,
+      );
+      if (pointAssets.length > 0) {
+        const lats = pointAssets.map((a) => a.latitude as number);
+        const lons = pointAssets.map((a) => a.longitude as number);
+        const pad = 0.05;
+        const map = await getMapFeatures(activeTenantId, {
+          minLat: Math.min(...lats) - pad,
+          maxLat: Math.max(...lats) + pad,
+          minLon: Math.min(...lons) - pad,
+          maxLon: Math.max(...lons) + pad,
+          organizationUnitId: unitId || undefined,
+          includeSubtree: true,
+          cluster: clusterMap,
+          clusterCellDegrees: 0.02,
+        });
+        setMapFeatures(map);
+      } else {
+        setMapFeatures(null);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load GIS data");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [clusterMap]);
 
   useEffect(() => {
     const sync = () => {
@@ -137,6 +164,40 @@ export default function GisAdminPage() {
         <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>
       )}
       {loading && <p className="text-sm text-slate-500">Loading…</p>}
+
+      {mapFeatures && (
+        <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-medium text-slate-900">Map preview</h2>
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              <input
+                type="checkbox"
+                checked={clusterMap}
+                onChange={(e) => setClusterMap(e.target.checked)}
+              />
+              Cluster nearby points
+            </label>
+          </div>
+          <MapViewer
+            minLat={mapFeatures.minLat}
+            maxLat={mapFeatures.maxLat}
+            minLon={mapFeatures.minLon}
+            maxLon={mapFeatures.maxLon}
+            points={mapFeatures.points.map((p) => ({
+              id: p.id,
+              name: p.name,
+              assetType: p.assetType,
+              latitude: p.latitude,
+              longitude: p.longitude,
+            }))}
+            clusters={mapFeatures.clusters.map((c) => ({
+              latitude: c.latitude,
+              longitude: c.longitude,
+              pointCount: c.pointCount,
+            }))}
+          />
+        </section>
+      )}
 
       {canManage && selectedUnitId && (
         <form

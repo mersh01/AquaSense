@@ -53,4 +53,12 @@ public class OrganizationHierarchyService implements OrganizationHierarchyApi {
         }
         return hierarchyQueries.findDescendants(tenantId, organizationUnitId);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> listAllUnitIdsInTenant(UUID tenantId) {
+        return unitRepository.findByTenantIdOrderByNameAsc(tenantId).stream()
+                .map(unit -> unit.getId())
+                .toList();
+    }
 }

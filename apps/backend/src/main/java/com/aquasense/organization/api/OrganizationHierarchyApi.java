@@ -20,4 +20,6 @@ public interface OrganizationHierarchyApi {
     }
 
     List<UUID> listDescendantUnitIds(UUID tenantId, UUID organizationUnitId);
+
+    List<UUID> listAllUnitIdsInTenant(UUID tenantId);
 }

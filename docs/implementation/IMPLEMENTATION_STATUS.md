@@ -100,17 +100,18 @@
 - **Customer portal support tickets (FR-SUP-001 partial)**: web `/portal` list/create/view via `/api/v1/me/support/tickets`; portal API client in `portal.ts`; `CustomerPortalIntegrationTest` exercises customer ticket flow + tenant/link isolation.
 - **Customer portal IAM role (FR-IAM-003 / FR-POR partial)**: `AuthorizationService.ROLE_CUSTOMER_PORTAL` bootstrapped per tenant with `portal.*.self.*` + `support.ticket.self.*`; `CustomerPortalRoleBootstrapIntegrationTest`.
 - **GIS foundation (FR-GIS-001 partial)**: `gis` module; `V055` geographic assets + service boundaries; point bbox query; GeoJSON validation; tenant RLS; `TenantContextFilter` includes `/api/v1/gis/`; `GeographicAssetIntegrationTest`, `GisTenantIsolationIntegrationTest`; web `/admin/gis`.
+- **GIS map query & preview (FR-GIS-002, FR-GIS-003 partial)**: `GET /api/v1/gis/map/features` (bbox, org subtree, clustering, boundaries); `OrganizationHierarchyApi.listAllUnitIdsInTenant`; `GisMapFeatureIntegrationTest`; `MapViewer` component on `/admin/gis`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (137 tests) |
-| Web `typecheck` | **Passed** (`/admin/gis`) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (138 tests) |
+| Web `typecheck` | **Passed** (`MapViewer` on `/admin/gis`) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. GIS map display & PostGIS-native storage (FR-GIS-002, FR-GIS-003); national dashboard; FR-IOT-007 replay pipeline.
+4. Auto-sync device/customer/work-order locations to map layers; PostGIS-native storage (FR-GIS-004); national dashboard; FR-IOT-007 replay pipeline.

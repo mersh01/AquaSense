@@ -77,6 +77,68 @@ export async function createGeographicAsset(
   return res.json();
 }
 
+export type MapFeatures = {
+  minLat: number;
+  maxLat: number;
+  minLon: number;
+  maxLon: number;
+  organizationUnitId: string | null;
+  includeSubtree: boolean;
+  points: {
+    id: string;
+    organizationUnitId: string;
+    assetType: string;
+    name: string;
+    latitude: number;
+    longitude: number;
+    locationSource: string | null;
+    accuracyMeters: number | null;
+  }[];
+  clusters: {
+    latitude: number;
+    longitude: number;
+    pointCount: number;
+    assetIds: string[];
+  }[];
+  boundaries: {
+    id: string;
+    organizationUnitId: string;
+    name: string;
+    boundaryGeojson: Record<string, unknown>;
+  }[];
+};
+
+export async function getMapFeatures(
+  tenantId: string,
+  params: {
+    minLat: number;
+    maxLat: number;
+    minLon: number;
+    maxLon: number;
+    organizationUnitId?: string;
+    includeSubtree?: boolean;
+    cluster?: boolean;
+    clusterCellDegrees?: number;
+    assetType?: string;
+  },
+): Promise<MapFeatures> {
+  const q = new URLSearchParams();
+  q.set("minLat", String(params.minLat));
+  q.set("maxLat", String(params.maxLat));
+  q.set("minLon", String(params.minLon));
+  q.set("maxLon", String(params.maxLon));
+  if (params.organizationUnitId) q.set("organizationUnitId", params.organizationUnitId);
+  if (params.includeSubtree !== undefined) q.set("includeSubtree", String(params.includeSubtree));
+  if (params.cluster !== undefined) q.set("cluster", String(params.cluster));
+  if (params.clusterCellDegrees !== undefined) {
+    q.set("clusterCellDegrees", String(params.clusterCellDegrees));
+  }
+  if (params.assetType) q.set("assetType", params.assetType);
+  const res = await tenantFetch(tenantId, `gis/map/features?${q}`);
+  if (!res.ok) throw new Error(`Failed to load map features (${res.status})`);
+  return res.json();
+}
+
 export async function listServiceBoundaries(
   tenantId: string,
   params?: { organizationUnitId?: string; page?: number; size?: number },

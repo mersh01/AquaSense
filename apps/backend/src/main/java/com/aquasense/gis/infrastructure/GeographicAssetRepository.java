@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -44,4 +46,21 @@ public interface GeographicAssetRepository extends JpaRepository<GeographicAsset
             @Param("maxLon") BigDecimal maxLon,
             @Param("organizationUnitId") UUID organizationUnitId,
             Pageable pageable);
+
+    @Query(
+            """
+            SELECT a FROM GeographicAssetEntity a
+            WHERE a.tenantId = :tenantId
+              AND a.geometryType = 'POINT'
+              AND a.latitude BETWEEN :minLat AND :maxLat
+              AND a.longitude BETWEEN :minLon AND :maxLon
+              AND a.organizationUnitId IN :organizationUnitIds
+            """)
+    List<GeographicAssetEntity> findPointsInBoundingBoxForOrgUnits(
+            @Param("tenantId") UUID tenantId,
+            @Param("minLat") BigDecimal minLat,
+            @Param("maxLat") BigDecimal maxLat,
+            @Param("minLon") BigDecimal minLon,
+            @Param("maxLon") BigDecimal maxLon,
+            @Param("organizationUnitIds") Collection<UUID> organizationUnitIds);
 }
