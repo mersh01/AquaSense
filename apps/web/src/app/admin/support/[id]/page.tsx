@@ -14,6 +14,7 @@ import {
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
+import { SupportSlaPanel } from "@/components/support/support-sla-panel";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -93,6 +94,7 @@ export default function SupportTicketDetailPage() {
           {ticket.status} · {ticket.priority} · assigned {ticket.assignedTo ?? "—"}
         </p>
       </div>
+      <SupportSlaPanel ticket={ticket} />
       {tenantId && canManage ? (
         <section className="space-y-3 rounded-lg border border-slate-200 p-4">
           <h2 className="text-lg font-medium text-slate-800">Manage ticket</h2>

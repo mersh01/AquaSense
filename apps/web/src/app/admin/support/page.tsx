@@ -95,6 +95,12 @@ export default function SupportAdminPage() {
                   {row.ticketNumber}
                 </Link>{" "}
                 — {row.subject} ({row.status})
+                {row.slaResolutionDueAt ? (
+                  <span className="text-xs text-amber-800">
+                    {" "}
+                    · resolution due {new Date(row.slaResolutionDueAt).toLocaleString()}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>

@@ -1,0 +1,146 @@
+package com.aquasense.organization;
+
+import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.support.PostgresIntegrationTest;
+import com.aquasense.support.TenantTestAuthentication;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.Properties;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Verifies PostgreSQL RLS policies under the restricted {@code aquasense_app} role (KI-06).
+ * Application integration tests use the superuser datasource and do not exercise RLS.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTest {
+
+    private static final String APP_USER = "aquasense_app";
+    private static final String APP_PASSWORD = "aquasense_test_password";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private TenantManagementService tenantManagementService;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Value("${spring.datasource.url}")
+    private String jdbcUrl;
+
+    private UUID tenantA;
+    private UUID tenantB;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        tenantA = tenantManagementService
+                .create("RLS A", "TEN-RLS-A-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
+                .getId();
+        tenantB = tenantManagementService
+                .create("RLS B", "TEN-RLS-B-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
+                .getId();
+        createRootLevel(tenantA, "Zone-A", "ZONE-A");
+        createRootLevel(tenantB, "Zone-B", "ZONE-B");
+    }
+
+    @Test
+    void aquasenseAppRoleSeesOnlyRowsForConfiguredTenantContext() throws Exception {
+        try (Connection connection = appConnection();
+                ResultSet rs =
+                        connection.createStatement().executeQuery("SELECT current_user, rolbypassrls FROM pg_roles WHERE rolname = current_user")) {
+            rs.next();
+            assertThat(rs.getString(1)).isEqualTo(APP_USER);
+            assertThat(rs.getBoolean(2)).isFalse();
+        }
+
+        assertThat(countOrganizationLevelsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countOrganizationLevelsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countOrganizationLevelsAsAppUser(null)).isZero();
+
+        List<String> codesForA = listOrganizationLevelCodesAsAppUser(tenantA);
+        assertThat(codesForA).containsExactly("ZONE-A");
+        assertThat(listOrganizationLevelCodesAsAppUser(tenantB)).containsExactly("ZONE-B");
+    }
+
+    private int countOrganizationLevelsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM organization_levels")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listOrganizationLevelCodesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> codes = new ArrayList<>();
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT code FROM organization_levels ORDER BY code")) {
+                while (rs.next()) {
+                    codes.add(rs.getString(1));
+                }
+            }
+            return codes;
+        }
+    }
+
+    private Connection appConnection() throws Exception {
+        String url = jdbcUrl.replaceAll("[?&]user=[^&]*", "").replaceAll("[?&]password=[^&]*", "");
+        Properties props = new Properties();
+        props.setProperty("user", APP_USER);
+        props.setProperty("password", APP_PASSWORD);
+        return DriverManager.getConnection(url, props);
+    }
+
+    private void setTenantOnConnection(Connection connection, UUID tenantId) throws Exception {
+        String value = tenantId == null ? "" : tenantId.toString();
+        try (PreparedStatement ps = connection.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
+            ps.setString(1, value);
+            ps.execute();
+        }
+    }
+
+    private void createRootLevel(UUID tenantId, String name, String code) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/organization-levels")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "%s",
+                                  "code": "%s",
+                                  "depth": 1
+                                }
+                                """.formatted(name, code)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+}
