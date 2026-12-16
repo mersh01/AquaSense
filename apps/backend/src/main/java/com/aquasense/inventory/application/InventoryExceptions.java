@@ -3,6 +3,7 @@ package com.aquasense.inventory.application;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @ResponseStatus(HttpStatus.NOT_FOUND)
@@ -37,5 +38,33 @@ class DuplicateStockLocationCodeException extends RuntimeException {
 class InvalidOrganizationUnitException extends RuntimeException {
     InvalidOrganizationUnitException(UUID organizationUnitId) {
         super("Organization unit not found in tenant: " + organizationUnitId);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class InsufficientStockException extends RuntimeException {
+    InsufficientStockException(UUID itemId, UUID locationId, BigDecimal requested, BigDecimal available) {
+        super("Insufficient stock for item "
+                + itemId
+                + " at location "
+                + locationId
+                + ": requested "
+                + requested
+                + ", available "
+                + available);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class SerializedItemQuantityMovementException extends RuntimeException {
+    SerializedItemQuantityMovementException(UUID itemId) {
+        super("Quantity movements are not supported for serial-tracked item: " + itemId);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InactiveInventoryResourceException extends RuntimeException {
+    InactiveInventoryResourceException(String message) {
+        super(message);
     }
 }

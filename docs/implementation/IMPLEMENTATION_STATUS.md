@@ -67,12 +67,13 @@
 - **Refund approval (FR-PAY-005 / FR-IAM-009 partial)**: `V033` refund `status` (`PENDING`/`COMPLETED`/`REJECTED`); tenant `general.paymentRefundsRequireApproval`; `POST .../refunds/{id}/approve|reject` (`payment.refund.approve`); pending reserves balance without invoice reversal; payment detail includes `refunds[]`; web approve/reject + allocation-reversal refund form; `PaymentRefundIntegrationTest` maker-checker case.
 - **Provider statement reconciliation (FR-PAY-004 partial)**: `V034` `payment_statement_batches`, `payment_statement_lines`, `payment_reconciliations`; `payment.reconcile`; `POST /api/v1/payments/reconciliation/statements`, `.../batches/{id}/match`, `GET .../batches/{id}`; `POST /api/v1/payments/{id}/reconcile`; unmatched internal payments in period; `PaymentStatementReconciliationIntegrationTest` + tenant isolation.
 - **Inventory catalog and locations (FR-INV-001 partial)**: `V035` `inventory_items` + `stock_locations`; `inventory.item.*` / `inventory.location.*` permissions; `GET|POST|PATCH /api/v1/inventory/items` and `.../locations` (org-scoped location access); `TenantContextFilter` inventory routes; `InventoryItemIntegrationTest`, `InventoryStockLocationIntegrationTest`.
+- **Stock movements and balances (FR-INV-002 / FR-INV-003 partial)**: `V036` `stock_movements` + `stock_balances`; receipt/issue/transfer/adjustment APIs with org manage checks; pessimistic balance updates; serial-tracked items rejected for quantity moves; `GET /api/v1/inventory/movements` + `.../balances`; `StockMovementIntegrationTest`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (101 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (103 tests) |
 | Web `typecheck` | **Passed** (org-scoped receivables aging UI) |
 
 ## Next tasks

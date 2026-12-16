@@ -96,4 +96,13 @@ public class StockLocationManagementService {
         UUID userId = inventoryAccessContext.requireUserId(tenantId);
         unitAccessEvaluator.assertCanManage(userId, tenantId, organizationUnitId);
     }
+
+    @Transactional(readOnly = true)
+    public void assertManageAccess(UUID locationId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        StockLocationEntity entity = stockLocationRepository
+                .findByTenantIdAndId(tenantId, locationId)
+                .orElseThrow(() -> new StockLocationNotFoundException(locationId));
+        assertOrganizationManageable(tenantId, entity.getOrganizationUnitId());
+    }
 }
