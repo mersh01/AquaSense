@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -25,6 +26,17 @@ public class TelemetryIngestionFailureRecorder {
             String messageId,
             String failureCode,
             String failureDetail) {
+        record(deviceId, externalDeviceId, messageId, failureCode, failureDetail, null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void record(
+            UUID deviceId,
+            String externalDeviceId,
+            String messageId,
+            String failureCode,
+            String failureDetail,
+            Map<String, Object> quarantinePayload) {
         UUID tenantId = TenantContext.requireTenantId();
         TelemetryIngestionFailureEntity failure = new TelemetryIngestionFailureEntity();
         failure.setTenantId(tenantId);
@@ -33,6 +45,8 @@ public class TelemetryIngestionFailureRecorder {
         failure.setMessageId(messageId);
         failure.setFailureCode(failureCode);
         failure.setFailureDetail(failureDetail);
+        failure.setQuarantinePayload(quarantinePayload);
+        failure.setReplayStatus(TelemetryIngestionFailureEntity.STATUS_QUARANTINED);
         failureRepository.save(failure);
     }
 }

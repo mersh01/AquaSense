@@ -2,6 +2,7 @@ package com.aquasense.telemetry.api;
 
 import com.aquasense.telemetry.application.TelemetryIngestionChannels;
 import com.aquasense.telemetry.application.TelemetryIngestionFailureQueryService;
+import com.aquasense.telemetry.application.TelemetryIngestionFailureReplayService;
 import com.aquasense.telemetry.application.TelemetryIngestionService;
 import com.aquasense.telemetry.application.ConsumptionIntervalClassification;
 import com.aquasense.telemetry.application.TelemetryConsumptionIntervalService;
@@ -52,6 +53,7 @@ public class TelemetryController {
     private final TelemetryIngestionService ingestionService;
     private final TelemetryReadingQueryService queryService;
     private final TelemetryIngestionFailureQueryService failureQueryService;
+    private final TelemetryIngestionFailureReplayService failureReplayService;
     private final TelemetryIngestionSummaryService ingestionSummaryService;
     private final TelemetryConsumptionIntervalService consumptionIntervalService;
     private final TelemetryConsumptionTotalService consumptionTotalService;
@@ -66,6 +68,7 @@ public class TelemetryController {
             TelemetryIngestionService ingestionService,
             TelemetryReadingQueryService queryService,
             TelemetryIngestionFailureQueryService failureQueryService,
+            TelemetryIngestionFailureReplayService failureReplayService,
             TelemetryIngestionSummaryService ingestionSummaryService,
             TelemetryConsumptionIntervalService consumptionIntervalService,
             TelemetryConsumptionTotalService consumptionTotalService,
@@ -78,6 +81,7 @@ public class TelemetryController {
         this.ingestionService = ingestionService;
         this.queryService = queryService;
         this.failureQueryService = failureQueryService;
+        this.failureReplayService = failureReplayService;
         this.ingestionSummaryService = ingestionSummaryService;
         this.consumptionIntervalService = consumptionIntervalService;
         this.consumptionTotalService = consumptionTotalService;
@@ -124,6 +128,30 @@ public class TelemetryController {
         Page<TelemetryIngestionFailureEntity> result = failureQueryService.list(
                 resolvedDeviceId, PageRequest.of(page, safeSize, Sort.by("receivedAt").descending()));
         return PagedIngestionFailureResponse.from(result);
+    }
+
+    @PostMapping("/ingestion-failures/{failureId}/replay")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.replay')")
+    ReplayIngestionFailureResponse replayIngestionFailure(
+            @PathVariable UUID failureId, @Valid @RequestBody IngestReadingRequest request) {
+        String rawPayloadJson = request.rawPayload() != null ? request.rawPayload().toString() : null;
+        var result = failureReplayService.replay(
+                failureId,
+                request.externalDeviceId(),
+                request.messageId(),
+                request.readingValue(),
+                request.readingUnit(),
+                request.measuredAt(),
+                request.sequenceNumber(),
+                rawPayloadJson);
+        return new ReplayIngestionFailureResponse(result.readingId(), result.duplicate());
+    }
+
+    @PostMapping("/ingestion-failures/{failureId}/discard")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('telemetry.replay')")
+    void discardIngestionFailure(@PathVariable UUID failureId) {
+        failureReplayService.discard(failureId);
     }
 
     @GetMapping("/ingestion-summary")
@@ -316,6 +344,8 @@ public class TelemetryController {
         }
     }
 
+    public record ReplayIngestionFailureResponse(UUID readingId, boolean duplicate) {}
+
     public record IngestionFailureResponse(
             UUID id,
             UUID deviceId,
@@ -323,7 +353,12 @@ public class TelemetryController {
             String messageId,
             String failureCode,
             String failureDetail,
-            Instant receivedAt) {
+            Instant receivedAt,
+            String replayStatus,
+            Instant replayedAt,
+            UUID replayReadingId,
+            Instant discardedAt,
+            java.util.Map<String, Object> quarantinePayload) {
         static IngestionFailureResponse from(TelemetryIngestionFailureEntity entity) {
             return new IngestionFailureResponse(
                     entity.getId(),
@@ -332,7 +367,12 @@ public class TelemetryController {
                     entity.getMessageId(),
                     entity.getFailureCode(),
                     entity.getFailureDetail(),
-                    entity.getReceivedAt());
+                    entity.getReceivedAt(),
+                    entity.getReplayStatus(),
+                    entity.getReplayedAt(),
+                    entity.getReplayReadingId(),
+                    entity.getDiscardedAt(),
+                    entity.getQuarantinePayload());
         }
     }
 

@@ -19,6 +19,8 @@ public interface TelemetryIngestionFailureRepository extends JpaRepository<Telem
 
     long countByTenantIdAndDeviceId(UUID tenantId, UUID deviceId);
 
+    Optional<TelemetryIngestionFailureEntity> findByTenantIdAndId(UUID tenantId, UUID id);
+
     Optional<TelemetryIngestionFailureEntity> findFirstByTenantIdAndDeviceIdOrderByReceivedAtDesc(
             UUID tenantId, UUID deviceId);
 }

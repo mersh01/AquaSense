@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -74,6 +76,17 @@ public class TelemetryIngestionService {
                 .findByExternalDeviceId(tenantId, externalDeviceId)
                 .orElseThrow(() -> new UnknownDeviceException(externalDeviceId));
 
+        Map<String, Object> quarantinePayload =
+                buildQuarantinePayload(
+                        externalDeviceId,
+                        messageId,
+                        readingValue,
+                        readingUnit,
+                        measuredAt,
+                        sequenceNumber,
+                        ingestionChannel,
+                        rawPayloadJson);
+
         try {
             messageValidator.validate(readingValue, readingUnit, measuredAt, sequenceNumber);
         } catch (InvalidTelemetryException ex) {
@@ -82,7 +95,8 @@ public class TelemetryIngestionService {
                     externalDeviceId,
                     messageId,
                     ex.failureCode(),
-                    ex.failureDetail());
+                    ex.failureDetail(),
+                    quarantinePayload);
             throw ex;
         }
 
@@ -101,7 +115,8 @@ public class TelemetryIngestionService {
                         externalDeviceId,
                         messageId,
                         ex.failureCode(),
-                        ex.failureDetail());
+                        ex.failureDetail(),
+                        quarantinePayload);
                 throw ex;
             }
         }
@@ -128,6 +143,29 @@ public class TelemetryIngestionService {
 
         deviceTelemetryApi.recordSuccessfulCommunication(tenantId, deviceRef.id(), Instant.now());
         return new IngestReadingResult(saved, false);
+    }
+
+    private static Map<String, Object> buildQuarantinePayload(
+            String externalDeviceId,
+            String messageId,
+            BigDecimal readingValue,
+            String readingUnit,
+            Instant measuredAt,
+            Long sequenceNumber,
+            String ingestionChannel,
+            String rawPayloadJson) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("externalDeviceId", externalDeviceId);
+        payload.put("messageId", messageId);
+        payload.put("readingValue", readingValue);
+        payload.put("readingUnit", readingUnit);
+        payload.put("measuredAt", measuredAt != null ? measuredAt.toString() : null);
+        payload.put("sequenceNumber", sequenceNumber);
+        payload.put("ingestionChannel", ingestionChannel);
+        if (rawPayloadJson != null && !rawPayloadJson.isBlank()) {
+            payload.put("rawPayload", rawPayloadJson);
+        }
+        return payload;
     }
 
     private void ensureMonotonicSequence(UUID tenantId, UUID deviceId, long sequenceNumber) {
