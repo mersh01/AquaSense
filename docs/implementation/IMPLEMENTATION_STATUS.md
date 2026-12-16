@@ -123,7 +123,7 @@
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (160 tests, RLS class verified) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (160 tests) |
 | Web `typecheck` | **Passed** (platform tenant create + lifecycle banner) |
 
 ## Next tasks

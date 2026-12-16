@@ -7,6 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, organization_units RLS KI-06, **160 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, service_connections RLS + platform info lifecycle flag + web tenant create, **159 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-17, platform tenant create) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, customers RLS KI-06 + platform lifecycle reject UI, **158 tests**) |
