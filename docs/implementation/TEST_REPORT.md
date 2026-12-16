@@ -8,6 +8,7 @@
 | Component | Command | Environment | Result |
 |---|---|---|---|
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, tenant suspension billing recovery FR-TEN-002, **154 tests**) |
+| Web | `npm run typecheck` | `apps/web` (2026-12-16, platform tenants admin UI) | **PASS** |
 | Web | `npm run build` | Node 20.x, `apps/web` | **PASS** (prior session) |
 | Web | `npm run typecheck` | `apps/web` | **PASS** |
 | Web | `npm run lint` | `apps/web` | **PASS** |

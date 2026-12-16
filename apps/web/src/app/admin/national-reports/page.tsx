@@ -72,7 +72,11 @@ export default function NationalReportsPage() {
       {!loading && tenantId && !canRead ? (
         <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           You do not have <code className="text-xs">report.national.read</code> for this tenant.
-          Platform operators can use the platform API without a tenant context (not exposed here).
+          Platform operators can open{" "}
+          <a href="/platform/tenants" className="font-medium text-sky-800 hover:underline">
+            Platform tenants
+          </a>{" "}
+          for national participation controls and platform-wide aggregates.
         </div>
       ) : null}
       {error && (

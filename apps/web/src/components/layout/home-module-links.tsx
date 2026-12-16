@@ -17,6 +17,7 @@ const MODULES = [
   { href: "/admin/national-reports", label: "National reports" },
   { href: "/admin/alerts", label: "Alerts" },
   { href: "/portal", label: "Customer portal" },
+  { href: "/platform/tenants", label: "Platform tenants" },
 ] as const;
 
 export function HomeModuleLinks() {
