@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/layout/app-shell";
+import { HomeModuleLinks } from "@/components/layout/home-module-links";
 import { fetchPlatformInfo } from "@/lib/api/client";
 
 export default async function Home() {
@@ -19,10 +20,11 @@ export default async function Home() {
           Smart Water Management Platform
         </h1>
         <p className="max-w-2xl text-sm leading-6 text-slate-600">
-          Phase 1 foundation — web shell with a live connection to the backend
-          platform API. Business modules will be added per the implementation
-          roadmap.
+          Tenant operations console for the AquaSense ERP. Use the links below or the navigation bar
+          after you choose a tenant.
         </p>
+
+        <HomeModuleLinks />
 
         <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="text-sm font-medium text-slate-800">Backend status</h2>

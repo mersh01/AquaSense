@@ -61,6 +61,9 @@ export const Permission = {
   alertManage: "alert.manage",
   reportDashboardRead: "report.dashboard.read",
   auditLogRead: "audit.log.read",
+  telemetryRead: "telemetry.read",
+  telemetryManualSubmit: "telemetry.manual.submit",
+  telemetryManualApprove: "telemetry.manual.approve",
 } as const;
 
 export function hasPermission(

@@ -93,7 +93,7 @@ public class ManualMeterReadingService {
         MeterReadingEntity reading = new MeterReadingEntity();
         reading.setTenantId(tenantId);
         reading.setDeviceId(deviceRef.id());
-        reading.setInstallationId(deviceQueryApi.findActiveInstallationId(tenantId, deviceRef.id()).orElse(null));
+        reading.setInstallationId(deviceTelemetryApi.findActiveInstallationId(tenantId, deviceRef.id()).orElse(null));
         reading.setMessageId("manual-" + UUID.randomUUID());
         reading.setReadingValue(readingValue);
         reading.setReadingUnit(readingUnit.trim());
@@ -104,7 +104,7 @@ public class ManualMeterReadingService {
         MeterReadingEntity savedReading = readingRepository.save(reading);
 
         if (!requireApproval) {
-            deviceTelemetryApi.recordReadingAccepted(tenantId, deviceRef.id(), measuredAt);
+            deviceTelemetryApi.recordSuccessfulCommunication(tenantId, deviceRef.id(), Instant.now());
         }
 
         ManualMeterReadingSubmissionEntity submission = new ManualMeterReadingSubmissionEntity();
@@ -146,7 +146,7 @@ public class ManualMeterReadingService {
 
         reading.setValidationStatus(READING_STATUS_VALIDATED);
         MeterReadingEntity savedReading = readingRepository.save(reading);
-        deviceTelemetryApi.recordReadingAccepted(tenantId, reading.getDeviceId(), reading.getMeasuredAt());
+        deviceTelemetryApi.recordSuccessfulCommunication(tenantId, reading.getDeviceId(), Instant.now());
 
         return toView(savedSubmission, savedReading);
     }

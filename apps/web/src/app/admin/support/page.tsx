@@ -2,7 +2,12 @@
 
 import { listConnections, type ServiceConnection } from "@/lib/api/connections";
 import { listCustomers, type Customer } from "@/lib/api/customers";
-import { createSupportTicket, listSupportTickets, type SupportTicket } from "@/lib/api/support";
+import {
+  createSupportTicket,
+  listSupportSlaOverdue,
+  listSupportTickets,
+  type SupportTicket,
+} from "@/lib/api/support";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
@@ -14,6 +19,7 @@ export default function SupportAdminPage() {
   const [visible, setVisible] = useState(true);
   const [canCreate, setCanCreate] = useState(false);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const [overdueTickets, setOverdueTickets] = useState<SupportTicket[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [connections, setConnections] = useState<ServiceConnection[]>([]);
   const [customerId, setCustomerId] = useState("");
@@ -41,12 +47,14 @@ export default function SupportAdminPage() {
       if (!canRead) {
         return;
       }
-      const [ticketPage, customerPage, connectionPage] = await Promise.all([
+      const [ticketPage, customerPage, connectionPage, overdue] = await Promise.all([
         listSupportTickets(activeTenantId),
         listCustomers(activeTenantId, 0, 50),
         listConnections(activeTenantId, 0, 50),
+        listSupportSlaOverdue(activeTenantId).catch(() => []),
       ]);
       setTickets(ticketPage.content);
+      setOverdueTickets(overdue);
       setCustomers(customerPage.content);
       setConnections(connectionPage.content);
     } catch (loadError) {
@@ -73,8 +81,25 @@ export default function SupportAdminPage() {
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Support</h1>
-        <p className="mt-1 text-sm text-slate-600">Categorized tickets for staff (customer portal deferred).</p>
+        <p className="mt-1 text-sm text-slate-600">
+          Staff tickets; customers can use Portal or linked accounts for self-service.
+        </p>
       </div>
+      {visible && overdueTickets.length > 0 ? (
+        <section className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+          <h2 className="text-sm font-medium text-amber-900">SLA overdue</h2>
+          <ul className="mt-2 space-y-1 text-sm text-amber-950">
+            {overdueTickets.map((row) => (
+              <li key={row.id}>
+                <Link href={`/admin/support/${row.id}`} className="font-mono text-xs hover:underline">
+                  {row.ticketNumber}
+                </Link>{" "}
+                — {row.subject} ({row.status})
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {!visible ? (
         <p className="text-sm text-slate-600">You do not have permission to view support tickets.</p>
       ) : null}

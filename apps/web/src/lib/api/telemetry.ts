@@ -142,3 +142,104 @@ export async function listIngestionFailures(
   }
   return response.json() as Promise<PagedIngestionFailures>;
 }
+
+export type ManualMeterReadingSubmission = {
+  id: string;
+  deviceId: string;
+  meterReadingId: string;
+  readingValue: number | null;
+  readingUnit: string | null;
+  measuredAt: string | null;
+  validationStatus: string | null;
+  evidenceStorageUri: string;
+  evidenceNotes: string | null;
+  approvalStatus: "APPROVED" | "PENDING" | "REJECTED";
+  submittedBy: string;
+  submittedAt: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNotes: string | null;
+};
+
+export type PagedManualMeterReadings = {
+  content: ManualMeterReadingSubmission[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export async function listManualReadings(
+  tenantId: string,
+  deviceId: string,
+  page = 0,
+  size = 10,
+): Promise<PagedManualMeterReadings> {
+  const params = new URLSearchParams({
+    deviceId,
+    page: String(page),
+    size: String(size),
+  });
+  const response = await tenantFetch(tenantId, `telemetry/manual-readings?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load manual readings (${response.status})`);
+  }
+  return response.json() as Promise<PagedManualMeterReadings>;
+}
+
+export async function submitManualReading(
+  tenantId: string,
+  payload: {
+    deviceId: string;
+    readingValue: number;
+    readingUnit: string;
+    measuredAt: string;
+    evidenceStorageUri: string;
+    evidenceNotes?: string;
+  },
+): Promise<ManualMeterReadingSubmission> {
+  const response = await tenantFetch(tenantId, "telemetry/manual-readings", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`Manual reading submit failed (${response.status}) ${text}`.trim());
+  }
+  return response.json() as Promise<ManualMeterReadingSubmission>;
+}
+
+export async function approveManualReading(
+  tenantId: string,
+  submissionId: string,
+  reviewNotes?: string,
+): Promise<ManualMeterReadingSubmission> {
+  const response = await tenantFetch(tenantId, `telemetry/manual-readings/${submissionId}/approve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ reviewNotes: reviewNotes ?? null }),
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`Approve failed (${response.status}) ${text}`.trim());
+  }
+  return response.json() as Promise<ManualMeterReadingSubmission>;
+}
+
+export async function rejectManualReading(
+  tenantId: string,
+  submissionId: string,
+  reviewNotes: string,
+): Promise<ManualMeterReadingSubmission> {
+  const response = await tenantFetch(tenantId, `telemetry/manual-readings/${submissionId}/reject`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ reviewNotes }),
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`Reject failed (${response.status}) ${text}`.trim());
+  }
+  return response.json() as Promise<ManualMeterReadingSubmission>;
+}

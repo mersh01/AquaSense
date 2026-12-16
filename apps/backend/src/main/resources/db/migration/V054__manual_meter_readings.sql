@@ -4,6 +4,14 @@ INSERT INTO permissions (code, module, action, description) VALUES
     ('telemetry.manual.submit', 'telemetry', 'manual_submit', 'Submit manual meter readings with evidence'),
     ('telemetry.manual.approve', 'telemetry', 'manual_approve', 'Approve or reject pending manual meter readings');
 
+ALTER TABLE meter_readings
+    DROP CONSTRAINT chk_meter_readings_ingestion_channel;
+
+ALTER TABLE meter_readings
+    ADD CONSTRAINT chk_meter_readings_ingestion_channel CHECK (
+        ingestion_channel IN ('HTTP_API', 'SIMULATOR', 'MQTT', 'MANUAL')
+    );
+
 CREATE TABLE manual_meter_reading_submissions (
     id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id            UUID NOT NULL REFERENCES tenants (id),

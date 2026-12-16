@@ -23,6 +23,9 @@ export type SupportTicket = {
   assignedTo: string | null;
   resolvedAt: string | null;
   closedAt: string | null;
+  firstRespondedAt?: string | null;
+  slaResponseDueAt?: string | null;
+  slaResolutionDueAt?: string | null;
   createdAt: string;
 };
 
@@ -36,6 +39,14 @@ export type SupportTicketStatusHistoryEntry = {
 };
 
 type Paged<T> = { content: T[] };
+
+export async function listSupportSlaOverdue(tenantId: string): Promise<SupportTicket[]> {
+  const response = await tenantFetch(tenantId, "support/tickets/sla/overdue");
+  if (!response.ok) {
+    throw new Error(`Failed to load SLA overdue tickets (${response.status})`);
+  }
+  return response.json() as Promise<SupportTicket[]>;
+}
 
 export async function listSupportTickets(tenantId: string): Promise<Paged<SupportTicket>> {
   const response = await tenantFetch(tenantId, "support/tickets");

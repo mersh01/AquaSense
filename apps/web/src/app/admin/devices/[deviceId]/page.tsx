@@ -9,14 +9,20 @@ import {
   type DeviceCredential,
   type DeviceInstallation,
 } from "@/lib/api/devices";
+import { uploadTenantFile } from "@/lib/api/files";
 import { linkSerialUnitToDevice, listSerialUnits, type SerialUnit } from "@/lib/api/inventory";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { hasPermission, Permission } from "@/lib/permissions";
 import {
+  approveManualReading,
   getIngestionSummary,
   listIngestionFailures,
+  listManualReadings,
   listMeterReadings,
+  rejectManualReading,
+  submitManualReading,
   type IngestionFailure,
+  type ManualMeterReadingSubmission,
   type MeterReading,
   type TelemetryIngestionSummary,
 } from "@/lib/api/telemetry";
@@ -38,7 +44,26 @@ export default function DeviceDetailPage() {
   const [serialCandidates, setSerialCandidates] = useState<SerialUnit[]>([]);
   const [canLinkSerial, setCanLinkSerial] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [manualReadings, setManualReadings] = useState<ManualMeterReadingSubmission[]>([]);
+  const [canSubmitManual, setCanSubmitManual] = useState(false);
+  const [canApproveManual, setCanApproveManual] = useState(false);
+  const [manualValue, setManualValue] = useState("");
+  const [manualUnit, setManualUnit] = useState("m3");
+  const [manualNotes, setManualNotes] = useState("");
+  const [manualEvidenceUri, setManualEvidenceUri] = useState("");
+  const [submittingManual, setSubmittingManual] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function refreshTelemetry(id: string) {
+    const [readingPage, summary, manualPage] = await Promise.all([
+      listMeterReadings(id, { deviceId }),
+      getIngestionSummary(id, deviceId),
+      listManualReadings(id, deviceId),
+    ]);
+    setReadings(readingPage.content);
+    setIngestionSummary(summary);
+    setManualReadings(manualPage.content);
+  }
 
   useEffect(() => {
     const id = getDevTenantId();
@@ -53,15 +78,25 @@ export default function DeviceDetailPage() {
       listMeterReadings(id, { deviceId }),
       listIngestionFailures(id, deviceId),
       getIngestionSummary(id, deviceId),
+      listManualReadings(id, deviceId).catch(() => ({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 })),
       fetchCurrentUserPermissions(id).catch(() => null),
     ])
-      .then(async ([dev, inst, creds, readingPage, failurePage, summary, permissions]) => {
+      .then(async ([dev, inst, creds, readingPage, failurePage, summary, manualPage, permissions]) => {
         setDevice(dev);
         setInstallations(inst);
         setCredentials(creds);
         setReadings(readingPage.content);
         setIngestionFailures(failurePage.content);
         setIngestionSummary(summary);
+        setManualReadings(manualPage.content);
+        setCanSubmitManual(
+          permissions === null ||
+            hasPermission(permissions.permissionCodes, Permission.telemetryManualSubmit),
+        );
+        setCanApproveManual(
+          permissions === null ||
+            hasPermission(permissions.permissionCodes, Permission.telemetryManualApprove),
+        );
         const canManageSerial =
           permissions === null ||
           hasPermission(permissions.permissionCodes, Permission.inventorySerialManage);
@@ -223,6 +258,170 @@ export default function DeviceDetailPage() {
           </table>
         ) : tenantId ? (
           <p className="mt-2 text-sm text-slate-500">No readings ingested yet.</p>
+        ) : null}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-medium text-slate-800">Manual readings</h2>
+        {tenantId && canSubmitManual ? (
+          <form
+            className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const parsed = Number(manualValue);
+              if (!Number.isFinite(parsed) || parsed < 0 || !manualEvidenceUri.trim()) {
+                setError("Enter a non-negative reading value and upload or provide an evidence URI.");
+                return;
+              }
+              setSubmittingManual(true);
+              setError(null);
+              void submitManualReading(tenantId, {
+                deviceId,
+                readingValue: parsed,
+                readingUnit: manualUnit,
+                measuredAt: new Date().toISOString(),
+                evidenceStorageUri: manualEvidenceUri.trim(),
+                evidenceNotes: manualNotes.trim() || undefined,
+              })
+                .then(async () => {
+                  setManualValue("");
+                  setManualNotes("");
+                  setManualEvidenceUri("");
+                  await refreshTelemetry(tenantId);
+                })
+                .catch((err) =>
+                  setError(err instanceof Error ? err.message : "Failed to submit manual reading"),
+                )
+                .finally(() => setSubmittingManual(false));
+            }}
+          >
+            <div>
+              <label className="block text-xs font-medium text-slate-600">Reading value</label>
+              <input
+                type="number"
+                step="0.001"
+                min="0"
+                required
+                value={manualValue}
+                onChange={(e) => setManualValue(e.target.value)}
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                placeholder="e.g. 125.4"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600">Unit</label>
+              <select
+                value={manualUnit}
+                onChange={(e) => setManualUnit(e.target.value)}
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+              >
+                <option value="m3">m3</option>
+                <option value="L">L</option>
+                <option value="gal">gal</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600">Evidence photo</label>
+              <input
+                type="file"
+                accept="image/*,.pdf"
+                className="mt-1 block w-full text-xs text-slate-600"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file || !tenantId) return;
+                  setError(null);
+                  void uploadTenantFile(tenantId, file)
+                    .then((uploaded) => setManualEvidenceUri(uploaded.storageUri))
+                    .catch((err) =>
+                      setError(err instanceof Error ? err.message : "Evidence upload failed"),
+                    );
+                }}
+              />
+              {manualEvidenceUri ? (
+                <p className="mt-1 truncate font-mono text-xs text-emerald-700">{manualEvidenceUri}</p>
+              ) : null}
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600">Evidence notes</label>
+              <input
+                type="text"
+                value={manualNotes}
+                onChange={(e) => setManualNotes(e.target.value)}
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                placeholder="Field register inspection note"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <button
+                type="submit"
+                disabled={submittingManual}
+                className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                {submittingManual ? "Submitting..." : "Submit manual reading"}
+              </button>
+            </div>
+          </form>
+        ) : null}
+        {manualReadings.length > 0 ? (
+          <table className="mt-2 w-full border-collapse text-sm">
+            <thead>
+              <tr className="border-b text-left text-slate-600">
+                <th className="py-2">Submitted</th>
+                <th className="py-2">Reading</th>
+                <th className="py-2">Approval</th>
+                <th className="py-2">Evidence</th>
+                <th className="py-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {manualReadings.map((row) => (
+                <tr key={row.id} className="border-b border-slate-100">
+                  <td className="py-2">{new Date(row.submittedAt).toLocaleString()}</td>
+                  <td className="py-2">
+                    {row.readingValue ?? "—"} {row.readingUnit ?? ""}
+                  </td>
+                  <td className="py-2">{row.approvalStatus}</td>
+                  <td className="py-2 font-mono text-xs">{row.evidenceStorageUri}</td>
+                  <td className="py-2">
+                    {tenantId && canApproveManual && row.approvalStatus === "PENDING" ? (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          className="text-emerald-700 hover:underline"
+                          onClick={() => {
+                            void approveManualReading(tenantId, row.id)
+                              .then(() => refreshTelemetry(tenantId))
+                              .catch((err) =>
+                                setError(err instanceof Error ? err.message : "Approve failed"),
+                              );
+                          }}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="text-rose-700 hover:underline"
+                          onClick={() => {
+                            void rejectManualReading(tenantId, row.id, "Rejected by reviewer")
+                              .then(() => refreshTelemetry(tenantId))
+                              .catch((err) =>
+                                setError(err instanceof Error ? err.message : "Reject failed"),
+                              );
+                          }}
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : tenantId ? (
+          <p className="text-sm text-slate-500">No manual readings submitted yet.</p>
         ) : null}
       </section>
 
