@@ -103,6 +103,43 @@ export async function updateSupportTicketStatus(
   return response.json() as Promise<SupportTicket>;
 }
 
+export type SupportTicketLink = {
+  id: string;
+  linkType: string;
+  linkedEntityId: string | null;
+  targetAccessible: boolean;
+  displayLabel: string | null;
+  createdAt: string;
+};
+
+export async function listSupportTicketLinks(
+  tenantId: string,
+  ticketId: string,
+): Promise<SupportTicketLink[]> {
+  const response = await tenantFetch(tenantId, `support/tickets/${ticketId}/links`);
+  if (!response.ok) {
+    throw new Error(`Failed to list ticket links (${response.status})`);
+  }
+  return response.json() as Promise<SupportTicketLink[]>;
+}
+
+export async function addSupportTicketLink(
+  tenantId: string,
+  ticketId: string,
+  linkType: string,
+  linkedEntityId: string,
+): Promise<SupportTicketLink> {
+  const response = await tenantFetch(tenantId, `support/tickets/${ticketId}/links`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ linkType, linkedEntityId }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to add ticket link (${response.status})`);
+  }
+  return response.json() as Promise<SupportTicketLink>;
+}
+
 export async function escalateSupportTicketPriority(
   tenantId: string,
   ticketId: string,

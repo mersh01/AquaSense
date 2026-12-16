@@ -84,17 +84,18 @@
 - **Support tickets (FR-SUP-001 partial)**: `helpdesk` module; `V043` `support_tickets`; `POST/GET /api/v1/support/tickets`; org-scoped staff create; `SupportTicketIntegrationTest`, `SupportTicketTenantIsolationIntegrationTest`; web `/admin/support`.
 - **Support ticket lifecycle (FR-SUP-002 partial)**: `V044` assignment fields + `support_ticket_status_history` (RLS); `PATCH .../assignment`, `.../status`, `.../priority`; `GET .../status-history`; assignee must have tenant membership + org-scoped `support.ticket.read`; `SupportTicketLifecycleIntegrationTest`; web `/admin/support/[id]` manage actions + history.
 - **Preventive schedule deactivate (FR-MNT-005 partial)**: `PATCH /api/v1/maintenance/preventive-schedules/{id}/status` (`ACTIVE`/`INACTIVE`; blocks deactivate when open preventive WO).
+- **Support ticket links (FR-SUP-003 partial)**: `V045` `support_ticket_links`; `GET|POST|DELETE /api/v1/support/tickets/{id}/links`; validates customer/connection alignment; masks target details without module read permission; `BillingInvoiceQueryApi`, `MaintenanceWorkOrderQueryApi`; `SupportTicketLinkIntegrationTest`; web ticket detail link panel.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (119 tests) |
-| Web `typecheck` | **Passed** (support ticket detail, lifecycle API client) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (120 tests) |
+| Web `typecheck` | **Passed** (support links + ticket detail) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
 3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. FR-SUP-003 ticket links; customer self-service ticket scope (FR-SUP-001 remainder); preventive schedule deactivate UI.
+4. Customer self-service ticket scope (FR-SUP-001 remainder); preventive schedule deactivate UI; FR-SUP-004 SLA targets.

@@ -1,5 +1,6 @@
 package com.aquasense.helpdesk.api;
 
+import com.aquasense.helpdesk.application.SupportTicketLinkService;
 import com.aquasense.helpdesk.application.SupportTicketManagementService;
 import com.aquasense.helpdesk.infrastructure.SupportTicketEntity;
 import com.aquasense.helpdesk.infrastructure.SupportTicketStatusHistoryEntity;
@@ -14,6 +15,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,9 +34,13 @@ public class SupportTicketController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final SupportTicketManagementService supportTicketManagementService;
+    private final SupportTicketLinkService supportTicketLinkService;
 
-    public SupportTicketController(SupportTicketManagementService supportTicketManagementService) {
+    public SupportTicketController(
+            SupportTicketManagementService supportTicketManagementService,
+            SupportTicketLinkService supportTicketLinkService) {
         this.supportTicketManagementService = supportTicketManagementService;
+        this.supportTicketLinkService = supportTicketLinkService;
     }
 
     @GetMapping
@@ -104,6 +110,53 @@ public class SupportTicketController {
             @PathVariable UUID ticketId, @Valid @RequestBody EscalateSupportTicketPriorityRequest request) {
         return SupportTicketResponse.from(supportTicketManagementService.escalatePriority(
                 ticketId, request.priority(), request.notes()));
+    }
+
+    @GetMapping("/{ticketId}/links")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.read\")")
+    List<TicketLinkResponse> listLinks(@PathVariable UUID ticketId) {
+        return supportTicketLinkService.listLinks(ticketId).stream()
+                .map(TicketLinkResponse::from)
+                .toList();
+    }
+
+    @PostMapping("/{ticketId}/links")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.manage\")")
+    TicketLinkResponse addLink(
+            @PathVariable UUID ticketId, @Valid @RequestBody CreateTicketLinkRequest request) {
+        return TicketLinkResponse.from(supportTicketLinkService.addLink(
+                ticketId, request.linkType(), request.linkedEntityId()));
+    }
+
+    @DeleteMapping("/{ticketId}/links/{linkId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.manage\")")
+    void removeLink(@PathVariable UUID ticketId, @PathVariable UUID linkId) {
+        supportTicketLinkService.removeLink(ticketId, linkId);
+    }
+
+    public record CreateTicketLinkRequest(@NotBlank String linkType, @NotNull UUID linkedEntityId) {}
+
+    public record TicketLinkResponse(
+            UUID id,
+            String linkType,
+            UUID linkedEntityId,
+            boolean targetAccessible,
+            String displayLabel,
+            UUID createdBy,
+            Instant createdAt) {
+
+        static TicketLinkResponse from(SupportTicketLinkService.SupportTicketLinkView view) {
+            return new TicketLinkResponse(
+                    view.id(),
+                    view.linkType(),
+                    view.linkedEntityId(),
+                    view.targetAccessible(),
+                    view.displayLabel(),
+                    view.createdBy(),
+                    view.createdAt());
+        }
     }
 
     public record AssignSupportTicketRequest(@NotNull UUID assignedTo) {}

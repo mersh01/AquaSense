@@ -13,7 +13,7 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, helpdesk lifecycle + preventive status, **119 tests**) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, ticket links FR-SUP-003, **120 tests**) |
 | Web | `npm run typecheck` | `apps/web` (inventory admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (maintenance admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments org breakdown + maintenance assign) | **PASS** (2026-12-16) |
@@ -32,7 +32,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (119 tests)
+### Backend test classes (120 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -102,6 +102,7 @@
 | `StoredFileTenantIsolationIntegrationTest` | File metadata tenant header isolation |
 | `SupportTicketIntegrationTest` | Staff creates and lists support ticket |
 | `SupportTicketLifecycleIntegrationTest` | Assign, escalate priority, resolve/close, status history |
+| `SupportTicketLinkIntegrationTest` | Link invoice to ticket; list with display label |
 | `SupportTicketTenantIsolationIntegrationTest` | Support ticket list tenant header isolation |
 | `InventorySerialDeviceLinkIntegrationTest` | Serial receive; link to device with matching serial |
 | `MaintenanceRequestWorkOrderIntegrationTest` | Maintenance request from connection; work order lifecycle and status history |

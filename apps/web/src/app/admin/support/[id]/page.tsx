@@ -3,9 +3,12 @@
 import {
   escalateSupportTicketPriority,
   getSupportTicket,
+  addSupportTicketLink,
+  listSupportTicketLinks,
   listSupportTicketStatusHistory,
   updateSupportTicketStatus,
   type SupportTicket,
+  type SupportTicketLink,
   type SupportTicketStatusHistoryEntry,
 } from "@/lib/api/support";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
@@ -23,6 +26,9 @@ export default function SupportTicketDetailPage() {
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [ticket, setTicket] = useState<SupportTicket | null>(null);
   const [history, setHistory] = useState<SupportTicketStatusHistoryEntry[]>([]);
+  const [links, setLinks] = useState<SupportTicketLink[]>([]);
+  const [linkType, setLinkType] = useState("INVOICE");
+  const [linkedEntityId, setLinkedEntityId] = useState("");
   const [canManage, setCanManage] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("IN_PROGRESS");
@@ -37,12 +43,14 @@ export default function SupportTicketDetailPage() {
       permissions === null ||
         hasPermission(permissions.permissionCodes, Permission.supportTicketManage),
     );
-    const [ticketRow, historyRows] = await Promise.all([
+    const [ticketRow, historyRows, linkRows] = await Promise.all([
       getSupportTicket(activeTenantId, id),
       listSupportTicketStatusHistory(activeTenantId, id),
+      listSupportTicketLinks(activeTenantId, id),
     ]);
     setTicket(ticketRow);
     setHistory(historyRows);
+    setLinks(linkRows);
     setStatus(ticketRow.status);
     setPriority(ticketRow.priority);
   }, []);
@@ -163,6 +171,57 @@ export default function SupportTicketDetailPage() {
               Escalate priority
             </button>
           </div>
+        </section>
+      ) : null}
+      {tenantId && canManage ? (
+        <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+          <h2 className="text-lg font-medium text-slate-800">Related records</h2>
+          <ul className="space-y-1 text-sm text-slate-700">
+            {links.map((row) => (
+              <li key={row.id}>
+                {row.linkType}
+                {row.targetAccessible && row.displayLabel
+                  ? `: ${row.displayLabel}`
+                  : " (restricted)"}
+              </li>
+            ))}
+          </ul>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <select
+              className="rounded border border-slate-300 px-2 py-1.5 text-sm"
+              value={linkType}
+              onChange={(e) => setLinkType(e.target.value)}
+            >
+              <option value="INVOICE">Invoice</option>
+              <option value="DEVICE">Device</option>
+              <option value="WORK_ORDER">Work order</option>
+            </select>
+            <input
+              className="rounded border border-slate-300 px-2 py-1.5 text-sm sm:col-span-2"
+              placeholder="Linked entity UUID"
+              value={linkedEntityId}
+              onChange={(e) => setLinkedEntityId(e.target.value)}
+            />
+          </div>
+          <button
+            type="button"
+            disabled={submitting || !linkedEntityId.trim()}
+            className="rounded bg-slate-700 px-3 py-1.5 text-sm text-white hover:bg-slate-800 disabled:opacity-50"
+            onClick={() => {
+              if (!tenantId) {
+                return;
+              }
+              setSubmitting(true);
+              void addSupportTicketLink(tenantId, ticketId, linkType, linkedEntityId.trim())
+                .then(() => load(tenantId, ticketId))
+                .catch((submitError) =>
+                  setError(submitError instanceof Error ? submitError.message : "Link failed"),
+                )
+                .finally(() => setSubmitting(false));
+            }}
+          >
+            Add link
+          </button>
         </section>
       ) : null}
       <section>

@@ -95,7 +95,7 @@ External interfaces (IF-01–IF-11), business rules (BR-01–BR-15), and use cas
 | FR-MNT-005 | The system shall provide preventive maintenance schedules and overdue reports. | F | MNT | 10 | IN_PROGRESS | `V041` schedules; due/overdue APIs; generate WO; `PATCH .../status` deactivate; advances on completion; integration tests |
 | FR-SUP-001 | The system shall allow customers and staff to submit categorized support tickets. | F | SUP | 12 | IN_PROGRESS | Staff `POST/GET /api/v1/support/tickets`; tenant RLS; customer portal scope deferred |
 | FR-SUP-002 | The system shall assign, prioritize, escalate and resolve tickets with status history. | F | SUP | 12 | PARTIAL | `V044`; assign/status/priority PATCH; status history; assignee validation; lifecycle integration test; web ticket detail |
-| FR-SUP-003 | The system shall link tickets to invoices, devices or work orders without exposing unauthorized records. | F | SUP | 12 | NOT_STARTED | — |
+| FR-SUP-003 | The system shall link tickets to invoices, devices or work orders without exposing unauthorized records. | F | SUP | 12 | PARTIAL | `V045` links API; cross-module validation; redacted list without target read permission; integration test |
 | FR-SUP-004 | The system shall track response and resolution against configurable service targets. | F | SUP | 12 | NOT_STARTED | — |
 | FR-GIS-001 | The system shall store and validate geographic points, lines and service-area polygons. | F | GIS | 11 | NOT_STARTED | — |
 | FR-GIS-002 | The system shall display authorized customers, meters, assets and work orders on maps. | F | GIS | 11 | NOT_STARTED | — |
