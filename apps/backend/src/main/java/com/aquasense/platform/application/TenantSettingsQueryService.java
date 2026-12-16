@@ -96,6 +96,35 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
                 .orElse(false);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public String resolvePaymentSandboxCallbackSecret(UUID tenantId) {
+        initializationService.initializeForTenant(tenantId);
+        return tenantSettingsRepository
+                .findByTenantIdAndSettingKey(tenantId, TenantSettingsDefaults.KEY_GENERAL)
+                .map(entity -> parsePaymentSandboxCallbackSecret(entity.getSettingValue()))
+                .orElse("");
+    }
+
+    static String parsePaymentSandboxCallbackSecret(Map<String, Object> generalSettings) {
+        if (generalSettings == null) {
+            return "";
+        }
+        Object raw = generalSettings.get("paymentSandboxCallbackSecret");
+        if (raw == null) {
+            return "";
+        }
+        String secret =
+                switch (raw) {
+                    case String text -> text.trim();
+                    default -> "";
+                };
+        if (secret.length() < TenantSettingsQueryApi.MIN_PAYMENT_SANDBOX_CALLBACK_SECRET_LENGTH) {
+            return "";
+        }
+        return secret;
+    }
+
     static boolean parseAdjustmentsRequireApproval(Map<String, Object> generalSettings) {
         if (generalSettings == null) {
             return false;

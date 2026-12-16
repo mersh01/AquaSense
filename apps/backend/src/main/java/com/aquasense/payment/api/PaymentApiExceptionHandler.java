@@ -6,6 +6,8 @@ import com.aquasense.billing.api.UnknownInvoiceException;
 import com.aquasense.payment.application.DuplicatePaymentReferenceException;
 import com.aquasense.payment.application.PaymentUnappliedBalanceException;
 import com.aquasense.payment.application.InvalidPaymentAllocationException;
+import com.aquasense.payment.application.InvalidPaymentCallbackSignatureException;
+import com.aquasense.payment.application.PaymentSandboxCallbackDisabledException;
 import com.aquasense.payment.application.UnknownPaymentTransactionException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -16,8 +18,28 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.net.URI;
 
-@RestControllerAdvice(basePackageClasses = PaymentController.class)
+@RestControllerAdvice(basePackageClasses = {PaymentController.class, PaymentCallbackController.class})
 public class PaymentApiExceptionHandler {
+
+    @ExceptionHandler(InvalidPaymentCallbackSignatureException.class)
+    ResponseEntity<ProblemDetail> handleInvalidCallbackSignature(
+            InvalidPaymentCallbackSignatureException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+        problem.setTitle(HttpStatus.UNAUTHORIZED.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/payment.callback.invalid_signature"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(problem);
+    }
+
+    @ExceptionHandler(PaymentSandboxCallbackDisabledException.class)
+    ResponseEntity<ProblemDetail> handleSandboxDisabled(
+            PaymentSandboxCallbackDisabledException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle(HttpStatus.NOT_FOUND.getReasonPhrase());
+        problem.setType(URI.create("https://api.aquasense.local/problems/payment.callback.disabled"));
+        problem.setInstance(URI.create(request.getRequestURI()));
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+    }
 
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ProblemDetail> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {

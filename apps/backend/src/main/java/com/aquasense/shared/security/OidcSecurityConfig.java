@@ -13,6 +13,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import com.aquasense.payment.api.PaymentSandboxCallbackAuthFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -35,7 +36,11 @@ public class OidcSecurityConfig {
                 Arrays.stream(allowedOrigins.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
         configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", TenantContextFilter.TENANT_HEADER));
+        configuration.setAllowedHeaders(List.of(
+                "Authorization",
+                "Content-Type",
+                TenantContextFilter.TENANT_HEADER,
+                com.aquasense.payment.application.PaymentSandboxCallbackSignatureService.SIGNATURE_HEADER));
         configuration.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", configuration);
@@ -46,6 +51,7 @@ public class OidcSecurityConfig {
     SecurityFilterChain oidcSecurityFilterChain(
             HttpSecurity http,
             TenantContextFilter tenantContextFilter,
+            PaymentSandboxCallbackAuthFilter paymentSandboxCallbackAuthFilter,
             CorsConfigurationSource oidcCorsConfigurationSource,
             ObjectProvider<DevTenantMembershipAugmentationFilter> devTenantMembershipAugmentationFilter)
             throws Exception {
@@ -61,8 +67,12 @@ public class OidcSecurityConfig {
                                 "/api/v1/swagger-ui/**",
                                 "/v3/api-docs/**")
                         .permitAll()
+                        .requestMatchers(PaymentSandboxCallbackAuthFilter.SANDBOX_CALLBACK_PATH)
+                        .permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+
+        http.addFilterBefore(paymentSandboxCallbackAuthFilter, BasicAuthenticationFilter.class);
 
         DevTenantMembershipAugmentationFilter devFilter =
                 devTenantMembershipAugmentationFilter.getIfAvailable();

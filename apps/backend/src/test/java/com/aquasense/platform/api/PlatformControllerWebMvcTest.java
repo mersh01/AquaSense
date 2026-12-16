@@ -1,6 +1,7 @@
 package com.aquasense.platform.api;
 
 import org.junit.jupiter.api.Test;
+import com.aquasense.payment.api.PaymentSandboxCallbackAuthFilter;
 import com.aquasense.shared.security.TenantAccessVerifier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -17,7 +18,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PlatformControllerWebMvcTest {
 
     @MockBean
-  TenantAccessVerifier tenantAccessVerifier;
+    TenantAccessVerifier tenantAccessVerifier;
+
+    @MockBean
+    PaymentSandboxCallbackAuthFilter paymentSandboxCallbackAuthFilter;
 
     @Autowired
     private MockMvc mockMvc;

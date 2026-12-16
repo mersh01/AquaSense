@@ -134,6 +134,17 @@ public class InvoiceController {
         return InvoiceAdjustmentResponse.from(adjustmentService.approve(invoiceId, adjustmentId));
     }
 
+    @PostMapping("/{invoiceId}/adjustments/{adjustmentId}/reject")
+    @ResponseStatus(HttpStatus.OK)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.adjust.approve')")
+    InvoiceAdjustmentResponse rejectAdjustment(
+            @PathVariable UUID invoiceId,
+            @PathVariable UUID adjustmentId,
+            @Valid @RequestBody RejectInvoiceAdjustmentRequest request) {
+        return InvoiceAdjustmentResponse.from(
+                adjustmentService.reject(invoiceId, adjustmentId, request.reason()));
+    }
+
     @PostMapping("/{invoiceId}/cancel")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.cancel')")
     InvoiceDetailResponse cancel(
@@ -145,6 +156,8 @@ public class InvoiceController {
 
     public record CreateInvoiceAdjustmentRequest(
             @NotBlank String adjustmentType, @NotNull BigDecimal amount, @NotBlank @Size(max = 500) String reason) {}
+
+    public record RejectInvoiceAdjustmentRequest(@NotBlank @Size(max = 500) String reason) {}
 
     public record IssueInvoiceRequest(
             @NotNull UUID tariffPlanId,
@@ -290,7 +303,10 @@ public class InvoiceController {
             UUID createdByUserId,
             Instant createdAt,
             UUID approvedByUserId,
-            Instant approvedAt) {
+            Instant approvedAt,
+            UUID rejectedByUserId,
+            Instant rejectedAt,
+            String rejectionReason) {
 
         static InvoiceAdjustmentResponse from(InvoiceAdjustmentEntity entity) {
             return new InvoiceAdjustmentResponse(
@@ -302,7 +318,10 @@ public class InvoiceController {
                     entity.getCreatedByUserId(),
                     entity.getCreatedAt(),
                     entity.getApprovedByUserId(),
-                    entity.getApprovedAt());
+                    entity.getApprovedAt(),
+                    entity.getRejectedByUserId(),
+                    entity.getRejectedAt(),
+                    entity.getRejectionReason());
         }
     }
 

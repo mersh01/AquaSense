@@ -15,6 +15,7 @@ import java.util.UUID;
 public class PaymentTransactionEntity {
 
     public static final String PROVIDER_MANUAL = "MANUAL";
+    public static final String PROVIDER_SANDBOX = "SANDBOX";
     public static final String STATUS_VERIFIED = "VERIFIED";
 
     @Id

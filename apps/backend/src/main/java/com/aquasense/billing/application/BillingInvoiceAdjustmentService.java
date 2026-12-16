@@ -103,6 +103,35 @@ public class BillingInvoiceAdjustmentService {
         return adjustment;
     }
 
+    @Transactional
+    public InvoiceAdjustmentEntity reject(UUID invoiceId, UUID adjustmentId, String reason) {
+        UUID tenantId = TenantContext.requireTenantId();
+        invoiceRepository
+                .findByTenantIdAndId(tenantId, invoiceId)
+                .orElseThrow(() -> new UnknownInvoiceException(invoiceId));
+        InvoiceAdjustmentEntity adjustment = adjustmentRepository
+                .findByTenantIdAndId(tenantId, adjustmentId)
+                .orElseThrow(() -> new UnknownInvoiceAdjustmentException(adjustmentId));
+        if (!adjustment.getInvoiceId().equals(invoiceId)) {
+            throw new UnknownInvoiceAdjustmentException(adjustmentId);
+        }
+        if (!InvoiceAdjustmentEntity.STATUS_PENDING.equals(adjustment.getStatus())) {
+            throw new InvoiceAdjustmentNotPendingException(adjustmentId);
+        }
+        String trimmedReason = reason != null ? reason.trim() : "";
+        if (trimmedReason.isEmpty()) {
+            throw new IllegalArgumentException("reason is required");
+        }
+        if (trimmedReason.length() > 500) {
+            throw new IllegalArgumentException("reason must be at most 500 characters");
+        }
+        adjustment.setStatus(InvoiceAdjustmentEntity.STATUS_REJECTED);
+        adjustment.setRejectedByUserId(billingAccessContext.requireUserId(tenantId));
+        adjustment.setRejectedAt(Instant.now());
+        adjustment.setRejectionReason(trimmedReason);
+        return adjustment;
+    }
+
     @Transactional(readOnly = true)
     public List<InvoiceAdjustmentEntity> listForInvoice(UUID invoiceId) {
         UUID tenantId = TenantContext.requireTenantId();

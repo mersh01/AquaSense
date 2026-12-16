@@ -81,7 +81,7 @@ public class ManualPaymentRecordingService {
         PaymentTransactionEntity payment = new PaymentTransactionEntity();
         payment.setTenantId(tenantId);
         payment.setCustomerId(command.customerId());
-        payment.setProvider(PaymentTransactionEntity.PROVIDER_MANUAL);
+        payment.setProvider(resolveProvider(command.provider()));
         payment.setProviderReference(command.providerReference().trim());
         if (command.idempotencyKey() != null && !command.idempotencyKey().isBlank()) {
             payment.setIdempotencyKey(command.idempotencyKey().trim());
@@ -179,7 +179,27 @@ public class ManualPaymentRecordingService {
             String providerReference,
             String idempotencyKey,
             Instant receivedAt,
-            List<AllocationCommand> allocations) {}
+            List<AllocationCommand> allocations,
+            String provider) {
+
+        public RecordManualPaymentCommand(
+                UUID customerId,
+                BigDecimal amount,
+                String currencyCode,
+                String providerReference,
+                String idempotencyKey,
+                Instant receivedAt,
+                List<AllocationCommand> allocations) {
+            this(customerId, amount, currencyCode, providerReference, idempotencyKey, receivedAt, allocations, null);
+        }
+    }
+
+    private static String resolveProvider(String provider) {
+        if (provider == null || provider.isBlank()) {
+            return PaymentTransactionEntity.PROVIDER_MANUAL;
+        }
+        return provider.trim().toUpperCase();
+    }
 
     public record RecordedPayment(
             PaymentTransactionEntity payment,

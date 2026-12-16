@@ -1,6 +1,6 @@
 # Open Questions and Decisions
 
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 
 Items require stakeholder or hardware-team input before production implementation.
 
@@ -12,7 +12,7 @@ Items require stakeholder or hardware-team input before production implementatio
 | OQ-04 | Tariffs and tax | Approved tariff examples, tax/subsidy/penalty rules for pilot utility? | FR-BIL-009 (subsidies/penalties), billing MVP | Finance stakeholders — **interim:** per-tenant `billingVatRatePercent` implemented; pilot-specific rules still required |
 | OQ-05 | Data residency | Required hosting region and cross-border reporting constraints? | Infrastructure, IF-11 | Legal / platform operator |
 | OQ-06 | Retention | Legal retention for telemetry, invoices, and audit? | BR-14, data lifecycle | Legal |
-| OQ-07 | Payment providers | Which gateways and sandbox credentials for pilot? | FR-PAY-* | Finance |
+| OQ-07 | Payment providers | Which gateways and sandbox credentials for pilot? | FR-PAY-* | Finance — **interim:** per-tenant HMAC `POST /api/v1/payments/callbacks/sandbox` (`paymentSandboxCallbackSecret`); not a production gateway |
 | OQ-08 | SRS approval | Formal sign-off on draft SRS priorities (M/F/C)? | Release gates G1–G3 | Product owner |
 | OQ-09 | Spring Boot baseline | Confirm Spring Boot 3.4.x LTS line vs newer 4.x when Modulith support is verified? | Dependency management | Engineering |
 

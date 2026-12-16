@@ -58,17 +58,19 @@
 - **Invoice adjustment approval (FR-BIL-007 / FR-IAM-009 partial)**: `V029` adjustment `status` (`PENDING`/`APPLIED`); tenant `general.billingAdjustmentsRequireApproval`; `POST .../adjustments/{id}/approve` with maker-checker; `billing.invoice.adjust.approve`; balance due counts applied adjustments only; web approve action.
 - **Invoice list balance due (FR-BIL-004 partial)**: `GET /api/v1/billing/invoices` includes `paidAmount` and `balanceDue` (batch-loaded adjustments); billing admin and payment allocation UI use balance.
 - **Tiered tariff issuance (FR-BIL-001 partial)**: `BillingTieredTariffInvoiceIntegrationTest` verifies issued invoice subtotal/total for increasing-block tiers.
+- **Sandbox payment callback (FR-PAY-002 interim, OQ-07)**: `V030` tenant `general.paymentSandboxCallbackSecret` (min 16 chars); `POST /api/v1/payments/callbacks/sandbox` with `X-Payment-Signature` HMAC; dedupe by `(tenant, SANDBOX, providerReference)` → 201/200; integration principal + tenant isolation via signature secret; `PaymentSandboxCallbackIntegrationTest`.
+- **Adjustment reject (FR-BIL-007 partial)**: `V030` adjustment `REJECTED` + rejection audit fields; `POST .../adjustments/{id}/reject`; web reject action; `BillingInvoiceAdjustmentRejectIntegrationTest`.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (87 tests) |
-| Web `typecheck` | **Passed** (invoice list balance due) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (90 tests) |
+| Web `typecheck` | **Passed** (adjustment reject + sandbox callback UI) |
 
 ## Next tasks
 
 1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
 2. Hardware-specific meter reset/rollover policies (OQ-01).
-3. Payment provider callbacks (FR-PAY-002, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
+3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
 4. Extended protocol validation (schema versioning, sequence gap / rollover rules); tariff versioning / customer-class assignment workflows.

@@ -18,6 +18,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import com.aquasense.payment.api.PaymentSandboxCallbackAuthFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 
 import java.util.Arrays;
@@ -42,7 +43,11 @@ public class SecurityConfig {
                 Arrays.stream(allowedOrigins.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
         configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", TenantContextFilter.TENANT_HEADER));
+        configuration.setAllowedHeaders(List.of(
+                "Authorization",
+                "Content-Type",
+                TenantContextFilter.TENANT_HEADER,
+                com.aquasense.payment.application.PaymentSandboxCallbackSignatureService.SIGNATURE_HEADER));
         configuration.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", configuration);
@@ -53,6 +58,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             TenantContextFilter tenantContextFilter,
+            PaymentSandboxCallbackAuthFilter paymentSandboxCallbackAuthFilter,
             ObjectProvider<DevTenantMembershipAugmentationFilter> devTenantMembershipAugmentationFilter)
             throws Exception {
         http
@@ -68,8 +74,11 @@ public class SecurityConfig {
                                 "/api/v1/swagger-ui/**",
                                 "/v3/api-docs/**")
                         .permitAll()
+                        .requestMatchers(PaymentSandboxCallbackAuthFilter.SANDBOX_CALLBACK_PATH)
+                        .permitAll()
                         .anyRequest().authenticated())
                 .httpBasic(Customizer.withDefaults());
+        http.addFilterBefore(paymentSandboxCallbackAuthFilter, BasicAuthenticationFilter.class);
         DevTenantMembershipAugmentationFilter devFilter =
                 devTenantMembershipAugmentationFilter.getIfAvailable();
         if (devFilter != null) {

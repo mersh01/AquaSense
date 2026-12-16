@@ -23,7 +23,9 @@ public final class TenantSettingsDefaults {
                         "billingVatRatePercent",
                         0,
                         "billingAdjustmentsRequireApproval",
-                        false));
+                        false,
+                        "paymentSandboxCallbackSecret",
+                        ""));
         defaults.put(KEY_ORGANIZATION, Map.of("maxHierarchyDepth", 10));
         return defaults;
     }

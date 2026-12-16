@@ -19,6 +19,7 @@ public class InvoiceAdjustmentEntity {
 
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_APPLIED = "APPLIED";
+    public static final String STATUS_REJECTED = "REJECTED";
 
     @Id
     private UUID id;
@@ -52,6 +53,15 @@ public class InvoiceAdjustmentEntity {
 
     @Column(name = "approved_at")
     private Instant approvedAt;
+
+    @Column(name = "rejected_by_user_id")
+    private UUID rejectedByUserId;
+
+    @Column(name = "rejected_at")
+    private Instant rejectedAt;
+
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
 
     public UUID getId() {
         return id;
@@ -131,6 +141,30 @@ public class InvoiceAdjustmentEntity {
 
     public void setApprovedAt(Instant approvedAt) {
         this.approvedAt = approvedAt;
+    }
+
+    public UUID getRejectedByUserId() {
+        return rejectedByUserId;
+    }
+
+    public void setRejectedByUserId(UUID rejectedByUserId) {
+        this.rejectedByUserId = rejectedByUserId;
+    }
+
+    public Instant getRejectedAt() {
+        return rejectedAt;
+    }
+
+    public void setRejectedAt(Instant rejectedAt) {
+        this.rejectedAt = rejectedAt;
+    }
+
+    public String getRejectionReason() {
+        return rejectionReason;
+    }
+
+    public void setRejectionReason(String rejectionReason) {
+        this.rejectionReason = rejectionReason;
     }
 
     @PrePersist

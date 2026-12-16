@@ -18,4 +18,9 @@ public interface TenantSettingsQueryApi {
     BigDecimal resolveBillingVatRatePercent(UUID tenantId);
 
     boolean resolveBillingAdjustmentsRequireApproval(UUID tenantId);
+
+    int MIN_PAYMENT_SANDBOX_CALLBACK_SECRET_LENGTH = 16;
+
+    /** Empty when sandbox callbacks are disabled for the tenant. */
+    String resolvePaymentSandboxCallbackSecret(UUID tenantId);
 }

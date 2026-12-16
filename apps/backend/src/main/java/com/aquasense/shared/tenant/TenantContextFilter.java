@@ -28,6 +28,9 @@ public class TenantContextFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
         String path = request.getRequestURI();
+        if (path.startsWith("/api/v1/payments/callbacks/")) {
+            return true;
+        }
         return !path.startsWith("/api/v1/organization-")
                 && !path.startsWith("/api/v1/tenant/")
                 && !path.startsWith("/api/v1/customers")

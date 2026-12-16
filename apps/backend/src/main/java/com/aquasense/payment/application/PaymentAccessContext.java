@@ -16,6 +16,11 @@ public class PaymentAccessContext {
     static final UUID DEV_TENANT_ACCESS_USER_PLACEHOLDER =
             UUID.fromString("00000000-0000-0000-0000-000000000001");
 
+    public static final String PAYMENT_CALLBACK_INTEGRATION_PRINCIPAL = "payment-callback-integration";
+
+    static final UUID PAYMENT_CALLBACK_INTEGRATION_USER =
+            UUID.fromString("00000000-0000-0000-0000-000000000002");
+
     private final UserIdentityApi userIdentityApi;
 
     public PaymentAccessContext(UserIdentityApi userIdentityApi) {
@@ -31,6 +36,9 @@ public class PaymentAccessContext {
                 userIdentityApi.resolveUserIdFromAuthenticationPrincipal(authentication.getName());
         if (resolved.isPresent()) {
             return resolved.get();
+        }
+        if (PAYMENT_CALLBACK_INTEGRATION_PRINCIPAL.equals(authentication.getName())) {
+            return PAYMENT_CALLBACK_INTEGRATION_USER;
         }
         if (hasDevTenantAuthority(authentication, tenantId)) {
             return DEV_TENANT_ACCESS_USER_PLACEHOLDER;

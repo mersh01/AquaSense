@@ -3,6 +3,7 @@
 import {
   cancelInvoice,
   approveInvoiceAdjustment,
+  rejectInvoiceAdjustment,
   createInvoiceAdjustment,
   getInvoice,
   type InvoiceDetail,
@@ -315,24 +316,53 @@ export default function InvoiceDetailPage() {
                         row.status === "PENDING" &&
                         tenantId &&
                         invoiceId ? (
-                          <button
-                            type="button"
-                            className="text-sky-800 hover:underline"
-                            onClick={() =>
-                              void approveInvoiceAdjustment(tenantId, invoiceId, row.id)
-                                .then(() => getInvoice(tenantId, invoiceId))
-                                .then(setInvoice)
-                                .catch((approveError) =>
-                                  setError(
-                                    approveError instanceof Error
-                                      ? approveError.message
-                                      : "Approval failed",
-                                  ),
+                          <span className="flex gap-2">
+                            <button
+                              type="button"
+                              className="text-sky-800 hover:underline"
+                              onClick={() =>
+                                void approveInvoiceAdjustment(tenantId, invoiceId, row.id)
+                                  .then(() => getInvoice(tenantId, invoiceId))
+                                  .then(setInvoice)
+                                  .catch((approveError) =>
+                                    setError(
+                                      approveError instanceof Error
+                                        ? approveError.message
+                                        : "Approval failed",
+                                    ),
+                                  )
+                              }
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              className="text-rose-800 hover:underline"
+                              onClick={() => {
+                                const reason = window.prompt("Rejection reason (required):");
+                                if (!reason?.trim()) {
+                                  return;
+                                }
+                                void rejectInvoiceAdjustment(
+                                  tenantId,
+                                  invoiceId,
+                                  row.id,
+                                  reason.trim(),
                                 )
-                            }
-                          >
-                            Approve
-                          </button>
+                                  .then(() => getInvoice(tenantId, invoiceId))
+                                  .then(setInvoice)
+                                  .catch((rejectError) =>
+                                    setError(
+                                      rejectError instanceof Error
+                                        ? rejectError.message
+                                        : "Rejection failed",
+                                    ),
+                                  );
+                              }}
+                            >
+                              Reject
+                            </button>
+                          </span>
                         ) : null}
                       </td>
                     </tr>

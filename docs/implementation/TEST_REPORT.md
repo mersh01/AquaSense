@@ -13,7 +13,8 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, tiered invoice + list balance due) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, sandbox callback + adjustment reject) |
+| Web | `npm run typecheck` | `apps/web` (adjustment reject) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (invoice balance in list) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (adjustment approval) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payment detail page) | **PASS** (2026-12-16) |
@@ -24,7 +25,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (87 tests)
+### Backend test classes (90 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -78,6 +79,8 @@
 | `BillingInvoiceAdjustmentIntegrationTest` | Credit/debit adjustments update `balanceDue`; blocked on cancelled invoice |
 | `BillingInvoiceAdjustmentTenantIsolationIntegrationTest` | Cross-tenant adjustment access denied |
 | `BillingInvoiceAdjustmentApprovalIntegrationTest` | Pending adjustments; maker-checker approve; balance due after apply |
+| `BillingInvoiceAdjustmentRejectIntegrationTest` | Reject pending adjustment; balance due unchanged |
+| `PaymentSandboxCallbackIntegrationTest` | HMAC sandbox callback records payment; duplicate 200; invalid signature 401 |
 | `BillingVatPolicyIntegrationTest` | Tenant VAT applied on charge preview and issued invoice |
 | `ManualPaymentIntegrationTest` | Manual payment allocates to invoice; idempotency; cancel blocked after pay |
 | `ManualPaymentTenantIsolationIntegrationTest` | Cross-tenant payment access denied |

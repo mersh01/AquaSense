@@ -80,6 +80,19 @@ class BillingInvoiceAdjustmentTenantIsolationIntegrationTest extends PostgresInt
                         .with(csrf()))
                 .andExpect(status().isNotFound());
 
+        mockMvc.perform(post(
+                                "/api/v1/billing/invoices/{invoiceId}/adjustments/{adjustmentId}/reject",
+                                foreignInvoiceId,
+                                UUID.randomUUID())
+                        .with(TenantTestAuthentication.memberOfTenant(tenantA))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"reason":"Cross tenant"}
+                                """)
+                        .with(csrf()))
+                .andExpect(status().isNotFound());
+
         mockMvc.perform(post("/api/v1/billing/invoices/{id}/adjustments", foreignInvoiceId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantA))
                         .with(TenantTestAuthentication.withTenantHeader(tenantB))
