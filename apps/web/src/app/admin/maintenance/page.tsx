@@ -3,6 +3,7 @@
 import { listConnections, type ServiceConnection } from "@/lib/api/connections";
 import {
   createMaintenanceRequest,
+  createWorkOrder,
   listMaintenanceRequests,
   listWorkOrders,
   type MaintenanceRequest,
@@ -28,6 +29,9 @@ export default function MaintenanceAdminPage() {
   const [issueType, setIssueType] = useState("LEAK");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("NORMAL");
+  const [canCreateWorkOrder, setCanCreateWorkOrder] = useState(false);
+  const [workOrderRequestId, setWorkOrderRequestId] = useState("");
+  const [workOrderNotes, setWorkOrderNotes] = useState("");
 
   const load = useCallback(async (activeTenantId: string) => {
     setLoading(true);
@@ -42,6 +46,10 @@ export default function MaintenanceAdminPage() {
       setCanCreate(
         permissions === null ||
           hasPermission(permissions.permissionCodes, Permission.maintenanceRequestCreate),
+      );
+      setCanCreateWorkOrder(
+        permissions === null ||
+          hasPermission(permissions.permissionCodes, Permission.maintenanceWorkOrderManage),
       );
       if (!canRead) {
         return;
@@ -178,6 +186,68 @@ export default function MaintenanceAdminPage() {
             className="rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800 disabled:opacity-50"
           >
             {submitting ? "Creating…" : "Create request"}
+          </button>
+        </form>
+      ) : null}
+
+      {tenantId && canCreateWorkOrder && !loading ? (
+        <form
+          className="space-y-3 rounded-lg border border-emerald-200 p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!workOrderRequestId) {
+              return;
+            }
+            setSubmitting(true);
+            void createWorkOrder(tenantId, {
+              maintenanceRequestId: workOrderRequestId,
+              notes: workOrderNotes.trim() || undefined,
+            })
+              .then(() => {
+                setWorkOrderNotes("");
+                return load(tenantId);
+              })
+              .catch((submitError) =>
+                setError(
+                  submitError instanceof Error ? submitError.message : "Failed to create work order",
+                ),
+              )
+              .finally(() => setSubmitting(false));
+          }}
+        >
+          <h2 className="text-lg font-medium text-slate-800">Create work order</h2>
+          <label className="block text-sm">
+            <span className="text-slate-600">Maintenance request</span>
+            <select
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              value={workOrderRequestId}
+              onChange={(event) => setWorkOrderRequestId(event.target.value)}
+              required
+            >
+              <option value="">Select open request…</option>
+              {requests
+                .filter((r) => r.status !== "RESOLVED" && r.status !== "CANCELLED")
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.issueType} — {r.status} ({r.id.slice(0, 8)}…)
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="text-slate-600">Notes (optional)</span>
+            <input
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              value={workOrderNotes}
+              onChange={(event) => setWorkOrderNotes(event.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded bg-emerald-700 px-3 py-1.5 text-sm text-white hover:bg-emerald-800 disabled:opacity-50"
+          >
+            {submitting ? "Creating…" : "Create work order"}
           </button>
         </form>
       ) : null}

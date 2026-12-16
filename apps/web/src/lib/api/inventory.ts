@@ -64,8 +64,15 @@ export async function listSerialUnits(
   tenantId: string,
   page = 0,
   size = 20,
+  options?: { q?: string; status?: string },
 ): Promise<Paged<SerialUnit>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (options?.q?.trim()) {
+    params.set("q", options.q.trim());
+  }
+  if (options?.status) {
+    params.set("status", options.status);
+  }
   const response = await tenantFetch(tenantId, `inventory/serials?${params.toString()}`);
   if (!response.ok) {
     throw new Error(`Failed to load serial units (${response.status})`);
@@ -164,6 +171,66 @@ export async function recordStockIssue(
     throw new Error(`Stock issue failed (${response.status})`);
   }
   return response.json() as Promise<StockMovement>;
+}
+
+export async function recordStockTransfer(
+  tenantId: string,
+  body: {
+    inventoryItemId: string;
+    fromLocationId: string;
+    toLocationId: string;
+    quantity: string;
+    referenceNumber?: string;
+    notes?: string;
+  },
+): Promise<{ transferOut: StockMovement; transferIn: StockMovement }> {
+  const response = await tenantFetch(tenantId, "inventory/movements/transfer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Stock transfer failed (${response.status})`);
+  }
+  return response.json() as Promise<{ transferOut: StockMovement; transferIn: StockMovement }>;
+}
+
+export async function recordStockAdjustment(
+  tenantId: string,
+  body: {
+    inventoryItemId: string;
+    stockLocationId: string;
+    quantity: string;
+    increase: boolean;
+    referenceNumber?: string;
+    notes?: string;
+  },
+): Promise<StockMovement> {
+  const response = await tenantFetch(tenantId, "inventory/movements/adjustment", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Stock adjustment failed (${response.status})`);
+  }
+  return response.json() as Promise<StockMovement>;
+}
+
+export async function linkSerialUnitToDevice(
+  tenantId: string,
+  serialUnitId: string,
+  deviceId: string,
+): Promise<SerialUnit> {
+  const response = await tenantFetch(tenantId, `inventory/serials/${serialUnitId}/link-device`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ deviceId }),
+  });
+  if (!response.ok) {
+    throw new Error(`Serial link failed (${response.status})`);
+  }
+  return response.json() as Promise<SerialUnit>;
 }
 
 export async function receiveSerialUnit(

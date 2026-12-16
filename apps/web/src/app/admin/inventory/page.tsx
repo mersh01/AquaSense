@@ -6,8 +6,10 @@ import {
   listStockBalances,
   listStockLocations,
   listStockMovements,
+  recordStockAdjustment,
   recordStockIssue,
   recordStockReceipt,
+  recordStockTransfer,
   receiveSerialUnit,
   type InventoryItem,
   type SerialUnit,
@@ -45,6 +47,18 @@ export default function InventoryAdminPage() {
   const [serialLocationId, setSerialLocationId] = useState("");
   const [serialNumber, setSerialNumber] = useState("");
   const [serialReference, setSerialReference] = useState("");
+
+  const [transferItemId, setTransferItemId] = useState("");
+  const [transferFromId, setTransferFromId] = useState("");
+  const [transferToId, setTransferToId] = useState("");
+  const [transferQuantity, setTransferQuantity] = useState("1");
+  const [transferReference, setTransferReference] = useState("");
+
+  const [adjItemId, setAdjItemId] = useState("");
+  const [adjLocationId, setAdjLocationId] = useState("");
+  const [adjQuantity, setAdjQuantity] = useState("1");
+  const [adjIncrease, setAdjIncrease] = useState(true);
+  const [adjReference, setAdjReference] = useState("");
 
   const quantityItems = useMemo(() => items.filter((item) => !item.tracksSerial), [items]);
   const serialTrackedItems = useMemo(() => items.filter((item) => item.tracksSerial), [items]);
@@ -127,6 +141,58 @@ export default function InventoryAdminPage() {
       await load(tenantId);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Movement failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function submitTransfer() {
+    if (
+      !tenantId ||
+      !transferItemId ||
+      !transferFromId ||
+      !transferToId ||
+      !transferQuantity.trim()
+    ) {
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await recordStockTransfer(tenantId, {
+        inventoryItemId: transferItemId,
+        fromLocationId: transferFromId,
+        toLocationId: transferToId,
+        quantity: transferQuantity.trim(),
+        referenceNumber: transferReference.trim() || undefined,
+      });
+      setTransferReference("");
+      await load(tenantId);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Transfer failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function submitAdjustment() {
+    if (!tenantId || !adjItemId || !adjLocationId || !adjQuantity.trim()) {
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await recordStockAdjustment(tenantId, {
+        inventoryItemId: adjItemId,
+        stockLocationId: adjLocationId,
+        quantity: adjQuantity.trim(),
+        increase: adjIncrease,
+        referenceNumber: adjReference.trim() || undefined,
+      });
+      setAdjReference("");
+      await load(tenantId);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Adjustment failed");
     } finally {
       setSubmitting(false);
     }
@@ -261,6 +327,153 @@ export default function InventoryAdminPage() {
               Record issue
             </button>
           </div>
+        </section>
+      ) : null}
+
+      {tenantId && !loading && canManageMovement && quantityItems.length > 0 && locations.length > 1 ? (
+        <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+          <h2 className="text-lg font-medium text-slate-800">Stock transfer</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="block text-sm">
+              <span className="text-slate-600">Item</span>
+              <select
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={transferItemId}
+                onChange={(e) => setTransferItemId(e.target.value)}
+              >
+                <option value="">Select…</option>
+                {quantityItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.itemCode}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">From location</span>
+              <select
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={transferFromId}
+                onChange={(e) => setTransferFromId(e.target.value)}
+              >
+                <option value="">Select…</option>
+                {locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.code}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">To location</span>
+              <select
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={transferToId}
+                onChange={(e) => setTransferToId(e.target.value)}
+              >
+                <option value="">Select…</option>
+                {locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.code}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">Quantity</span>
+              <input
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={transferQuantity}
+                onChange={(e) => setTransferQuantity(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm sm:col-span-2">
+              <span className="text-slate-600">Reference (optional)</span>
+              <input
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={transferReference}
+                onChange={(e) => setTransferReference(e.target.value)}
+              />
+            </label>
+          </div>
+          <button
+            type="button"
+            disabled={submitting}
+            className="rounded bg-slate-800 px-3 py-1.5 text-sm text-white hover:bg-slate-900 disabled:opacity-50"
+            onClick={() => void submitTransfer()}
+          >
+            Record transfer
+          </button>
+        </section>
+      ) : null}
+
+      {tenantId && !loading && canManageMovement && quantityItems.length > 0 && locations.length > 0 ? (
+        <section className="space-y-3 rounded-lg border border-amber-200 p-4">
+          <h2 className="text-lg font-medium text-slate-800">Stock adjustment</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="block text-sm">
+              <span className="text-slate-600">Item</span>
+              <select
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={adjItemId}
+                onChange={(e) => setAdjItemId(e.target.value)}
+              >
+                <option value="">Select…</option>
+                {quantityItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.itemCode}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">Location</span>
+              <select
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={adjLocationId}
+                onChange={(e) => setAdjLocationId(e.target.value)}
+              >
+                <option value="">Select…</option>
+                {locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.code}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-slate-600">Quantity</span>
+              <input
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={adjQuantity}
+                onChange={(e) => setAdjQuantity(e.target.value)}
+              />
+            </label>
+            <label className="flex items-center gap-2 text-sm sm:col-span-3">
+              <input
+                type="checkbox"
+                checked={adjIncrease}
+                onChange={(e) => setAdjIncrease(e.target.checked)}
+              />
+              Increase on hand (uncheck to decrease)
+            </label>
+            <label className="block text-sm sm:col-span-2">
+              <span className="text-slate-600">Reference (optional)</span>
+              <input
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={adjReference}
+                onChange={(e) => setAdjReference(e.target.value)}
+              />
+            </label>
+          </div>
+          <button
+            type="button"
+            disabled={submitting}
+            className="rounded bg-amber-700 px-3 py-1.5 text-sm text-white hover:bg-amber-800 disabled:opacity-50"
+            onClick={() => void submitAdjustment()}
+          >
+            Record adjustment
+          </button>
         </section>
       ) : null}
 

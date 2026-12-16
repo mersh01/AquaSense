@@ -59,6 +59,14 @@ export async function listDevices(tenantId: string): Promise<PagedDevices> {
   return response.json() as Promise<PagedDevices>;
 }
 
+export async function getDevice(tenantId: string, deviceId: string): Promise<Device> {
+  const response = await tenantFetch(tenantId, `devices/${deviceId}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load device (${response.status})`);
+  }
+  return response.json() as Promise<Device>;
+}
+
 export type RegisterDeviceInput = {
   deviceModelId: string;
   serialNumber: string;

@@ -85,6 +85,27 @@ export async function listMaintenanceRequests(
   return response.json() as Promise<Paged<MaintenanceRequest>>;
 }
 
+export async function createWorkOrder(
+  tenantId: string,
+  body: {
+    maintenanceRequestId: string;
+    organizationUnitId?: string;
+    assignedTo?: string;
+    scheduledAt?: string;
+    notes?: string;
+  },
+): Promise<WorkOrder> {
+  const response = await tenantFetch(tenantId, "maintenance/work-orders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create work order (${response.status})`);
+  }
+  return response.json() as Promise<WorkOrder>;
+}
+
 export async function listWorkOrders(
   tenantId: string,
   page = 0,

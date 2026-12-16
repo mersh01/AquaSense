@@ -1,12 +1,17 @@
 "use client";
 
 import {
+  getDevice,
   listDeviceCredentials,
   listDeviceInstallations,
   revokeDeviceCredential,
+  type Device,
   type DeviceCredential,
   type DeviceInstallation,
 } from "@/lib/api/devices";
+import { linkSerialUnitToDevice, listSerialUnits, type SerialUnit } from "@/lib/api/inventory";
+import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
+import { hasPermission, Permission } from "@/lib/permissions";
 import {
   getIngestionSummary,
   listIngestionFailures,
@@ -29,6 +34,10 @@ export default function DeviceDetailPage() {
   const [readings, setReadings] = useState<MeterReading[]>([]);
   const [ingestionFailures, setIngestionFailures] = useState<IngestionFailure[]>([]);
   const [ingestionSummary, setIngestionSummary] = useState<TelemetryIngestionSummary | null>(null);
+  const [device, setDevice] = useState<Device | null>(null);
+  const [serialCandidates, setSerialCandidates] = useState<SerialUnit[]>([]);
+  const [canLinkSerial, setCanLinkSerial] = useState(false);
+  const [linking, setLinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,18 +47,34 @@ export default function DeviceDetailPage() {
       return;
     }
     void Promise.all([
+      getDevice(id, deviceId),
       listDeviceInstallations(id, deviceId),
       listDeviceCredentials(id, deviceId),
       listMeterReadings(id, { deviceId }),
       listIngestionFailures(id, deviceId),
       getIngestionSummary(id, deviceId),
+      fetchCurrentUserPermissions(id).catch(() => null),
     ])
-      .then(([inst, creds, readingPage, failurePage, summary]) => {
+      .then(async ([dev, inst, creds, readingPage, failurePage, summary, permissions]) => {
+        setDevice(dev);
         setInstallations(inst);
         setCredentials(creds);
         setReadings(readingPage.content);
         setIngestionFailures(failurePage.content);
         setIngestionSummary(summary);
+        const canManageSerial =
+          permissions === null ||
+          hasPermission(permissions.permissionCodes, Permission.inventorySerialManage);
+        setCanLinkSerial(canManageSerial);
+        if (canManageSerial) {
+          const serialPage = await listSerialUnits(id, 0, 20, {
+            q: dev.serialNumber,
+            status: "IN_STOCK",
+          });
+          setSerialCandidates(
+            serialPage.content.filter((unit) => unit.serialNumber === dev.serialNumber),
+          );
+        }
       })
       .catch((loadError) =>
         setError(loadError instanceof Error ? loadError.message : "Failed to load"),
@@ -63,6 +88,11 @@ export default function DeviceDetailPage() {
       </Link>
       <h1 className="text-xl font-semibold text-slate-900">Device detail</h1>
       <p className="font-mono text-xs text-slate-500">{deviceId}</p>
+      {device ? (
+        <p className="text-sm text-slate-600">
+          Serial <span className="font-mono">{device.serialNumber}</span> · {device.status}
+        </p>
+      ) : null}
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
       {!tenantId ? <p className="text-sm text-slate-600">Select a tenant in the header.</p> : null}
 
@@ -81,6 +111,49 @@ export default function DeviceDetailPage() {
           <p className="mt-2 text-sm text-slate-500">No installations recorded.</p>
         ) : null}
       </section>
+
+      {tenantId && canLinkSerial && device ? (
+        <section className="rounded-md border border-indigo-200 p-4 text-sm">
+          <h2 className="text-lg font-medium text-slate-800">Inventory serial link</h2>
+          <p className="mt-1 text-slate-600">
+            Link an in-stock serialized unit whose serial matches this device registry serial. This
+            issues stock and marks the unit installed.
+          </p>
+          {serialCandidates.length > 0 ? (
+            <ul className="mt-3 space-y-2">
+              {serialCandidates.map((unit) => (
+                <li key={unit.id} className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs">{unit.serialNumber}</span>
+                  <span className="text-slate-500">({unit.status})</span>
+                  <button
+                    type="button"
+                    disabled={linking}
+                    className="rounded bg-indigo-700 px-2 py-1 text-xs text-white hover:bg-indigo-800 disabled:opacity-50"
+                    onClick={() => {
+                      setLinking(true);
+                      void linkSerialUnitToDevice(tenantId, unit.id, deviceId)
+                        .then(() => {
+                          setSerialCandidates([]);
+                          setError(null);
+                        })
+                        .catch((linkError) =>
+                          setError(
+                            linkError instanceof Error ? linkError.message : "Serial link failed",
+                          ),
+                        )
+                        .finally(() => setLinking(false));
+                    }}
+                  >
+                    Link to device
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-slate-500">No matching in-stock serial units found.</p>
+          )}
+        </section>
+      ) : null}
 
       {ingestionSummary ? (
         <section className="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">

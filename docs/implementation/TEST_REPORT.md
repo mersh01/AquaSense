@@ -18,6 +18,7 @@
 | Web | `npm run typecheck` | `apps/web` (maintenance admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments org breakdown + maintenance assign) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (inventory movements + maintenance request create) | **PASS** (2026-12-16) |
+| Web | `npm run typecheck` | `apps/web` (transfer/adjustment, serial link, WO create) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (org-scoped receivables aging) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments receivables aging) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (invoice balance in list) | **PASS** (2026-12-16) |
