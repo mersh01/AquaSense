@@ -1,6 +1,6 @@
 "use client";
 
-import { listPayments, type PaymentSummary } from "@/lib/api/payments";
+import { getReceivablesAging, listPayments, type PaymentSummary, type ReceivablesAging } from "@/lib/api/payments";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 export default function PaymentsPage() {
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [payments, setPayments] = useState<PaymentSummary[]>([]);
+  const [aging, setAging] = useState<ReceivablesAging | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState(true);
 
@@ -21,10 +22,12 @@ export default function PaymentsPage() {
     }
     void Promise.all([
       listPayments(id),
+      getReceivablesAging(id).catch(() => null),
       fetchCurrentUserPermissions(id).catch(() => null),
     ])
-      .then(([page, permissions]) => {
+      .then(([page, agingReport, permissions]) => {
         setPayments(page.content);
+        setAging(agingReport);
         if (permissions !== null) {
           setVisible(hasPermission(permissions.permissionCodes, Permission.paymentRead));
         }
@@ -49,6 +52,38 @@ export default function PaymentsPage() {
       </div>
       {!tenantId ? <p className="text-sm text-slate-600">Select a tenant in the header.</p> : null}
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {aging ? (
+        <section className="rounded border border-slate-200 bg-slate-50 p-4 text-sm">
+          <h2 className="text-base font-medium text-slate-800">Receivables aging</h2>
+          <p className="mt-1 text-slate-600">
+            As of {aging.asOfDate}: {aging.openInvoiceCount} open invoice
+            {aging.openInvoiceCount === 1 ? "" : "s"} · {aging.totalOutstanding} {aging.currencyCode}{" "}
+            outstanding
+          </p>
+          <dl className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            <div>
+              <dt className="text-slate-500">Current</dt>
+              <dd className="font-medium text-slate-900">{aging.buckets.current}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">1–30 days</dt>
+              <dd className="font-medium text-slate-900">{aging.buckets.days1To30}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">31–60 days</dt>
+              <dd className="font-medium text-slate-900">{aging.buckets.days31To60}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">61–90 days</dt>
+              <dd className="font-medium text-slate-900">{aging.buckets.days61To90}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Over 90 days</dt>
+              <dd className="font-medium text-slate-900">{aging.buckets.daysOver90}</dd>
+            </div>
+          </dl>
+        </section>
+      ) : null}
       <table className="w-full border-collapse text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-left text-slate-600">

@@ -56,6 +56,42 @@ export type PagedPayments = {
   totalPages: number;
 };
 
+export type ReceivablesAging = {
+  asOfDate: string;
+  currencyCode: string;
+  openInvoiceCount: number;
+  totalOutstanding: string;
+  buckets: {
+    current: string;
+    days1To30: string;
+    days31To60: string;
+    days61To90: string;
+    daysOver90: string;
+  };
+};
+
+export async function getReceivablesAging(
+  tenantId: string,
+  options?: { customerId?: string; asOfDate?: string },
+): Promise<ReceivablesAging> {
+  const params = new URLSearchParams();
+  if (options?.customerId) {
+    params.set("customerId", options.customerId);
+  }
+  if (options?.asOfDate) {
+    params.set("asOfDate", options.asOfDate);
+  }
+  const query = params.toString();
+  const response = await tenantFetch(
+    tenantId,
+    query ? `payments/receivables/aging?${query}` : "payments/receivables/aging",
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load receivables aging (${response.status})`);
+  }
+  return response.json() as Promise<ReceivablesAging>;
+}
+
 export async function listPayments(
   tenantId: string,
   options?: { page?: number; size?: number; customerId?: string },

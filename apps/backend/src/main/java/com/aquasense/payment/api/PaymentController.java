@@ -1,8 +1,10 @@
 package com.aquasense.payment.api;
 
+import com.aquasense.billing.api.BillingReceivablesQueryApi;
 import com.aquasense.payment.application.ManualPaymentRecordingService;
 import com.aquasense.payment.application.PaymentAllocationService;
 import com.aquasense.payment.application.PaymentTransactionQueryService;
+import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.payment.infrastructure.PaymentAllocationEntity;
 import com.aquasense.payment.infrastructure.PaymentTransactionEntity;
 import jakarta.validation.Valid;
@@ -13,6 +15,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +26,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -36,14 +40,17 @@ public class PaymentController {
     private final ManualPaymentRecordingService manualPaymentRecordingService;
     private final PaymentTransactionQueryService paymentQueryService;
     private final PaymentAllocationService paymentAllocationService;
+    private final BillingReceivablesQueryApi billingReceivablesQueryApi;
 
     public PaymentController(
             ManualPaymentRecordingService manualPaymentRecordingService,
             PaymentTransactionQueryService paymentQueryService,
-            PaymentAllocationService paymentAllocationService) {
+            PaymentAllocationService paymentAllocationService,
+            BillingReceivablesQueryApi billingReceivablesQueryApi) {
         this.manualPaymentRecordingService = manualPaymentRecordingService;
         this.paymentQueryService = paymentQueryService;
         this.paymentAllocationService = paymentAllocationService;
+        this.billingReceivablesQueryApi = billingReceivablesQueryApi;
     }
 
     @GetMapping
@@ -56,6 +63,17 @@ public class PaymentController {
         Page<PaymentTransactionQueryService.PaymentSummary> result =
                 paymentQueryService.list(customerId, PageRequest.of(page, safeSize));
         return PagedPaymentsResponse.from(result);
+    }
+
+    @GetMapping("/receivables/aging")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('payment.read')")
+    ReceivablesAgingResponse receivablesAging(
+            @RequestParam(required = false) UUID customerId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate) {
+        UUID tenantId = TenantContext.requireTenantId();
+        BillingReceivablesQueryApi.ReceivablesAgingReport report =
+                billingReceivablesQueryApi.summarizeAging(tenantId, customerId, asOfDate);
+        return ReceivablesAgingResponse.from(report);
     }
 
     @PostMapping("/manual")
@@ -196,6 +214,40 @@ public class PaymentController {
                     entity.getInvoiceId(),
                     entity.getAllocatedAmount(),
                     entity.getCreatedAt());
+        }
+    }
+
+    public record ReceivablesAgingResponse(
+            LocalDate asOfDate,
+            String currencyCode,
+            int openInvoiceCount,
+            BigDecimal totalOutstanding,
+            AgingBucketsResponse buckets) {
+
+        static ReceivablesAgingResponse from(BillingReceivablesQueryApi.ReceivablesAgingReport report) {
+            return new ReceivablesAgingResponse(
+                    report.asOfDate(),
+                    report.currencyCode(),
+                    report.openInvoiceCount(),
+                    report.totalOutstanding(),
+                    AgingBucketsResponse.from(report.buckets()));
+        }
+    }
+
+    public record AgingBucketsResponse(
+            BigDecimal current,
+            BigDecimal days1To30,
+            BigDecimal days31To60,
+            BigDecimal days61To90,
+            BigDecimal daysOver90) {
+
+        static AgingBucketsResponse from(BillingReceivablesQueryApi.AgingBucketTotals buckets) {
+            return new AgingBucketsResponse(
+                    buckets.current(),
+                    buckets.days1To30(),
+                    buckets.days31To60(),
+                    buckets.days61To90(),
+                    buckets.daysOver90());
         }
     }
 }

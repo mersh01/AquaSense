@@ -60,13 +60,14 @@
 - **Tiered tariff issuance (FR-BIL-001 partial)**: `BillingTieredTariffInvoiceIntegrationTest` verifies issued invoice subtotal/total for increasing-block tiers.
 - **Sandbox payment callback (FR-PAY-002 interim, OQ-07)**: `V030` tenant `general.paymentSandboxCallbackSecret` (min 16 chars); `POST /api/v1/payments/callbacks/sandbox` with `X-Payment-Signature` HMAC; dedupe by `(tenant, SANDBOX, providerReference)` → 201/200; integration principal + tenant isolation via signature secret; `PaymentSandboxCallbackIntegrationTest`.
 - **Adjustment reject (FR-BIL-007 partial)**: `V030` adjustment `REJECTED` + rejection audit fields; `POST .../adjustments/{id}/reject`; web reject action; `BillingInvoiceAdjustmentRejectIntegrationTest`.
+- **Receivables aging (FR-PAY-007 partial)**: `BillingReceivablesQueryApi`; `GET /api/v1/payments/receivables/aging` (`payment.read`, optional `customerId` / `asOfDate`); buckets from issued invoice `balanceDue` vs `dueDate`; admin Payments aging panel; `PaymentReceivablesAgingIntegrationTest` + tenant header isolation.
 
 ## Evidence
 
 | Check | Result (2026-12-16) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (90 tests) |
-| Web `typecheck` | **Passed** (adjustment reject + sandbox callback UI) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (92 tests) |
+| Web `typecheck` | **Passed** (receivables aging on payments page) |
 
 ## Next tasks
 
