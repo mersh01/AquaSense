@@ -1,6 +1,7 @@
 package com.aquasense.maintenance.application;
 
 import com.aquasense.inventory.api.InventoryStockIssueApi;
+import com.aquasense.file.api.FileQueryApi;
 import com.aquasense.maintenance.infrastructure.WorkOrderEntity;
 import com.aquasense.maintenance.infrastructure.WorkOrderEvidencePhotoEntity;
 import com.aquasense.maintenance.infrastructure.WorkOrderEvidencePhotoRepository;
@@ -28,6 +29,7 @@ public class WorkOrderEvidenceService {
     private final InventoryStockIssueApi inventoryStockIssueApi;
     private final MaintenanceAccessContext maintenanceAccessContext;
     private final OrganizationUnitAccessEvaluator unitAccessEvaluator;
+    private final FileQueryApi fileQueryApi;
 
     public WorkOrderEvidenceService(
             WorkOrderManagementService workOrderManagementService,
@@ -36,7 +38,8 @@ public class WorkOrderEvidenceService {
             WorkOrderPartUsedRepository partUsedRepository,
             InventoryStockIssueApi inventoryStockIssueApi,
             MaintenanceAccessContext maintenanceAccessContext,
-            OrganizationUnitAccessEvaluator unitAccessEvaluator) {
+            OrganizationUnitAccessEvaluator unitAccessEvaluator,
+            FileQueryApi fileQueryApi) {
         this.workOrderManagementService = workOrderManagementService;
         this.evidenceRepository = evidenceRepository;
         this.photoRepository = photoRepository;
@@ -44,6 +47,7 @@ public class WorkOrderEvidenceService {
         this.inventoryStockIssueApi = inventoryStockIssueApi;
         this.maintenanceAccessContext = maintenanceAccessContext;
         this.unitAccessEvaluator = unitAccessEvaluator;
+        this.fileQueryApi = fileQueryApi;
     }
 
     @Transactional(readOnly = true)
@@ -86,6 +90,9 @@ public class WorkOrderEvidenceService {
         List<WorkOrderEvidencePhotoEntity> savedPhotos = new ArrayList<>();
         if (photos != null) {
             for (PhotoInput photo : photos) {
+                if (photo.storageUri() != null && photo.storageUri().startsWith("aquasense-file://")) {
+                    fileQueryApi.assertReadableStorageUri(tenantId, photo.storageUri());
+                }
                 WorkOrderEvidencePhotoEntity entity = new WorkOrderEvidencePhotoEntity();
                 entity.setTenantId(tenantId);
                 entity.setEvidenceId(savedEvidence.getId());

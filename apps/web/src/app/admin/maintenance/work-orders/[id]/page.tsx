@@ -14,6 +14,7 @@ import {
   type WorkOrderEvidence,
   type WorkOrderStatusHistoryEntry,
 } from "@/lib/api/maintenance";
+import { uploadTenantFile } from "@/lib/api/files";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
@@ -255,7 +256,7 @@ export default function WorkOrderDetailPage() {
         >
           <h2 className="text-lg font-medium text-slate-800">Record field evidence</h2>
           <p className="text-xs text-slate-600">
-            Photo URI references external object storage (upload pipeline deferred). Parts issue stock automatically.
+            Upload a field photo or paste an aquasense-file:// URI. Parts issue stock automatically.
           </p>
           <label className="block text-sm">
             <span className="text-slate-600">Inspection notes</span>
@@ -281,7 +282,28 @@ export default function WorkOrderDetailPage() {
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-xs"
               value={photoUri}
               onChange={(e) => setPhotoUri(e.target.value)}
-              placeholder="s3://bucket/key.jpg"
+              placeholder="aquasense-file://..."
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-slate-600">Upload photo (JPEG/PNG/WebP)</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="mt-1 block w-full text-sm"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file || !tenantId) {
+                  return;
+                }
+                setSubmitting(true);
+                void uploadTenantFile(tenantId, file)
+                  .then((uploaded) => setPhotoUri(uploaded.storageUri))
+                  .catch((uploadError) =>
+                    setError(uploadError instanceof Error ? uploadError.message : "Upload failed"),
+                  )
+                  .finally(() => setSubmitting(false));
+              }}
             />
           </label>
           {inventoryItems.length > 0 && stockLocations.length > 0 ? (

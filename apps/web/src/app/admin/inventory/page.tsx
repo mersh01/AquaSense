@@ -4,6 +4,7 @@ import {
   listInventoryItems,
   listSerialUnits,
   approveStockCountLine,
+  rejectStockCountLine,
   createStockCountSession,
   getStockCountSession,
   listStockBalances,
@@ -274,6 +275,26 @@ export default function InventoryAdminPage() {
       await refreshCountSession(tenantId, activeCountSessionId);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Submit count failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function rejectCountLine(lineId: string) {
+    if (!tenantId || !activeCountSessionId) {
+      return;
+    }
+    const reason = window.prompt("Rejection reason");
+    if (!reason?.trim()) {
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await rejectStockCountLine(tenantId, activeCountSessionId, lineId, reason.trim());
+      await refreshCountSession(tenantId, activeCountSessionId);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Reject variance failed");
     } finally {
       setSubmitting(false);
     }
@@ -676,14 +697,24 @@ export default function InventoryAdminPage() {
                       {canApproveStockCount &&
                       countSessionStatus === "SUBMITTED" &&
                       line.lineStatus === "PENDING" ? (
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          className="rounded bg-emerald-700 px-2 py-1 text-xs text-white hover:bg-emerald-800 disabled:opacity-50"
-                          onClick={() => void approveCountLine(line.id)}
-                        >
-                          Approve variance
-                        </button>
+                        <span className="flex gap-1">
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            className="rounded bg-emerald-700 px-2 py-1 text-xs text-white hover:bg-emerald-800 disabled:opacity-50"
+                            onClick={() => void approveCountLine(line.id)}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            className="rounded bg-red-700 px-2 py-1 text-xs text-white hover:bg-red-800 disabled:opacity-50"
+                            onClick={() => void rejectCountLine(line.id)}
+                          >
+                            Reject
+                          </button>
+                        </span>
                       ) : null}
                     </li>
                   ))}

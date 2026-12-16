@@ -1,0 +1,129 @@
+package com.aquasense.helpdesk.api;
+
+import com.aquasense.helpdesk.application.SupportTicketManagementService;
+import com.aquasense.helpdesk.infrastructure.SupportTicketEntity;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/support/tickets")
+public class SupportTicketController {
+
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final SupportTicketManagementService supportTicketManagementService;
+
+    public SupportTicketController(SupportTicketManagementService supportTicketManagementService) {
+        this.supportTicketManagementService = supportTicketManagementService;
+    }
+
+    @GetMapping
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.read\")")
+    PagedSupportTicketsResponse list(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) UUID customerId,
+            @RequestParam(required = false) UUID organizationUnitId) {
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        Page<SupportTicketEntity> result = supportTicketManagementService.search(
+                status,
+                customerId,
+                organizationUnitId,
+                PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
+        return PagedSupportTicketsResponse.from(result);
+    }
+
+    @GetMapping("/{ticketId}")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.read\")")
+    SupportTicketResponse get(@PathVariable UUID ticketId) {
+        return SupportTicketResponse.from(supportTicketManagementService.get(ticketId));
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.create\")")
+    SupportTicketResponse create(@Valid @RequestBody CreateSupportTicketRequest request) {
+        return SupportTicketResponse.from(supportTicketManagementService.create(
+                request.customerId(),
+                request.serviceConnectionId(),
+                request.organizationUnitId(),
+                request.category(),
+                request.subject(),
+                request.description(),
+                request.priority()));
+    }
+
+    public record CreateSupportTicketRequest(
+            @NotNull UUID customerId,
+            UUID serviceConnectionId,
+            UUID organizationUnitId,
+            @NotBlank String category,
+            @NotBlank String subject,
+            @NotBlank String description,
+            @NotBlank String priority) {}
+
+    public record SupportTicketResponse(
+            UUID id,
+            String ticketNumber,
+            UUID customerId,
+            UUID serviceConnectionId,
+            UUID organizationUnitId,
+            String category,
+            String subject,
+            String description,
+            String priority,
+            String status,
+            UUID reportedBy,
+            Instant createdAt,
+            Instant updatedAt) {
+
+        static SupportTicketResponse from(SupportTicketEntity entity) {
+            return new SupportTicketResponse(
+                    entity.getId(),
+                    entity.getTicketNumber(),
+                    entity.getCustomerId(),
+                    entity.getServiceConnectionId(),
+                    entity.getOrganizationUnitId(),
+                    entity.getCategory(),
+                    entity.getSubject(),
+                    entity.getDescription(),
+                    entity.getPriority(),
+                    entity.getStatus(),
+                    entity.getReportedBy(),
+                    entity.getCreatedAt(),
+                    entity.getUpdatedAt());
+        }
+    }
+
+    public record PagedSupportTicketsResponse(
+            List<SupportTicketResponse> content, int page, int size, long totalElements, int totalPages) {
+
+        static PagedSupportTicketsResponse from(Page<SupportTicketEntity> page) {
+            return new PagedSupportTicketsResponse(
+                    page.getContent().stream().map(SupportTicketResponse::from).toList(),
+                    page.getNumber(),
+                    page.getSize(),
+                    page.getTotalElements(),
+                    page.getTotalPages());
+        }
+    }
+}

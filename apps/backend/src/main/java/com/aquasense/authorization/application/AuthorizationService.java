@@ -100,7 +100,12 @@ public class AuthorizationService implements AuthorizationApi {
             "maintenance.workorder.read",
             "maintenance.workorder.manage",
             "maintenance.schedule.read",
-            "maintenance.schedule.manage");
+            "maintenance.schedule.manage",
+            "file.read",
+            "file.upload",
+            "support.ticket.read",
+            "support.ticket.create",
+            "support.ticket.manage");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;

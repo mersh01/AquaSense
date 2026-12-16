@@ -4,6 +4,7 @@ import com.aquasense.inventory.application.StockCountManagementService;
 import com.aquasense.inventory.infrastructure.StockCountLineEntity;
 import com.aquasense.inventory.infrastructure.StockCountSessionEntity;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.data.domain.Page;
@@ -81,6 +82,18 @@ public class StockCountController {
     StockCountLineResponse approveLine(@PathVariable UUID sessionId, @PathVariable UUID lineId) {
         return StockCountLineResponse.from(stockCountManagementService.approveLine(sessionId, lineId));
     }
+
+    @PostMapping("/{sessionId}/lines/{lineId}/reject")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"inventory.stockcount.approve\")")
+    StockCountLineResponse rejectLine(
+            @PathVariable UUID sessionId,
+            @PathVariable UUID lineId,
+            @Valid @RequestBody RejectStockCountLineRequest request) {
+        return StockCountLineResponse.from(
+                stockCountManagementService.rejectLine(sessionId, lineId, request.reason()));
+    }
+
+    public record RejectStockCountLineRequest(@NotBlank String reason) {}
 
     public record CreateStockCountSessionRequest(@NotNull UUID stockLocationId) {}
 

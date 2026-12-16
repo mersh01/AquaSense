@@ -13,7 +13,7 @@
 | Web | `npm run build` | `apps/web` (2026-12-15, org admin page) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, Auth.js OIDC) | **PASS** |
 | Web | `npm run typecheck` + `npm run build` | `apps/web` (2026-12-15, permission-aware nav) | **PASS** |
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, preventive maintenance schedules, **113 tests**) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-16, files + helpdesk tickets, **117 tests**) |
 | Web | `npm run typecheck` | `apps/web` (inventory admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (maintenance admin) | **PASS** (2026-12-16) |
 | Web | `npm run typecheck` | `apps/web` (payments org breakdown + maintenance assign) | **PASS** (2026-12-16) |
@@ -32,7 +32,7 @@
 | Web | `npm run typecheck` + `npm run build` | connection detail + routes | **PASS** |
 | Web | `npm run typecheck` | connection billable consumption card | **PASS** (2026-12-15) |
 
-### Backend test classes (113 tests)
+### Backend test classes (117 tests)
 
 | Test class | Purpose |
 |---|---|
@@ -98,6 +98,10 @@
 | `StockCountTenantIsolationIntegrationTest` | Stock count list denied on tenant header mismatch |
 | `PreventiveMaintenanceScheduleIntegrationTest` | Due task once; WO completion advances schedule |
 | `PreventiveMaintenanceTenantIsolationIntegrationTest` | Preventive schedule list tenant header isolation |
+| `StoredFileUploadIntegrationTest` | Image upload returns aquasense-file storage URI |
+| `StoredFileTenantIsolationIntegrationTest` | File metadata tenant header isolation |
+| `SupportTicketIntegrationTest` | Staff creates and lists support ticket |
+| `SupportTicketTenantIsolationIntegrationTest` | Support ticket list tenant header isolation |
 | `InventorySerialDeviceLinkIntegrationTest` | Serial receive; link to device with matching serial |
 | `MaintenanceRequestWorkOrderIntegrationTest` | Maintenance request from connection; work order lifecycle and status history |
 | `MaintenanceTenantIsolationIntegrationTest` | Cross-tenant maintenance list denied |

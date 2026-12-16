@@ -33,6 +33,16 @@ management:
       show-details: when_authorized
 
 aquasense:
+  storage:
+    type: ${AQUASENSE_STORAGE_TYPE:local}
+    local:
+      base-path: ${AQUASENSE_STORAGE_LOCAL_PATH:./.aquasense-files}
+    s3:
+      endpoint: ${AQUASENSE_S3_ENDPOINT:http://localhost:9000}
+      region: ${AQUASENSE_S3_REGION:us-east-1}
+      bucket: ${AQUASENSE_S3_BUCKET:aquasense}
+      access-key: ${AQUASENSE_S3_ACCESS_KEY:}
+      secret-key: ${AQUASENSE_S3_SECRET_KEY:}
   api:
     base-path: /api/v1
   cors:
@@ -72,6 +82,10 @@ spring:
     hibernate:
       ddl-auto: validate
 aquasense:
+  storage:
+    type: local
+    local:
+      base-path: ${java.io.tmpdir}/aquasense-test-files
   security:
     dev-users:
       enabled: true

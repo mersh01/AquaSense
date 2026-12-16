@@ -167,7 +167,33 @@ public class StockCountManagementService {
         return saved;
     }
 
-  private void maybeCloseSession(StockCountSessionEntity session) {
+    @Transactional
+    public StockCountLineEntity rejectLine(UUID sessionId, UUID lineId, String reason) {
+        StockCountSessionEntity session = requireSubmittedSession(sessionId);
+        UUID tenantId = session.getTenantId();
+        UUID reviewerId = inventoryAccessContext.requireUserId(tenantId);
+        if (session.getCreatedBy().equals(reviewerId)) {
+            throw new StockCountApprovalConflictException();
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Rejection reason is required");
+        }
+        StockCountLineEntity line = lineRepository
+                .findByTenantIdAndSessionIdAndId(tenantId, sessionId, lineId)
+                .orElseThrow(() -> new StockCountLineNotFoundException(lineId));
+        if (!StockCountLineEntity.STATUS_PENDING.equals(line.getLineStatus())) {
+            throw new InvalidStockCountStateException("Line is not pending approval");
+        }
+        line.setLineStatus(StockCountLineEntity.STATUS_REJECTED);
+        line.setApprovedBy(reviewerId);
+        line.setApprovedAt(Instant.now());
+        line.setRejectionReason(reason.trim());
+        StockCountLineEntity saved = lineRepository.save(line);
+        maybeCloseSession(session);
+        return saved;
+    }
+
+    private void maybeCloseSession(StockCountSessionEntity session) {
         List<StockCountLineEntity> lines =
                 lineRepository.findByTenantIdAndSessionIdOrderByCreatedAtAsc(session.getTenantId(), session.getId());
         boolean allResolved = lines.stream()

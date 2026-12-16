@@ -8,6 +8,7 @@
             "inventory :: api",
             "organization :: api",
             "platform :: api",
+            "file :: api",
             "shared"
         })
 package com.aquasense.maintenance;

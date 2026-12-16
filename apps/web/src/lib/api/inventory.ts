@@ -312,6 +312,27 @@ export async function submitStockCountSession(
   return response.json() as Promise<StockCountSession>;
 }
 
+export async function rejectStockCountLine(
+  tenantId: string,
+  sessionId: string,
+  lineId: string,
+  reason: string,
+): Promise<StockCountLine> {
+  const response = await tenantFetch(
+    tenantId,
+    `inventory/stock-counts/${sessionId}/lines/${lineId}/reject`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to reject variance (${response.status})`);
+  }
+  return response.json() as Promise<StockCountLine>;
+}
+
 export async function approveStockCountLine(
   tenantId: string,
   sessionId: string,

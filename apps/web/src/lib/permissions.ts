@@ -46,6 +46,10 @@ export const Permission = {
   maintenanceWorkOrderManage: "maintenance.workorder.manage",
   maintenanceScheduleRead: "maintenance.schedule.read",
   maintenanceScheduleManage: "maintenance.schedule.manage",
+  fileRead: "file.read",
+  fileUpload: "file.upload",
+  supportTicketRead: "support.ticket.read",
+  supportTicketCreate: "support.ticket.create",
 } as const;
 
 export function hasPermission(
