@@ -64,6 +64,8 @@ public class TenantDataExportService {
                 loadInvoiceItems(limited),
                 loadMeterReadings(limited),
                 loadTariffRules(limited),
+                loadDeviceInstallations(limited),
+                loadPaymentAllocations(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -504,14 +506,63 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.DeviceInstallationExport> loadDeviceInstallations(
+            MapSqlParameterSource params) {
+        long total = countTable("device_installations", params.getValue("tenantId"));
+        List<TenantDataExport.DeviceInstallationExport> items = jdbc.query(
+                """
+                        SELECT id, device_id, service_connection_id, installed_at,
+                               removed_at, installation_status
+                        FROM device_installations
+                        WHERE tenant_id = :tenantId
+                        ORDER BY installed_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.DeviceInstallationExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("device_id", UUID.class),
+                                rs.getObject("service_connection_id", UUID.class),
+                                rs.getTimestamp("installed_at").toInstant(),
+                                rs.getTimestamp("removed_at") != null
+                                        ? rs.getTimestamp("removed_at").toInstant()
+                                        : null,
+                                rs.getString("installation_status")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.PaymentAllocationExport> loadPaymentAllocations(
+            MapSqlParameterSource params) {
+        long total = countTable("payment_allocations", params.getValue("tenantId"));
+        List<TenantDataExport.PaymentAllocationExport> items = jdbc.query(
+                """
+                        SELECT id, payment_transaction_id, invoice_id, allocated_amount
+                        FROM payment_allocations
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.PaymentAllocationExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("payment_transaction_id", UUID.class),
+                                rs.getObject("invoice_id", UUID.class),
+                                rs.getBigDecimal("allocated_amount")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
                 List.of(
                         "devices",
+                        "device_installations",
                         "invoices",
                         "invoice_items",
                         "payment_transactions",
+                        "payment_allocations",
                         "billing_periods",
                         "maintenance_requests",
                         "tariff_plans",

@@ -158,6 +158,22 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void deviceInstallationsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        CustomerConnectionIds idsA = createServiceConnectionReturningIds(tenantA, tenantALevelId, "INST-A");
+        CustomerConnectionIds idsB = createServiceConnectionReturningIds(tenantB, tenantBLevelId, "INST-B");
+        UUID deviceA = registerDeviceReturningId(tenantA, "SN-INST-A", "mqtt/rls/inst/a");
+        UUID deviceB = registerDeviceReturningId(tenantB, "SN-INST-B", "mqtt/rls/inst/b");
+        UUID installationA = installDeviceReturningId(tenantA, deviceA, idsA.connectionId());
+        UUID installationB = installDeviceReturningId(tenantB, deviceB, idsB.connectionId());
+
+        assertThat(countDeviceInstallationsAsAppUser(null)).isZero();
+        assertThat(countDeviceInstallationByIdAsAppUser(tenantA, installationA)).isEqualTo(1);
+        assertThat(countDeviceInstallationByIdAsAppUser(tenantB, installationB)).isEqualTo(1);
+        assertThat(countDeviceInstallationByIdAsAppUser(tenantA, installationB)).isZero();
+        assertThat(countDeviceInstallationByIdAsAppUser(tenantB, installationA)).isZero();
+    }
+
+    @Test
     void supportTicketsTableIsolatedUnderAquasenseAppRole() throws Exception {
         CustomerConnectionIds idsA = createServiceConnectionReturningIds(tenantA, tenantALevelId, "CONN-A");
         CustomerConnectionIds idsB = createServiceConnectionReturningIds(tenantB, tenantBLevelId, "CONN-B");
@@ -538,7 +554,12 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     private void registerDevice(UUID tenantId, String serialNumber, String externalDeviceId) throws Exception {
-        mockMvc.perform(post("/api/v1/devices")
+        registerDeviceReturningId(tenantId, serialNumber, externalDeviceId);
+    }
+
+    private UUID registerDeviceReturningId(UUID tenantId, String serialNumber, String externalDeviceId)
+            throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/devices")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -551,7 +572,54 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                                 }
                                 """
                                 .formatted(SEED_DEVICE_MODEL_ID, serialNumber, externalDeviceId)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private UUID installDeviceReturningId(UUID tenantId, UUID deviceId, UUID serviceConnectionId) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/device-installations")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceId": "%s",
+                                  "serviceConnectionId": "%s"
+                                }
+                                """
+                                .formatted(deviceId, serviceConnectionId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private int countDeviceInstallationsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT count(*) FROM device_installations")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countDeviceInstallationByIdAsAppUser(UUID tenantId, UUID installationId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps =
+                    connection.prepareStatement("SELECT count(*) FROM device_installations WHERE id = ?")) {
+                ps.setObject(1, installationId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
     }
 
     private int countDevicesAsAppUser(UUID tenantId) throws Exception {

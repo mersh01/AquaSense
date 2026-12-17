@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **10**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **11**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -15,11 +15,13 @@ Current **`formatVersion`** is **10**. Consumers should read this field before i
 | `organizationLevels` / `organizationUnits` | Full hierarchy snapshot |
 | `customers` / `customerAccounts` / `serviceConnections` | CRM subset |
 | `devices` | Device registry fields (no secrets) |
+| `deviceInstallations` | Active/removed installs linked to connections (no credentials) |
 | `supportTickets` | Ticket header fields |
 | `invoices` | Issued invoice headers and balances |
 | `invoiceItems` | Invoice line items (quantity, unit price, type) |
 | `workOrders` | Work order summary |
 | `paymentTransactions` | Verified manual / provider payment headers |
+| `paymentAllocations` | Invoice allocation amounts per payment |
 | `billingPeriods` | Period name, dates, status |
 | `maintenanceRequests` | Request type, priority, status |
 | `tariffPlans` | Plan code, name, status, effective-from |

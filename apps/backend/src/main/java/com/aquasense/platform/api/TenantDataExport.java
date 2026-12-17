@@ -33,9 +33,11 @@ public record TenantDataExport(
         ExportCollection<InvoiceItemExport> invoiceItems,
         ExportCollection<MeterReadingExport> meterReadings,
         ExportCollection<TariffRuleExport> tariffRules,
+        ExportCollection<DeviceInstallationExport> deviceInstallations,
+        ExportCollection<PaymentAllocationExport> paymentAllocations,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 10;
+    public static final int CURRENT_FORMAT_VERSION = 11;
 
     public record TenantExportSection(
             UUID id,
@@ -194,6 +196,20 @@ public record TenantDataExport(
             BigDecimal unitPrice,
             BigDecimal fixedCharge,
             String calculationType) {}
+
+    public record DeviceInstallationExport(
+            UUID id,
+            UUID deviceId,
+            UUID serviceConnectionId,
+            Instant installedAt,
+            Instant removedAt,
+            String installationStatus) {}
+
+    public record PaymentAllocationExport(
+            UUID id,
+            UUID paymentTransactionId,
+            UUID invoiceId,
+            BigDecimal allocatedAmount) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }
