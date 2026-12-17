@@ -197,8 +197,8 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
 
     @Test
     void invoicesTableIsolatedUnderAquasenseAppRole() throws Exception {
-        String invoiceA = issueInvoice(tenantA, tenantALevelId, "A");
-        String invoiceB = issueInvoice(tenantB, tenantBLevelId, "B");
+        String invoiceA = issueInvoice(tenantA, tenantALevelId, "A").invoiceNumber();
+        String invoiceB = issueInvoice(tenantB, tenantBLevelId, "B").invoiceNumber();
 
         assertThat(countInvoicesAsAppUser(tenantA)).isEqualTo(1);
         assertThat(countInvoicesAsAppUser(tenantB)).isEqualTo(1);
@@ -207,7 +207,23 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(listInvoiceNumbersAsAppUser(tenantB)).containsExactly(invoiceB);
     }
 
+    @Test
+    void paymentTransactionsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        IssuedInvoice invoiceA = issueInvoice(tenantA, tenantALevelId, "PAY-A");
+        IssuedInvoice invoiceB = issueInvoice(tenantB, tenantBLevelId, "PAY-B");
+        recordManualPayment(tenantA, invoiceA, "RCPT-RLS-A", "idem-rls-a");
+        recordManualPayment(tenantB, invoiceB, "RCPT-RLS-B", "idem-rls-b");
+
+        assertThat(countPaymentTransactionsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countPaymentTransactionsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countPaymentTransactionsAsAppUser(null)).isZero();
+        assertThat(listPaymentProviderReferencesAsAppUser(tenantA)).containsExactly("RCPT-RLS-A");
+        assertThat(listPaymentProviderReferencesAsAppUser(tenantB)).containsExactly("RCPT-RLS-B");
+    }
+
     private record CustomerConnectionIds(UUID customerId, UUID connectionId) {}
+
+    private record IssuedInvoice(UUID id, UUID customerId, String invoiceNumber, String totalAmount) {}
 
     private int countCustomersAsAppUser(UUID tenantId) throws Exception {
         try (Connection connection = appConnection()) {
@@ -369,6 +385,32 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return messageIds;
+        }
+    }
+
+    private int countPaymentTransactionsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT count(*) FROM payment_transactions")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listPaymentProviderReferencesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> references = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT provider_reference FROM payment_transactions ORDER BY provider_reference")) {
+                while (rs.next()) {
+                    references.add(rs.getString(1));
+                }
+            }
+            return references;
         }
     }
 
@@ -624,7 +666,38 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
      *
      * @return issued {@code invoice_number}
      */
-    private String issueInvoice(UUID tenantId, UUID levelId, String tag) throws Exception {
+    private void recordManualPayment(UUID tenantId, IssuedInvoice invoice, String providerReference, String idempotencyKey)
+            throws Exception {
+        mockMvc.perform(post("/api/v1/payments/manual")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%s",
+                                  "amount": %s,
+                                  "providerReference": "%s",
+                                  "idempotencyKey": "%s",
+                                  "allocations": [
+                                    {
+                                      "invoiceId": "%s",
+                                      "allocatedAmount": %s
+                                    }
+                                  ]
+                                }
+                                """
+                                .formatted(
+                                        invoice.customerId(),
+                                        invoice.totalAmount(),
+                                        providerReference,
+                                        idempotencyKey,
+                                        invoice.id(),
+                                        invoice.totalAmount())))
+                .andExpect(status().isCreated());
+    }
+
+    private IssuedInvoice issueInvoice(UUID tenantId, UUID levelId, String tag) throws Exception {
         CustomerConnectionIds connectionIds = createServiceConnectionReturningIds(tenantId, levelId, "INV-" + tag);
         String externalDeviceId = "mqtt/rls/inv/" + tag.toLowerCase();
         MvcResult device = mockMvc.perform(post("/api/v1/devices")
@@ -718,10 +791,12 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                                 .formatted(tariffPlanId, billingPeriodId, connectionIds.connectionId())))
                 .andExpect(status().isCreated())
                 .andReturn();
-        return objectMapper
-                .readTree(issued.getResponse().getContentAsString())
-                .get("invoiceNumber")
-                .asText();
+        var body = objectMapper.readTree(issued.getResponse().getContentAsString());
+        return new IssuedInvoice(
+                UUID.fromString(body.get("id").asText()),
+                connectionIds.customerId(),
+                body.get("invoiceNumber").asText(),
+                body.get("totalAmount").asText());
     }
 
     private void ingestReading(
