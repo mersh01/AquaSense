@@ -91,6 +91,7 @@ public class TenantDataExportService {
                 loadTelemetryIngestionFailures(limited),
                 loadManualMeterReadingSubmissions(limited),
                 loadPlatformTenantLifecycleRequests(limited),
+                loadTenantAuditLogs(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -1224,6 +1225,44 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.TenantAuditLogExport> loadTenantAuditLogs(
+            MapSqlParameterSource params) {
+        long total = countTable("audit_logs", params.getValue("tenantId"));
+        List<TenantDataExport.TenantAuditLogExport> items = jdbc.query(
+                """
+                        SELECT id, action, resource_type, resource_id, organization_unit_id,
+                               old_values::text AS old_values, new_values::text AS new_values, created_at
+                        FROM audit_logs
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) -> {
+                    try {
+                        return new TenantDataExport.TenantAuditLogExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("action"),
+                                rs.getString("resource_type"),
+                                rs.getObject("resource_id", UUID.class),
+                                rs.getObject("organization_unit_id", UUID.class),
+                                readJsonMap(rs.getString("old_values")),
+                                readJsonMap(rs.getString("new_values")),
+                                rs.getTimestamp("created_at").toInstant());
+                    } catch (Exception e) {
+                        throw new IllegalStateException("Failed to map tenant audit log export row", e);
+                    }
+                });
+        return collection(total, items);
+    }
+
+    private Map<String, Object> readJsonMap(String json) throws com.fasterxml.jackson.core.JsonProcessingException {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        return objectMapper.readValue(json, JSON_MAP);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -1267,7 +1306,8 @@ public class TenantDataExportService {
                         "stored_files",
                         "telemetry_ingestion_failures",
                         "manual_meter_reading_submissions",
-                        "platform_tenant_lifecycle_requests")) {
+                        "platform_tenant_lifecycle_requests",
+                        "audit_logs")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;
