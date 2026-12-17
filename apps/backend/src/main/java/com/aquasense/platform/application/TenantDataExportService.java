@@ -247,7 +247,9 @@ public class TenantDataExportService {
         List<TenantDataExport.ServiceConnectionExport> items = jdbc.query(
                 """
                         SELECT id, customer_id, account_id, organization_unit_id,
-                               connection_number, service_type, status, service_address
+                               connection_number, service_type, status, service_address,
+                               service_latitude, service_longitude, service_location_source,
+                               service_location_accuracy_meters
                         FROM service_connections
                         WHERE tenant_id = :tenantId
                         ORDER BY connection_number
@@ -263,7 +265,11 @@ public class TenantDataExportService {
                                 rs.getString("connection_number"),
                                 rs.getString("service_type"),
                                 rs.getString("status"),
-                                rs.getString("service_address")));
+                                rs.getString("service_address"),
+                                rs.getBigDecimal("service_latitude"),
+                                rs.getBigDecimal("service_longitude"),
+                                rs.getString("service_location_source"),
+                                rs.getBigDecimal("service_location_accuracy_meters")));
         return collection(total, items);
     }
 

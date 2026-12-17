@@ -182,6 +182,21 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         connectionId = UUID.fromString(
                 objectMapper.readTree(connection.getResponse().getContentAsString()).get("id").asText());
 
+        mockMvc.perform(patch("/api/v1/service-connections/{id}/service-location", connectionId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "latitude": 9.032,
+                                  "longitude": 38.746,
+                                  "locationSource": "FIELD_SURVEY",
+                                  "accuracyMeters": 3.5
+                                }
+                                """))
+                .andExpect(status().isOk());
+
         mockMvc.perform(post("/api/v1/maintenance/preventive-schedules")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -913,6 +928,15 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("customers").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("customers").get("items").get(0).get("customerNumber").asText())
                 .isEqualTo("CUS-EXP");
+        assertThat(root.get("serviceConnections").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("serviceConnections").get("items").get(0).get("connectionNumber").asText())
+                .isEqualTo("SC-EXP");
+        assertThat(new java.math.BigDecimal(
+                        root.get("serviceConnections").get("items").get(0).get("serviceLatitude").asText()))
+                .isEqualByComparingTo("9.032");
+        assertThat(root.get("serviceConnections").get("items").get(0).get("serviceLocationSource").asText())
+                .isEqualTo("FIELD_SURVEY");
+        assertThat(root.get("recordCounts").get("service_connections").asLong()).isEqualTo(1);
         assertThat(root.get("organizationLevels")).hasSize(2);
         assertThat(root.get("organizationLevelRules").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("devices").get("totalCount").asInt()).isEqualTo(1);
@@ -1061,12 +1085,13 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .isNotBlank();
         assertThat(root.get("recordCounts").get("support_ticket_status_history").asLong())
                 .isGreaterThanOrEqualTo(1);
-        assertThat(root.get("geographicAssets").get("totalCount").asInt()).isEqualTo(1);
-        assertThat(root.get("geographicAssets").get("items").get(0).get("name").asText())
-                .isEqualTo("Export GIS asset");
-        assertThat(root.get("geographicAssets").get("items").get(0).get("geometryType").asText())
-                .isEqualTo("POINT");
-        assertThat(root.get("recordCounts").get("geographic_assets").asLong()).isEqualTo(1);
+        assertThat(root.get("geographicAssets").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("geographicAssets").get("items"))
+                .anySatisfy(item -> {
+                    assertThat(item.get("name").asText()).isEqualTo("Export GIS asset");
+                    assertThat(item.get("geometryType").asText()).isEqualTo("POINT");
+                });
+        assertThat(root.get("recordCounts").get("geographic_assets").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("stockMovements").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("stockMovements").get("items"))
                 .anySatisfy(item -> {

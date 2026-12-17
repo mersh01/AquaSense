@@ -73,7 +73,7 @@ public record TenantDataExport(
         ExportCollection<TenantAuditLogExport> tenantAuditLogs,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 41;
+    public static final int CURRENT_FORMAT_VERSION = 42;
 
     public record TenantExportSection(
             UUID id,
@@ -129,8 +129,11 @@ public record TenantDataExport(
             String connectionNumber,
             String serviceType,
             String status,
-            String serviceAddress
-    ) {}
+            String serviceAddress,
+            BigDecimal serviceLatitude,
+            BigDecimal serviceLongitude,
+            String serviceLocationSource,
+            BigDecimal serviceLocationAccuracyMeters) {}
 
     public record DeviceExport(
             UUID id,
