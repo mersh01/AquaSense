@@ -86,6 +86,7 @@ public class TenantDataExportService {
                 loadInventoryItems(limited),
                 loadStockLocations(limited),
                 loadStockBalances(limited),
+                loadInventorySerialUnits(limited),
                 loadServiceBoundaries(limited),
                 loadStoredFiles(limited),
                 loadTelemetryIngestionFailures(limited),
@@ -1082,6 +1083,35 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.InventorySerialUnitExport> loadInventorySerialUnits(
+            MapSqlParameterSource params) {
+        long total = countTable("inventory_serial_units", params.getValue("tenantId"));
+        List<TenantDataExport.InventorySerialUnitExport> items = jdbc.query(
+                """
+                        SELECT id, inventory_item_id, serial_number, stock_location_id, status, device_id,
+                               linked_at, created_at, updated_at
+                        FROM inventory_serial_units
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.InventorySerialUnitExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("inventory_item_id", UUID.class),
+                                rs.getString("serial_number"),
+                                rs.getObject("stock_location_id", UUID.class),
+                                rs.getString("status"),
+                                rs.getObject("device_id", UUID.class),
+                                rs.getObject("linked_at") != null
+                                        ? rs.getTimestamp("linked_at").toInstant()
+                                        : null,
+                                rs.getTimestamp("created_at").toInstant(),
+                                rs.getTimestamp("updated_at").toInstant()));
+        return collection(total, items);
+    }
+
     private TenantDataExport.ExportCollection<TenantDataExport.ServiceBoundaryExport> loadServiceBoundaries(
             MapSqlParameterSource params) {
         long total = countTable("service_boundaries", params.getValue("tenantId"));
@@ -1302,6 +1332,7 @@ public class TenantDataExportService {
                         "inventory_items",
                         "stock_locations",
                         "stock_balances",
+                        "inventory_serial_units",
                         "service_boundaries",
                         "stored_files",
                         "telemetry_ingestion_failures",

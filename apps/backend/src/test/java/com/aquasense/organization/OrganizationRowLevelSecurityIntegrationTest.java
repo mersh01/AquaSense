@@ -494,6 +494,20 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void inventorySerialUnitsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID orgA = createOrganizationUnit(tenantA, tenantALevelId, "Serial org A", "SRL-A");
+        UUID orgB = createOrganizationUnit(tenantB, tenantBLevelId, "Serial org B", "SRL-B");
+        receiveSerialUnit(tenantA, orgA, "ITEM-SRL-A", "LOC-SRL-A", "SN-RLS-A");
+        receiveSerialUnit(tenantB, orgB, "ITEM-SRL-B", "LOC-SRL-B", "SN-RLS-B");
+
+        assertThat(countInventorySerialUnitsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countInventorySerialUnitsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countInventorySerialUnitsAsAppUser(null)).isZero();
+        assertThat(listInventorySerialNumbersAsAppUser(tenantA)).containsExactly("SN-RLS-A");
+        assertThat(listInventorySerialNumbersAsAppUser(tenantB)).containsExactly("SN-RLS-B");
+    }
+
+    @Test
     void stockBalancesTableIsolatedUnderAquasenseAppRole() throws Exception {
         recordStockReceipt(tenantA, tenantALevelId, "BAL-A", "ITEM-BAL-A", "LOC-BAL-A", "REF-BAL-A");
         recordStockReceipt(tenantB, tenantBLevelId, "BAL-B", "ITEM-BAL-B", "LOC-BAL-B", "REF-BAL-B");
@@ -1200,6 +1214,77 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 .andExpect(status().isCreated())
                 .andReturn();
         return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private UUID registerSerialTrackingItemReturningId(UUID tenantId, String itemCode) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/inventory/items")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "itemCode": "%s",
+                                  "name": "RLS serial item %s",
+                                  "category": "METER",
+                                  "unitOfMeasure": "EACH",
+                                  "tracksSerial": true,
+                                  "minimumStock": 0
+                                }
+                                """
+                                .formatted(itemCode, itemCode)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void receiveSerialUnit(
+            UUID tenantId, UUID orgUnitId, String itemCode, String locationCode, String serialNumber)
+            throws Exception {
+        UUID locationId = createStockLocation(tenantId, orgUnitId, locationCode, "Loc " + locationCode);
+        UUID itemId = registerSerialTrackingItemReturningId(tenantId, itemCode);
+        mockMvc.perform(post("/api/v1/inventory/serials")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "inventoryItemId": "%s",
+                                  "stockLocationId": "%s",
+                                  "serialNumber": "%s",
+                                  "referenceNumber": "GRN-%s"
+                                }
+                                """
+                                .formatted(itemId, locationId, serialNumber, serialNumber)))
+                .andExpect(status().isCreated());
+    }
+
+    private int countInventorySerialUnitsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM inventory_serial_units")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listInventorySerialNumbersAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> serials = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT serial_number FROM inventory_serial_units ORDER BY serial_number")) {
+                while (rs.next()) {
+                    serials.add(rs.getString(1));
+                }
+            }
+            return serials;
+        }
     }
 
     private void createServiceBoundary(UUID tenantId, UUID organizationUnitId, String name) throws Exception {

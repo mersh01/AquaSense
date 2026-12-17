@@ -55,6 +55,7 @@ public record TenantDataExport(
         ExportCollection<InventoryItemExport> inventoryItems,
         ExportCollection<StockLocationExport> stockLocations,
         ExportCollection<StockBalanceExport> stockBalances,
+        ExportCollection<InventorySerialUnitExport> inventorySerialUnits,
         ExportCollection<ServiceBoundaryExport> serviceBoundaries,
         ExportCollection<StoredFileExport> storedFiles,
         ExportCollection<TelemetryIngestionFailureExport> telemetryIngestionFailures,
@@ -63,7 +64,7 @@ public record TenantDataExport(
         ExportCollection<TenantAuditLogExport> tenantAuditLogs,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 34;
+    public static final int CURRENT_FORMAT_VERSION = 35;
 
     public record TenantExportSection(
             UUID id,
@@ -409,6 +410,17 @@ public record TenantDataExport(
             UUID inventoryItemId,
             UUID stockLocationId,
             BigDecimal quantityOnHand,
+            Instant updatedAt) {}
+
+    public record InventorySerialUnitExport(
+            UUID id,
+            UUID inventoryItemId,
+            String serialNumber,
+            UUID stockLocationId,
+            String status,
+            UUID deviceId,
+            Instant linkedAt,
+            Instant createdAt,
             Instant updatedAt) {}
 
     public record ServiceBoundaryExport(

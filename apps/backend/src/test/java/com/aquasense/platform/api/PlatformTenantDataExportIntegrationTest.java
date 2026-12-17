@@ -358,6 +358,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk());
 
         seedStockCountForExport();
+        seedSerialInventoryUnitForExport();
         String exportEvidenceUri = seedStoredFileForExport();
         seedInvoiceAndPaymentForExport();
         seedManualMeterReadingForExport(exportEvidenceUri);
@@ -398,6 +399,62 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 }
                                 """
                                 .formatted(deviceId, evidenceUri)))
+                .andExpect(status().isCreated());
+    }
+
+    private void seedSerialInventoryUnitForExport() throws Exception {
+        MvcResult serialItem = mockMvc.perform(post("/api/v1/inventory/items")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "itemCode": "EXP-SERIAL-ITEM",
+                                  "name": "Export serial-tracked meter",
+                                  "category": "METER",
+                                  "unitOfMeasure": "EACH",
+                                  "tracksSerial": true,
+                                  "minimumStock": 0
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID serialItemId = UUID.fromString(
+                objectMapper.readTree(serialItem.getResponse().getContentAsString()).get("id").asText());
+
+        MvcResult serialLocation = mockMvc.perform(post("/api/v1/inventory/locations")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "organizationUnitId": "%s",
+                                  "name": "Export serial store",
+                                  "code": "EXP-SRL"
+                                }
+                                """
+                                .formatted(orgUnitId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID serialLocationId = UUID.fromString(
+                objectMapper.readTree(serialLocation.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(post("/api/v1/inventory/serials")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "inventoryItemId": "%s",
+                                  "stockLocationId": "%s",
+                                  "serialNumber": "EXP-SN-1",
+                                  "referenceNumber": "EXP-SERIAL-GRN"
+                                }
+                                """
+                                .formatted(serialItemId, serialLocationId)))
                 .andExpect(status().isCreated());
     }
 
@@ -826,21 +883,30 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .isEqualTo("POINT");
         assertThat(root.get("recordCounts").get("geographic_assets").asLong()).isEqualTo(1);
         assertThat(root.get("stockMovements").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
-        assertThat(root.get("stockMovements").get("items").get(0).get("movementType").asText()).isEqualTo("RECEIPT");
-        assertThat(root.get("stockMovements").get("items").get(0).get("referenceNumber").asText())
-                .isEqualTo("EXP-RECEIPT-1");
+        assertThat(root.get("stockMovements").get("items"))
+                .anySatisfy(item -> {
+                    assertThat(item.get("movementType").asText()).isEqualTo("RECEIPT");
+                    assertThat(item.get("referenceNumber").asText()).isEqualTo("EXP-RECEIPT-1");
+                });
         assertThat(root.get("recordCounts").get("stock_movements").asLong()).isGreaterThanOrEqualTo(1);
-        assertThat(root.get("inventoryItems").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
-        assertThat(root.get("inventoryItems").get("items").get(0).get("itemCode").asText()).isEqualTo("EXP-ITEM-1");
-        assertThat(root.get("stockLocations").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
-        assertThat(root.get("stockLocations").get("items").get(0).get("code").asText()).isEqualTo("EXP-WH");
+        assertThat(root.get("inventoryItems").get("totalCount").asInt()).isGreaterThanOrEqualTo(2);
+        assertThat(root.get("inventoryItems").get("items"))
+                .anySatisfy(item -> assertThat(item.get("itemCode").asText()).isEqualTo("EXP-ITEM-1"));
+        assertThat(root.get("stockLocations").get("totalCount").asInt()).isGreaterThanOrEqualTo(2);
+        assertThat(root.get("stockLocations").get("items"))
+                .anySatisfy(item -> assertThat(item.get("code").asText()).isEqualTo("EXP-WH"));
         assertThat(root.get("stockBalances").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
-        assertThat(new java.math.BigDecimal(
-                        root.get("stockBalances").get("items").get(0).get("quantityOnHand").asText()))
-                .isEqualByComparingTo("10");
+        assertThat(root.get("stockBalances").get("items"))
+                .anySatisfy(item -> assertThat(new java.math.BigDecimal(item.get("quantityOnHand").asText()))
+                        .isEqualByComparingTo("10"));
         assertThat(root.get("recordCounts").get("inventory_items").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("recordCounts").get("stock_locations").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("recordCounts").get("stock_balances").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("inventorySerialUnits").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("inventorySerialUnits").get("items").get(0).get("serialNumber").asText())
+                .isEqualTo("EXP-SN-1");
+        assertThat(root.get("inventorySerialUnits").get("items").get(0).get("status").asText()).isEqualTo("IN_STOCK");
+        assertThat(root.get("recordCounts").get("inventory_serial_units").asLong()).isEqualTo(1);
         assertThat(root.get("serviceBoundaries").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("serviceBoundaries").get("items").get(0).get("name").asText())
                 .isEqualTo("Export service boundary");

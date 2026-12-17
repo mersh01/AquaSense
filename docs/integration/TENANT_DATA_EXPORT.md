@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **34**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **35**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -49,6 +49,7 @@ Current **`formatVersion`** is **34**. Consumers should read this field before i
 | `inventoryItems` | Item catalog code, name, category, UoM, serial flag, minimum stock, status |
 | `stockLocations` | Warehouse/store locations tied to org units |
 | `stockBalances` | On-hand quantity per item and location |
+| `inventorySerialUnits` | Serialized unit numbers, locations, status, optional device link (no credentials) |
 | `storedFiles` | File metadata (name, type, size, SHA-256, storage key/backend; no object bytes) |
 | `telemetryIngestionFailures` | Rejected ingestion rows: device ids, failure code/detail, replay status, timestamps (no quarantine MQTT JSON, no user ids) |
 | `manualMeterReadingSubmissions` | Manual reading approval rows: device/meter reading ids, evidence URI/notes, approval status, review timestamps (no submitter/reviewer user ids) |
