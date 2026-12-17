@@ -1,6 +1,6 @@
 # AquaSense Implementation Plan
 
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-17
 
 ## Current focus
 
@@ -64,6 +64,7 @@
 | Organization level/unit APIs + move/hierarchy | Done | Manual + isolation tests |
 | Tenant context filter + DB `app.tenant_id` | Done | `TenantIsolationIntegrationTest` |
 | Tenant isolation negative tests (NFR-04 partial) | Done | Two-tenant cross-access denied |
+| KI-06 RLS under `aquasense_app` | In progress | `OrganizationRowLevelSecurityIntegrationTest` (+ `stored_files`, `stock_balances`, GIS, inventory movements) |
 | Web organization selector + read-only admin page | Done | `/admin/organization`, `OrganizationSelector` |
 | Web forms for level/unit CRUD | Done | `/admin/organization` |
 | Organization hierarchy integration tests | Done | `OrganizationHierarchyIntegrationTest` |

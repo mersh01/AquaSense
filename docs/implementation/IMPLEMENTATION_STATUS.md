@@ -110,7 +110,7 @@
 - **Service-connection-to-map sync (FR-GIS-002 / FR-CUS-003 partial)**: `V061` connection service coordinates + `linked_service_connection_id`; `PATCH /api/v1/service-connections/{id}/service-location`; `POST /api/v1/gis/sync/service-connections/{id}` via `customer :: api`; web `/admin/connections/[id]` location + sync; `GisServiceConnectionMapSyncIntegrationTest`.
 - **GIS location auto-sync (FR-GIS-002 partial)**: `GeographicMapLinkLocationSavedEvent` on device/work-order/service-connection location save; `GisLocationAutoSyncListener` syncs when principal has `gis.asset.manage`; `GisLocationAutoSyncPermissionIntegrationTest`; manual sync endpoints retained.
 - **Platform tenant lifecycle maker-checker (FR-TEN-002 / FR-IAM-009 partial)**: `V062` lifecycle requests; `aquasense.platform.tenant-lifecycle.requires-approval`; `GET/POST /api/v1/platform/tenant-lifecycle-requests` approve/reject; self-approval blocked; `PlatformTenantLifecycleApprovalIntegrationTest`; web pending approvals on `/platform/tenants`.
-- **PostgreSQL RLS verification (KI-06 partial)**: `OrganizationRowLevelSecurityIntegrationTest` connects as `aquasense_app` and asserts tenant isolation on org/customer/device/support/alert/telemetry/billing/payment/maintenance/inventory/GIS tables including `payment_transactions`, `stock_movements`, and `geographic_assets`.
+- **PostgreSQL RLS verification (KI-06 partial)**: `OrganizationRowLevelSecurityIntegrationTest` connects as `aquasense_app` and asserts tenant isolation on org/customer/device/support/alert/telemetry/billing/payment/file/maintenance/inventory/GIS tables including `stored_files`, `stock_balances`, `stock_movements`, and `geographic_assets`.
 - **Tenant workload read UI (FR-TEN-005 partial)**: web `/admin/workload` usage vs caps (`tenant.settings.read`); `TenantWorkloadControllerIntegrationTest` for tenant workload API isolation.
 - **Platform info lifecycle flag (FR-TEN-002 partial)**: `GET /api/v1/platform/info` exposes `tenantLifecycleRequiresApproval` for operator UX.
 - **Platform lifecycle reject (FR-TEN-002 partial)**: web reject action on pending requests at `/platform/tenants`.
@@ -126,7 +126,7 @@
 
 | Check | Result (2026-12-17) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (180 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (182 tests) |
 | Web `typecheck` | **Passed** (platform tenant quota panel) |
 
 ## Next tasks

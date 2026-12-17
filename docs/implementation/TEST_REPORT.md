@@ -7,6 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, KI-06 stored_files + stock_balances RLS, **182 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export v5 + KI-06 stock_movements/geographic_assets RLS, **180 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export v4 + KI-06 maintenance/inventory RLS, **178 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-17, workload resource health types) | **PASS** |
@@ -93,7 +94,7 @@
 | `TenantWorkloadControllerIntegrationTest` | Tenant `GET /api/v1/tenant/workload`; header mismatch 403; missing context 400 |
 | `TenantSettingsControllerTest` | Tenant settings defaults, patch, isolation |
 | `TenantIsolationIntegrationTest` | Cross-tenant + platform operator denial |
-| `OrganizationRowLevelSecurityIntegrationTest` | `aquasense_app` + `app.tenant_id` RLS on core tenant tables including billing, payments, inventory movements, and `geographic_assets` |
+| `OrganizationRowLevelSecurityIntegrationTest` | `aquasense_app` + `app.tenant_id` RLS on core tenant tables including billing, payments, `stored_files`, inventory balances/movements, and `geographic_assets` |
 | `OrganizationHierarchyIntegrationTest` | Move, hierarchy queries, cycle rejection |
 | `TenantLifecycleAuditIntegrationTest` | Audit rows on tenant suspend/activate |
 | `PlatformTenantLifecycleApprovalIntegrationTest` | Maker-checker suspend/activate when `requires-approval=true` |

@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -28,6 +29,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -279,6 +281,30 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(countGeographicAssetsAsAppUser(null)).isZero();
         assertThat(listGeographicAssetNamesAsAppUser(tenantA)).containsExactly("Asset A");
         assertThat(listGeographicAssetNamesAsAppUser(tenantB)).containsExactly("Asset B");
+    }
+
+    @Test
+    void storedFilesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        uploadStoredFile(tenantA, "evidence-rls-a.jpg");
+        uploadStoredFile(tenantB, "evidence-rls-b.jpg");
+
+        assertThat(countStoredFilesAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countStoredFilesAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countStoredFilesAsAppUser(null)).isZero();
+        assertThat(listStoredFileNamesAsAppUser(tenantA)).containsExactly("evidence-rls-a.jpg");
+        assertThat(listStoredFileNamesAsAppUser(tenantB)).containsExactly("evidence-rls-b.jpg");
+    }
+
+    @Test
+    void stockBalancesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        recordStockReceipt(tenantA, tenantALevelId, "BAL-A", "ITEM-BAL-A", "LOC-BAL-A", "REF-BAL-A");
+        recordStockReceipt(tenantB, tenantBLevelId, "BAL-B", "ITEM-BAL-B", "LOC-BAL-B", "REF-BAL-B");
+
+        assertThat(countStockBalancesAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countStockBalancesAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countStockBalancesAsAppUser(null)).isZero();
+        assertThat(listStockBalanceQuantitiesAsAppUser(tenantA)).containsExactly("10.0000");
+        assertThat(listStockBalanceQuantitiesAsAppUser(tenantB)).containsExactly("10.0000");
     }
 
     private record CustomerConnectionIds(UUID customerId, UUID connectionId) {}
@@ -702,6 +728,72 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return names;
+        }
+    }
+
+    private void uploadStoredFile(UUID tenantId, String filename) throws Exception {
+        byte[] jpeg = new byte[16];
+        jpeg[0] = (byte) 0xff;
+        jpeg[1] = (byte) 0xd8;
+        jpeg[2] = (byte) 0xff;
+        jpeg[3] = (byte) 0xdb;
+        MockMultipartFile file = new MockMultipartFile("file", filename, "image/jpeg", jpeg);
+        mockMvc.perform(multipart("/api/v1/files")
+                        .file(file)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+    }
+
+    private int countStoredFilesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM stored_files")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listStoredFileNamesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> names = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT original_filename FROM stored_files ORDER BY original_filename")) {
+                while (rs.next()) {
+                    names.add(rs.getString(1));
+                }
+            }
+            return names;
+        }
+    }
+
+    private int countStockBalancesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM stock_balances")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listStockBalanceQuantitiesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> quantities = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery(
+                            "SELECT quantity_on_hand::text FROM stock_balances ORDER BY quantity_on_hand, inventory_item_id")) {
+                while (rs.next()) {
+                    quantities.add(rs.getString(1));
+                }
+            }
+            return quantities;
         }
     }
 
