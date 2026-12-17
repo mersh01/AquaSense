@@ -90,6 +90,7 @@ public class TenantDataExportService {
                 loadStoredFiles(limited),
                 loadTelemetryIngestionFailures(limited),
                 loadManualMeterReadingSubmissions(limited),
+                loadPlatformTenantLifecycleRequests(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -1199,6 +1200,30 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.PlatformTenantLifecycleRequestExport>
+            loadPlatformTenantLifecycleRequests(MapSqlParameterSource params) {
+        long total = countTable("platform_tenant_lifecycle_requests", params.getValue("tenantId"));
+        List<TenantDataExport.PlatformTenantLifecycleRequestExport> items = jdbc.query(
+                """
+                        SELECT id, action, status, created_at, decided_at
+                        FROM platform_tenant_lifecycle_requests
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.PlatformTenantLifecycleRequestExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("action"),
+                                rs.getString("status"),
+                                rs.getTimestamp("created_at").toInstant(),
+                                rs.getObject("decided_at") != null
+                                        ? rs.getTimestamp("decided_at").toInstant()
+                                        : null));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -1241,7 +1266,8 @@ public class TenantDataExportService {
                         "service_boundaries",
                         "stored_files",
                         "telemetry_ingestion_failures",
-                        "manual_meter_reading_submissions")) {
+                        "manual_meter_reading_submissions",
+                        "platform_tenant_lifecycle_requests")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;

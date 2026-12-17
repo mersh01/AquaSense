@@ -1,5 +1,6 @@
 package com.aquasense.platform.api;
 
+import com.aquasense.platform.application.PlatformTenantLifecycleService;
 import com.aquasense.platform.application.TenantManagementService;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.aquasense.support.TenantTestAuthentication;
@@ -42,6 +43,9 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private TenantManagementService tenantManagementService;
+
+    @Autowired
+    private PlatformTenantLifecycleService platformTenantLifecycleService;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -357,6 +361,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         String exportEvidenceUri = seedStoredFileForExport();
         seedInvoiceAndPaymentForExport();
         seedManualMeterReadingForExport(exportEvidenceUri);
+        platformTenantLifecycleService.requestSuspend(tenantId, "export-test-lifecycle-seed");
     }
 
     private String seedStoredFileForExport() throws Exception {
@@ -859,6 +864,12 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("manualMeterReadingSubmissions").get("items").get(0).get("evidenceNotes").asText())
                 .isEqualTo("Export bundle manual reading");
         assertThat(root.get("recordCounts").get("manual_meter_reading_submissions").asLong()).isEqualTo(1);
+        assertThat(root.get("platformTenantLifecycleRequests").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("platformTenantLifecycleRequests").get("items").get(0).get("action").asText())
+                .isEqualTo("SUSPEND");
+        assertThat(root.get("platformTenantLifecycleRequests").get("items").get(0).get("status").asText())
+                .isEqualTo("PENDING");
+        assertThat(root.get("recordCounts").get("platform_tenant_lifecycle_requests").asLong()).isEqualTo(1);
     }
 
     @Test

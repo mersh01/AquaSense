@@ -1,5 +1,6 @@
 package com.aquasense.organization;
 
+import com.aquasense.platform.application.PlatformTenantLifecycleService;
 import com.aquasense.platform.application.TenantManagementService;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.aquasense.support.TenantTestAuthentication;
@@ -54,6 +55,9 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
 
     @Autowired
     private TenantManagementService tenantManagementService;
+
+    @Autowired
+    private PlatformTenantLifecycleService platformTenantLifecycleService;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -443,6 +447,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(countStoredFilesAsAppUser(null)).isZero();
         assertThat(listStoredFileNamesAsAppUser(tenantA)).containsExactly("evidence-rls-a.jpg");
         assertThat(listStoredFileNamesAsAppUser(tenantB)).containsExactly("evidence-rls-b.jpg");
+    }
+
+    @Test
+    void platformTenantLifecycleRequestsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        platformTenantLifecycleService.requestSuspend(tenantA, "rls-a-requester");
+        platformTenantLifecycleService.requestSuspend(tenantB, "rls-b-requester");
+
+        assertThat(countPlatformTenantLifecycleRequestsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countPlatformTenantLifecycleRequestsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countPlatformTenantLifecycleRequestsAsAppUser(null)).isZero();
+        assertThat(listPlatformTenantLifecycleRequestActionsAsAppUser(tenantA)).containsExactly("SUSPEND");
+        assertThat(listPlatformTenantLifecycleRequestActionsAsAppUser(tenantB)).containsExactly("SUSPEND");
     }
 
     @Test
@@ -1411,6 +1427,33 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return notes;
+        }
+    }
+
+    private int countPlatformTenantLifecycleRequestsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM platform_tenant_lifecycle_requests")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listPlatformTenantLifecycleRequestActionsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> actions = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT action FROM platform_tenant_lifecycle_requests ORDER BY action")) {
+                while (rs.next()) {
+                    actions.add(rs.getString(1));
+                }
+            }
+            return actions;
         }
     }
 

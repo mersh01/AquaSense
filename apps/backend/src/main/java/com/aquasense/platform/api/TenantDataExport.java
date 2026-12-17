@@ -59,9 +59,10 @@ public record TenantDataExport(
         ExportCollection<StoredFileExport> storedFiles,
         ExportCollection<TelemetryIngestionFailureExport> telemetryIngestionFailures,
         ExportCollection<ManualMeterReadingSubmissionExport> manualMeterReadingSubmissions,
+        ExportCollection<PlatformTenantLifecycleRequestExport> platformTenantLifecycleRequests,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 32;
+    public static final int CURRENT_FORMAT_VERSION = 33;
 
     public record TenantExportSection(
             UUID id,
@@ -450,6 +451,13 @@ public record TenantDataExport(
             Instant submittedAt,
             Instant reviewedAt,
             String reviewNotes) {}
+
+    public record PlatformTenantLifecycleRequestExport(
+            UUID id,
+            String action,
+            String status,
+            Instant createdAt,
+            Instant decidedAt) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }
