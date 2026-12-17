@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -23,6 +24,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -352,7 +354,23 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk());
 
         seedStockCountForExport();
+        seedStoredFileForExport();
         seedInvoiceAndPaymentForExport();
+    }
+
+    private void seedStoredFileForExport() throws Exception {
+        byte[] jpeg = new byte[16];
+        jpeg[0] = (byte) 0xff;
+        jpeg[1] = (byte) 0xd8;
+        jpeg[2] = (byte) 0xff;
+        jpeg[3] = (byte) 0xdb;
+        MockMultipartFile file = new MockMultipartFile("file", "export-evidence.jpg", "image/jpeg", jpeg);
+        mockMvc.perform(multipart("/api/v1/files")
+                        .file(file)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
     }
 
     private void seedStockCountForExport() throws Exception {
@@ -783,6 +801,11 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("serviceBoundaries").get("items").get(0).get("boundaryGeojson").get("type").asText())
                 .isEqualTo("Polygon");
         assertThat(root.get("recordCounts").get("service_boundaries").asLong()).isEqualTo(1);
+        assertThat(root.get("storedFiles").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("storedFiles").get("items").get(0).get("originalFilename").asText())
+                .isEqualTo("export-evidence.jpg");
+        assertThat(root.get("storedFiles").get("items").get(0).get("contentSha256").asText()).isNotBlank();
+        assertThat(root.get("recordCounts").get("stored_files").asLong()).isEqualTo(1);
     }
 
     @Test

@@ -87,6 +87,7 @@ public class TenantDataExportService {
                 loadStockLocations(limited),
                 loadStockBalances(limited),
                 loadServiceBoundaries(limited),
+                loadStoredFiles(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -1108,6 +1109,32 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.StoredFileExport> loadStoredFiles(
+            MapSqlParameterSource params) {
+        long total = countTable("stored_files", params.getValue("tenantId"));
+        List<TenantDataExport.StoredFileExport> items = jdbc.query(
+                """
+                        SELECT id, original_filename, content_type, size_bytes, content_sha256,
+                               storage_backend, storage_key, created_at
+                        FROM stored_files
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.StoredFileExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("original_filename"),
+                                rs.getString("content_type"),
+                                rs.getLong("size_bytes"),
+                                rs.getString("content_sha256"),
+                                rs.getString("storage_backend"),
+                                rs.getString("storage_key"),
+                                rs.getTimestamp("created_at").toInstant()));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -1147,7 +1174,8 @@ public class TenantDataExportService {
                         "inventory_items",
                         "stock_locations",
                         "stock_balances",
-                        "service_boundaries")) {
+                        "service_boundaries",
+                        "stored_files")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;
