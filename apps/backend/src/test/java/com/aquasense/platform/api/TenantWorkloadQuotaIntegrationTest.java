@@ -135,4 +135,46 @@ class TenantWorkloadQuotaIntegrationTest extends PostgresIntegrationTest {
                                 """))
                 .andExpect(status().isUnprocessableEntity());
     }
+
+    @Test
+    @WithMockUser(roles = "PLATFORM_OPERATOR")
+    void workloadSnapshotIncludesNearLimitResourceHealth() throws Exception {
+        mockMvc.perform(patch("/api/v1/platform/tenants/{id}/quotas", tenantId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "maxCustomers": 5,
+                                  "maxServiceConnections": null,
+                                  "maxDevices": null,
+                                  "maxTenantMemberships": null
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        for (int i = 1; i <= 4; i++) {
+            mockMvc.perform(post("/api/v1/customers")
+                            .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                            .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(
+                                    """
+                                    {
+                                      "customerNumber": "CUS-NL-%d",
+                                      "customerType": "INDIVIDUAL",
+                                      "fullName": "Near limit %d"
+                                    }
+                                    """
+                                            .formatted(i, i)))
+                    .andExpect(status().isCreated());
+        }
+
+        mockMvc.perform(get("/api/v1/platform/tenants/{id}/workload", tenantId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.usage.customers").value(4))
+                .andExpect(jsonPath("$.resources[0].resource").value("customers"))
+                .andExpect(jsonPath("$.resources[0].status").value("NEAR_LIMIT"))
+                .andExpect(jsonPath("$.resources[0].utilizationPercent").value(80.0));
+    }
 }

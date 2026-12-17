@@ -3,6 +3,8 @@ package com.aquasense.platform.application;
 import com.aquasense.platform.api.TenantQuotaExceededException;
 import com.aquasense.platform.api.TenantWorkloadLimits;
 import com.aquasense.platform.api.TenantWorkloadQuotaApi;
+import com.aquasense.platform.api.TenantWorkloadResourceHealth;
+import com.aquasense.platform.api.TenantWorkloadResourceStatus;
 import com.aquasense.platform.api.TenantWorkloadSnapshot;
 import com.aquasense.platform.api.TenantWorkloadUsage;
 import com.aquasense.platform.infrastructure.TenantSettingsEntity;
@@ -13,12 +15,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 @Service
 @Transactional
 public class TenantWorkloadQuotaService implements TenantWorkloadQuotaApi {
+
+    static final double NEAR_LIMIT_UTILIZATION_RATIO = 0.8;
 
     private final TenantSettingsRepository tenantSettingsRepository;
     private final TenantSettingsInitializationService initializationService;
@@ -55,7 +60,8 @@ public class TenantWorkloadQuotaService implements TenantWorkloadQuotaApi {
         ensureQuotasInitialized(tenantId);
         TenantWorkloadLimits limits = readLimits(tenantId);
         TenantWorkloadUsage usage = measureUsage(tenantId);
-        return new TenantWorkloadSnapshot(tenantId, limits, usage);
+        List<TenantWorkloadResourceHealth> resources = buildResourceHealth(limits, usage);
+        return new TenantWorkloadSnapshot(tenantId, limits, usage, resources);
     }
 
     @Override
@@ -109,6 +115,33 @@ public class TenantWorkloadQuotaService implements TenantWorkloadQuotaApi {
     private long count(String table, MapSqlParameterSource params) {
         Long count = jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE tenant_id = :tenantId", params, Long.class);
         return count == null ? 0L : count;
+    }
+
+    private List<TenantWorkloadResourceHealth> buildResourceHealth(
+            TenantWorkloadLimits limits, TenantWorkloadUsage usage) {
+        return List.of(
+                resourceHealth("customers", usage.customers(), limits.maxCustomers()),
+                resourceHealth("serviceConnections", usage.serviceConnections(), limits.maxServiceConnections()),
+                resourceHealth("devices", usage.devices(), limits.maxDevices()),
+                resourceHealth("tenantMemberships", usage.tenantMemberships(), limits.maxTenantMemberships()));
+    }
+
+    private static TenantWorkloadResourceHealth resourceHealth(String resource, long usage, Integer limit) {
+        if (limit == null) {
+            return new TenantWorkloadResourceHealth(
+                    resource, usage, null, null, TenantWorkloadResourceStatus.OK);
+        }
+        double ratio = limit == 0 ? (usage > 0 ? 1.0 : 0.0) : (double) usage / limit;
+        double utilizationPercent = Math.min(100.0, ratio * 100.0);
+        TenantWorkloadResourceStatus status;
+        if (usage >= limit) {
+            status = TenantWorkloadResourceStatus.AT_LIMIT;
+        } else if (ratio >= NEAR_LIMIT_UTILIZATION_RATIO) {
+            status = TenantWorkloadResourceStatus.NEAR_LIMIT;
+        } else {
+            status = TenantWorkloadResourceStatus.OK;
+        }
+        return new TenantWorkloadResourceHealth(resource, usage, limit, utilizationPercent, status);
     }
 
     private static void check(String label, Integer max, long current) {

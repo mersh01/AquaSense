@@ -168,6 +168,20 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void alertsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID unitA = createOrganizationUnit(tenantA, tenantALevelId, "Alert Unit A", "ALT-A");
+        UUID unitB = createOrganizationUnit(tenantB, tenantBLevelId, "Alert Unit B", "ALT-B");
+        createAlert(tenantA, unitA, "rls-dedupe-a");
+        createAlert(tenantB, unitB, "rls-dedupe-b");
+
+        assertThat(countAlertsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countAlertsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countAlertsAsAppUser(null)).isZero();
+        assertThat(listAlertDedupeKeysAsAppUser(tenantA)).containsExactly("rls-dedupe-a");
+        assertThat(listAlertDedupeKeysAsAppUser(tenantB)).containsExactly("rls-dedupe-b");
+    }
+
+    @Test
     void meterReadingsTableIsolatedUnderAquasenseAppRole() throws Exception {
         registerDevice(tenantA, "SN-MR-A", "mqtt/rls/mr/a");
         registerDevice(tenantB, "SN-MR-B", "mqtt/rls/mr/b");
@@ -403,6 +417,50 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return subjects;
+        }
+    }
+
+    private void createAlert(UUID tenantId, UUID organizationUnitId, String dedupeKey) throws Exception {
+        mockMvc.perform(post("/api/v1/alerts")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "organizationUnitId": "%s",
+                                  "alertType": "HIGH_CONSUMPTION",
+                                  "severity": "LOW",
+                                  "dedupeKey": "%s",
+                                  "title": "RLS alert %s",
+                                  "description": "RLS isolation test"
+                                }
+                                """
+                                .formatted(organizationUnitId, dedupeKey, dedupeKey)))
+                .andExpect(status().isCreated());
+    }
+
+    private int countAlertsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM alerts")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listAlertDedupeKeysAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> keys = new ArrayList<>();
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT dedupe_key FROM alerts ORDER BY dedupe_key")) {
+                while (rs.next()) {
+                    keys.add(rs.getString(1));
+                }
+            }
+            return keys;
         }
     }
 

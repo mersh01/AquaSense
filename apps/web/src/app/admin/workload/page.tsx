@@ -1,7 +1,11 @@
 "use client";
 
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { fetchTenantWorkload, type TenantWorkloadSnapshot } from "@/lib/api/tenant-workload";
+import {
+  fetchTenantWorkload,
+  type TenantWorkloadResourceHealth,
+  type TenantWorkloadSnapshot,
+} from "@/lib/api/tenant-workload";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
@@ -96,6 +100,7 @@ export default function TenantWorkloadPage() {
                 <th className="px-4 py-3 font-medium">Resource</th>
                 <th className="px-4 py-3 font-medium">Used</th>
                 <th className="px-4 py-3 font-medium">Limit</th>
+                <th className="px-4 py-3 font-medium">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -103,21 +108,25 @@ export default function TenantWorkloadPage() {
                 label="Customers"
                 used={snapshot.usage.customers}
                 limit={snapshot.limits.maxCustomers}
+                health={healthFor(snapshot, "customers")}
               />
               <WorkloadRow
                 label="Service connections"
                 used={snapshot.usage.serviceConnections}
                 limit={snapshot.limits.maxServiceConnections}
+                health={healthFor(snapshot, "serviceConnections")}
               />
               <WorkloadRow
                 label="Devices"
                 used={snapshot.usage.devices}
                 limit={snapshot.limits.maxDevices}
+                health={healthFor(snapshot, "devices")}
               />
               <WorkloadRow
                 label="Active memberships"
                 used={snapshot.usage.tenantMemberships}
                 limit={snapshot.limits.maxTenantMemberships}
+                health={healthFor(snapshot, "tenantMemberships")}
               />
             </tbody>
           </table>
@@ -127,23 +136,70 @@ export default function TenantWorkloadPage() {
   );
 }
 
+function healthFor(
+  snapshot: TenantWorkloadSnapshot,
+  resource: string,
+): TenantWorkloadResourceHealth | undefined {
+  return snapshot.resources?.find((row) => row.resource === resource);
+}
+
 function WorkloadRow({
   label,
   used,
   limit,
+  health,
 }: {
   label: string;
   used: number;
   limit: number | null;
+  health?: TenantWorkloadResourceHealth;
 }) {
-  const atCap = limit !== null && used >= limit;
+  const status = health?.status ?? (limit !== null && used >= limit ? "AT_LIMIT" : "OK");
+  const usedClass =
+    status === "AT_LIMIT"
+      ? "font-medium text-rose-800"
+      : status === "NEAR_LIMIT"
+        ? "font-medium text-amber-800"
+        : "text-slate-700";
   return (
     <tr className="border-b border-slate-100 last:border-0">
       <td className="px-4 py-3 font-medium text-slate-900">{label}</td>
-      <td className={`px-4 py-3 ${atCap ? "font-medium text-amber-800" : "text-slate-700"}`}>
-        {used}
-      </td>
+      <td className={`px-4 py-3 ${usedClass}`}>{used}</td>
       <td className="px-4 py-3 text-slate-700">{formatLimit(limit)}</td>
+      <td className="px-4 py-3">
+        <WorkloadStatusBadge status={status} percent={health?.utilizationPercent ?? null} />
+      </td>
     </tr>
+  );
+}
+
+function WorkloadStatusBadge({
+  status,
+  percent,
+}: {
+  status: string;
+  percent: number | null;
+}) {
+  if (status === "OK" && percent === null) {
+    return <span className="text-slate-500">—</span>;
+  }
+  const label =
+    status === "AT_LIMIT"
+      ? "At limit"
+      : status === "NEAR_LIMIT"
+        ? "Near limit"
+        : percent !== null
+          ? `${Math.round(percent)}% used`
+          : "OK";
+  const tone =
+    status === "AT_LIMIT"
+      ? "bg-rose-50 text-rose-800 ring-rose-200"
+      : status === "NEAR_LIMIT"
+        ? "bg-amber-50 text-amber-900 ring-amber-200"
+        : "bg-slate-50 text-slate-700 ring-slate-200";
+  return (
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${tone}`}>
+      {label}
+    </span>
   );
 }

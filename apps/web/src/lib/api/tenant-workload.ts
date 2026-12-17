@@ -14,10 +14,21 @@ export type TenantWorkloadUsage = {
   tenantMemberships: number;
 };
 
+export type TenantWorkloadResourceStatus = "OK" | "NEAR_LIMIT" | "AT_LIMIT";
+
+export type TenantWorkloadResourceHealth = {
+  resource: string;
+  usage: number;
+  limit: number | null;
+  utilizationPercent: number | null;
+  status: TenantWorkloadResourceStatus;
+};
+
 export type TenantWorkloadSnapshot = {
   tenantId: string;
   limits: TenantWorkloadLimits;
   usage: TenantWorkloadUsage;
+  resources: TenantWorkloadResourceHealth[];
 };
 
 export async function fetchTenantWorkload(tenantId: string): Promise<TenantWorkloadSnapshot> {

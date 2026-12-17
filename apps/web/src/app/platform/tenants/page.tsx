@@ -408,6 +408,40 @@ function formatLimit(limit: number | null): string {
   return limit === null ? "∞" : String(limit);
 }
 
+function resourceStatus(
+  snapshot: TenantWorkloadSnapshot | null,
+  resource: string,
+): string | undefined {
+  return snapshot?.resources?.find((row) => row.resource === resource)?.status;
+}
+
+function UsageLine({
+  label,
+  used,
+  limit,
+  status,
+}: {
+  label: string;
+  used: number;
+  limit: number | null;
+  status?: string;
+}) {
+  const tone =
+    status === "AT_LIMIT"
+      ? "text-rose-800"
+      : status === "NEAR_LIMIT"
+        ? "text-amber-900"
+        : "text-slate-700";
+  const suffix =
+    status === "AT_LIMIT" ? " (at limit)" : status === "NEAR_LIMIT" ? " (near limit)" : "";
+  return (
+    <div className={tone}>
+      {label}: {used} / {formatLimit(limit)}
+      {suffix}
+    </div>
+  );
+}
+
 function TenantWorkloadPanel({
   tenant,
   onClose,
@@ -479,18 +513,30 @@ function TenantWorkloadPanel({
         <p className="mt-3 text-sm text-slate-500">Loading usage…</p>
       ) : usage ? (
         <dl className="mt-3 grid gap-2 text-xs text-slate-700 sm:grid-cols-2">
-          <div>
-            Customers: {usage.customers} / {formatLimit(limits.maxCustomers)}
-          </div>
-          <div>
-            Connections: {usage.serviceConnections} / {formatLimit(limits.maxServiceConnections)}
-          </div>
-          <div>
-            Devices: {usage.devices} / {formatLimit(limits.maxDevices)}
-          </div>
-          <div>
-            Memberships: {usage.tenantMemberships} / {formatLimit(limits.maxTenantMemberships)}
-          </div>
+          <UsageLine
+            label="Customers"
+            used={usage.customers}
+            limit={limits.maxCustomers}
+            status={resourceStatus(snapshot, "customers")}
+          />
+          <UsageLine
+            label="Connections"
+            used={usage.serviceConnections}
+            limit={limits.maxServiceConnections}
+            status={resourceStatus(snapshot, "serviceConnections")}
+          />
+          <UsageLine
+            label="Devices"
+            used={usage.devices}
+            limit={limits.maxDevices}
+            status={resourceStatus(snapshot, "devices")}
+          />
+          <UsageLine
+            label="Memberships"
+            used={usage.tenantMemberships}
+            limit={limits.maxTenantMemberships}
+            status={resourceStatus(snapshot, "tenantMemberships")}
+          />
         </dl>
       ) : null}
       <form
