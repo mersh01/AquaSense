@@ -1,0 +1,187 @@
+package com.aquasense.customer;
+
+import com.aquasense.authorization.application.AuthorizationService;
+import com.aquasense.identity.application.TenantMembershipService;
+import com.aquasense.identity.application.UserIdentityService;
+import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.support.PostgresIntegrationTest;
+import com.aquasense.support.TenantTestAuthentication;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class CustomerImportIntegrationTest extends PostgresIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private TenantManagementService tenantManagementService;
+
+    @Autowired
+    private UserIdentityService userIdentityService;
+
+    @Autowired
+    private TenantMembershipService tenantMembershipService;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    private UUID tenantId;
+    private UUID otherTenantId;
+    private UUID organizationUnitId;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        tenantId = tenantManagementService
+                .create("Import Tenant", "TEN-IMP-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
+                .getId();
+        otherTenantId = tenantManagementService
+                .create("Other Import Tenant", "TEN-IMPO-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
+                .getId();
+
+        var admin = userIdentityService.findOrCreate("import-admin", "import@example.com", "Import Admin");
+        tenantMembershipService.grantMembership(tenantId, admin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
+        tenantMembershipService.grantMembership(otherTenantId, admin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
+
+        MvcResult level = mockMvc.perform(post("/api/v1/organization-levels")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Zone","code":"ZONE","depth":1}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID levelId = UUID.fromString(
+                objectMapper.readTree(level.getResponse().getContentAsString()).get("id").asText());
+
+        MvcResult unit = mockMvc.perform(post("/api/v1/organization-units")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Import Unit",
+                                  "code": "IMP-UNIT",
+                                  "levelId": "%s",
+                                  "status": "ACTIVE"
+                                }
+                                """
+                                .formatted(levelId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        organizationUnitId = UUID.fromString(
+                objectMapper.readTree(unit.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    @Test
+    void importsCustomersWithPartialErrorsAndEnforcesTenantIsolation() throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/customers/import")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "rows": [
+                                    {
+                                      "customerNumber": "IMP-001",
+                                      "customerType": "INDIVIDUAL",
+                                      "fullName": "Import One",
+                                      "connection": {
+                                        "connectionNumber": "SC-IMP-001",
+                                        "organizationUnitId": "%s",
+                                        "serviceType": "POTABLE_WATER",
+                                        "serviceAddress": "Addr 1"
+                                      }
+                                    },
+                                    {
+                                      "customerNumber": "IMP-001",
+                                      "customerType": "INDIVIDUAL",
+                                      "fullName": "Duplicate in batch"
+                                    },
+                                    {
+                                      "customerNumber": "IMP-002",
+                                      "customerType": "BUSINESS",
+                                      "fullName": "Import Two"
+                                    }
+                                  ]
+                                }
+                                """
+                                .formatted(organizationUnitId)))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertThat(body.get("submittedCount").asInt()).isEqualTo(3);
+        assertThat(body.get("successCount").asInt()).isEqualTo(2);
+        assertThat(body.get("errorCount").asInt()).isEqualTo(1);
+        assertThat(body.get("errors").get(0).get("code").asText()).isEqualTo("VALIDATION");
+        assertThat(body.get("successes").get(0).get("serviceConnectionId").asText()).isNotBlank();
+
+        mockMvc.perform(get("/api/v1/customers")
+                        .param("q", "IMP-")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andExpect(mvcResult -> {
+                    JsonNode page = objectMapper.readTree(mvcResult.getResponse().getContentAsString());
+                    assertThat(page.get("totalElements").asInt()).isEqualTo(2);
+                });
+
+        mockMvc.perform(get("/api/v1/customers")
+                        .param("q", "IMP-")
+                        .with(TenantTestAuthentication.memberOfTenant(otherTenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(otherTenantId)))
+                .andExpect(status().isOk())
+                .andExpect(mvcResult -> {
+                    JsonNode page = objectMapper.readTree(mvcResult.getResponse().getContentAsString());
+                    assertThat(page.get("totalElements").asInt()).isZero();
+                });
+
+        mockMvc.perform(post("/api/v1/customers/import")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "rows": [
+                                    {
+                                      "customerNumber": "IMP-002",
+                                      "customerType": "BUSINESS",
+                                      "fullName": "Already persisted"
+                                    }
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(mvcResult -> {
+                    JsonNode retry = objectMapper.readTree(mvcResult.getResponse().getContentAsString());
+                    assertThat(retry.get("successCount").asInt()).isZero();
+                    assertThat(retry.get("errors").get(0).get("code").asText()).isEqualTo("VALIDATION");
+                });
+    }
+}

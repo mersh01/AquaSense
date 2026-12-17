@@ -1,10 +1,13 @@
 package com.aquasense.customer.api;
 
+import com.aquasense.customer.application.CustomerImportService;
 import com.aquasense.customer.application.CustomerManagementService;
 import com.aquasense.customer.infrastructure.CustomerEntity;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Page;
@@ -22,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -31,9 +35,12 @@ public class CustomerController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final CustomerManagementService customerManagementService;
+    private final CustomerImportService customerImportService;
 
-    public CustomerController(CustomerManagementService customerManagementService) {
+    public CustomerController(
+            CustomerManagementService customerManagementService, CustomerImportService customerImportService) {
         this.customerManagementService = customerManagementService;
+        this.customerImportService = customerImportService;
     }
 
     @GetMapping
@@ -59,6 +66,16 @@ public class CustomerController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('customer.read')")
     CustomerResponse get(@PathVariable UUID customerId) {
         return CustomerResponse.from(customerManagementService.get(customerId));
+    }
+
+    @PostMapping("/import")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('customer.create')")
+    CustomerImportService.CustomerImportResult importCustomers(
+            @Valid @RequestBody CustomerImportRequest request) {
+        List<CustomerImportService.CustomerImportRow> rows = request.rows().stream()
+                .map(CustomerController::toImportRow)
+                .toList();
+        return customerImportService.importCustomers(rows);
     }
 
     @PostMapping
@@ -87,6 +104,46 @@ public class CustomerController {
                 request.status());
         return CustomerResponse.from(updated);
     }
+
+    private static CustomerImportService.CustomerImportRow toImportRow(CustomerImportRowRequest row) {
+        CustomerImportService.ConnectionImportRow connection = null;
+        if (row.connection() != null) {
+            CustomerImportConnectionRequest c = row.connection();
+            connection = new CustomerImportService.ConnectionImportRow(
+                    c.connectionNumber(), c.organizationUnitId(), c.serviceType(), c.serviceAddress());
+        }
+        return new CustomerImportService.CustomerImportRow(
+                row.customerNumber(),
+                row.customerType(),
+                row.fullName(),
+                row.phone(),
+                row.email(),
+                row.address(),
+                connection);
+    }
+
+    public record CustomerImportRequest(
+            @NotEmpty @Size(max = CustomerImportService.MAX_ROWS_PER_REQUEST) List<@Valid CustomerImportRowRequest>
+                    rows) {}
+
+    public record CustomerImportRowRequest(
+            @NotBlank @Size(max = 100) String customerNumber,
+            @NotBlank
+                    @Pattern(regexp = "INDIVIDUAL|BUSINESS|INSTITUTION|GOVERNMENT")
+                    String customerType,
+            @NotBlank @Size(max = 200) String fullName,
+            @Size(max = 30) String phone,
+            @Email @Size(max = 255) String email,
+            @Size(max = 2000) String address,
+            @Valid CustomerImportConnectionRequest connection) {}
+
+    public record CustomerImportConnectionRequest(
+            @NotBlank @Size(max = 100) String connectionNumber,
+            @NotNull UUID organizationUnitId,
+            @NotBlank
+                    @Pattern(regexp = "POTABLE_WATER|SEWER|COMBINED")
+                    String serviceType,
+            @Size(max = 2000) String serviceAddress) {}
 
     public record CreateCustomerRequest(
             @NotBlank @Size(max = 100) String customerNumber,

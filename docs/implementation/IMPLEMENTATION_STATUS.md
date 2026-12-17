@@ -128,8 +128,10 @@
 
 | Check | Result (2026-12-17) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (195 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (196 tests) |
 | Web `typecheck` | **Passed** (platform tenant quota panel) |
+
+- **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import`; row-level validation, tenant-scoped duplicate detection, optional connection per row; `CustomerImportIntegrationTest`.
 
 ## Next tasks (finishable in code; hardware/payment = configure later per OPEN_QUESTIONS)
 
