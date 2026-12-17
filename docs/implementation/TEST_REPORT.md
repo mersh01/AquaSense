@@ -7,6 +7,8 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export v4 + KI-06 maintenance/inventory RLS, **178 tests**) |
+| Web | `npm run typecheck` | `apps/web` (2026-12-17, workload resource health types) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, KI-06 payment_transactions RLS, **175 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-005 workload health + KI-06 alerts RLS, **174 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-17, workload status badges) | **PASS** |

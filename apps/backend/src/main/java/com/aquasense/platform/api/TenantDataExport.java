@@ -1,6 +1,8 @@
 package com.aquasense.platform.api;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,9 +23,11 @@ public record TenantDataExport(
         ExportCollection<ServiceConnectionExport> serviceConnections,
         ExportCollection<DeviceExport> devices,
         ExportCollection<SupportTicketExport> supportTickets,
+        ExportCollection<InvoiceExport> invoices,
+        ExportCollection<WorkOrderExport> workOrders,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 3;
+    public static final int CURRENT_FORMAT_VERSION = 4;
 
     public record TenantExportSection(
             UUID id,
@@ -98,6 +102,29 @@ public record TenantDataExport(
             String subject,
             String priority,
             String status
+    ) {}
+
+    public record InvoiceExport(
+            UUID id,
+            String invoiceNumber,
+            UUID customerId,
+            UUID serviceConnectionId,
+            UUID billingPeriodId,
+            String status,
+            LocalDate issueDate,
+            LocalDate dueDate,
+            BigDecimal subtotal,
+            BigDecimal totalAmount,
+            BigDecimal paidAmount,
+            String currencyCode
+    ) {}
+
+    public record WorkOrderExport(
+            UUID id,
+            UUID maintenanceRequestId,
+            UUID organizationUnitId,
+            String status,
+            Instant scheduledAt
     ) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}

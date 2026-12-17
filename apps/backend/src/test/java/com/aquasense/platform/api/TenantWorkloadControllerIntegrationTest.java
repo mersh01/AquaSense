@@ -49,7 +49,10 @@ class TenantWorkloadControllerIntegrationTest extends PostgresIntegrationTest {
                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tenantId").value(tenantId.toString()))
-                .andExpect(jsonPath("$.usage.customers").value(0));
+                .andExpect(jsonPath("$.usage.customers").value(0))
+                .andExpect(jsonPath("$.resources.length()").value(4))
+                .andExpect(jsonPath("$.resources[0].resource").value("customers"))
+                .andExpect(jsonPath("$.resources[0].status").value("OK"));
     }
 
     @Test

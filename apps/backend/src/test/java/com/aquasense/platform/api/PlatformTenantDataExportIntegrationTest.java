@@ -133,6 +133,41 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         UUID connectionId = UUID.fromString(
                 objectMapper.readTree(connection.getResponse().getContentAsString()).get("id").asText());
 
+        MvcResult maintenanceRequest = mockMvc.perform(post("/api/v1/maintenance/requests")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "serviceConnectionId": "%s",
+                                  "issueType": "LEAK",
+                                  "description": "Export bundle maintenance request",
+                                  "priority": "NORMAL"
+                                }
+                                """
+                                .formatted(connectionId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID maintenanceRequestId = UUID.fromString(objectMapper
+                .readTree(maintenanceRequest.getResponse().getContentAsString())
+                .get("id")
+                .asText());
+
+        mockMvc.perform(post("/api/v1/maintenance/work-orders")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "maintenanceRequestId": "%s",
+                                  "notes": "Export bundle work order"
+                                }
+                                """
+                                .formatted(maintenanceRequestId)))
+                .andExpect(status().isCreated());
+
         mockMvc.perform(post("/api/v1/support/tickets")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -189,7 +224,11 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .isEqualTo("Export ticket");
         assertThat(root.get("recordCounts").get("devices").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("support_tickets").asLong()).isEqualTo(1);
+        assertThat(root.get("invoices").get("totalCount").asInt()).isZero();
+        assertThat(root.get("workOrders").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("workOrders").get("items").get(0).get("status").asText()).isEqualTo("SCHEDULED");
         assertThat(root.get("recordCounts").get("invoices").asLong()).isZero();
+        assertThat(root.get("recordCounts").get("work_orders").asLong()).isEqualTo(1);
     }
 
     @Test

@@ -221,6 +221,42 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(listPaymentProviderReferencesAsAppUser(tenantB)).containsExactly("RCPT-RLS-B");
     }
 
+    @Test
+    void workOrdersTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID workOrderA = createWorkOrder(tenantA, tenantALevelId, "WO-A");
+        UUID workOrderB = createWorkOrder(tenantB, tenantBLevelId, "WO-B");
+
+        assertThat(countWorkOrdersAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countWorkOrdersAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countWorkOrdersAsAppUser(null)).isZero();
+        assertThat(listWorkOrderIdsAsAppUser(tenantA)).containsExactly(workOrderA);
+        assertThat(listWorkOrderIdsAsAppUser(tenantB)).containsExactly(workOrderB);
+    }
+
+    @Test
+    void maintenanceRequestsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID requestA = createMaintenanceRequest(tenantA, tenantALevelId, "MR-A");
+        UUID requestB = createMaintenanceRequest(tenantB, tenantBLevelId, "MR-B");
+
+        assertThat(countMaintenanceRequestsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countMaintenanceRequestsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countMaintenanceRequestsAsAppUser(null)).isZero();
+        assertThat(listMaintenanceRequestIdsAsAppUser(tenantA)).containsExactly(requestA);
+        assertThat(listMaintenanceRequestIdsAsAppUser(tenantB)).containsExactly(requestB);
+    }
+
+    @Test
+    void inventoryItemsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        registerInventoryItem(tenantA, "ITEM-RLS-A");
+        registerInventoryItem(tenantB, "ITEM-RLS-B");
+
+        assertThat(countInventoryItemsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countInventoryItemsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countInventoryItemsAsAppUser(null)).isZero();
+        assertThat(listInventoryItemCodesAsAppUser(tenantA)).containsExactly("ITEM-RLS-A");
+        assertThat(listInventoryItemCodesAsAppUser(tenantB)).containsExactly("ITEM-RLS-B");
+    }
+
     private record CustomerConnectionIds(UUID customerId, UUID connectionId) {}
 
     private record IssuedInvoice(UUID id, UUID customerId, String invoiceNumber, String totalAmount) {}
@@ -459,6 +495,141 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return subjects;
+        }
+    }
+
+    private UUID createMaintenanceRequest(UUID tenantId, UUID levelId, String tag) throws Exception {
+        CustomerConnectionIds connectionIds = createServiceConnectionReturningIds(tenantId, levelId, "MR-" + tag);
+        MvcResult result = mockMvc.perform(post("/api/v1/maintenance/requests")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "serviceConnectionId": "%s",
+                                  "issueType": "LEAK",
+                                  "description": "RLS maintenance %s",
+                                  "priority": "NORMAL"
+                                }
+                                """
+                                .formatted(connectionIds.connectionId(), tag)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private UUID createWorkOrder(UUID tenantId, UUID levelId, String tag) throws Exception {
+        UUID requestId = createMaintenanceRequest(tenantId, levelId, tag);
+        MvcResult result = mockMvc.perform(post("/api/v1/maintenance/work-orders")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "maintenanceRequestId": "%s",
+                                  "notes": "RLS work order %s"
+                                }
+                                """
+                                .formatted(requestId, tag)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void registerInventoryItem(UUID tenantId, String itemCode) throws Exception {
+        mockMvc.perform(post("/api/v1/inventory/items")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "itemCode": "%s",
+                                  "name": "RLS item %s",
+                                  "category": "METER",
+                                  "unitOfMeasure": "EACH",
+                                  "tracksSerial": false,
+                                  "minimumStock": 0
+                                }
+                                """
+                                .formatted(itemCode, itemCode)))
+                .andExpect(status().isCreated());
+    }
+
+    private int countWorkOrdersAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM work_orders")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<UUID> listWorkOrderIdsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<UUID> ids = new ArrayList<>();
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT id FROM work_orders ORDER BY id")) {
+                while (rs.next()) {
+                    ids.add(rs.getObject("id", UUID.class));
+                }
+            }
+            return ids;
+        }
+    }
+
+    private int countMaintenanceRequestsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT count(*) FROM maintenance_requests")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<UUID> listMaintenanceRequestIdsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<UUID> ids = new ArrayList<>();
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT id FROM maintenance_requests ORDER BY id")) {
+                while (rs.next()) {
+                    ids.add(rs.getObject("id", UUID.class));
+                }
+            }
+            return ids;
+        }
+    }
+
+    private int countInventoryItemsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM inventory_items")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listInventoryItemCodesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> codes = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT item_code FROM inventory_items ORDER BY item_code")) {
+                while (rs.next()) {
+                    codes.add(rs.getString(1));
+                }
+            }
+            return codes;
         }
     }
 

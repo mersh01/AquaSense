@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +54,8 @@ public class TenantDataExportService {
                 loadServiceConnections(limited),
                 loadDevices(limited),
                 loadSupportTickets(limited),
+                loadInvoices(limited),
+                loadWorkOrders(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -246,6 +249,59 @@ public class TenantDataExportService {
                                 rs.getString("subject"),
                                 rs.getString("priority"),
                                 rs.getString("status")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.InvoiceExport> loadInvoices(MapSqlParameterSource params) {
+        long total = countTable("invoices", params.getValue("tenantId"));
+        List<TenantDataExport.InvoiceExport> items = jdbc.query(
+                """
+                        SELECT id, invoice_number, customer_id, service_connection_id, billing_period_id,
+                               status, issue_date, due_date, subtotal, total_amount, paid_amount, currency_code
+                        FROM invoices
+                        WHERE tenant_id = :tenantId
+                        ORDER BY invoice_number
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.InvoiceExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("invoice_number"),
+                                rs.getObject("customer_id", UUID.class),
+                                rs.getObject("service_connection_id", UUID.class),
+                                rs.getObject("billing_period_id", UUID.class),
+                                rs.getString("status"),
+                                rs.getObject("issue_date", LocalDate.class),
+                                rs.getObject("due_date", LocalDate.class),
+                                rs.getBigDecimal("subtotal"),
+                                rs.getBigDecimal("total_amount"),
+                                rs.getBigDecimal("paid_amount"),
+                                rs.getString("currency_code")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.WorkOrderExport> loadWorkOrders(
+            MapSqlParameterSource params) {
+        long total = countTable("work_orders", params.getValue("tenantId"));
+        List<TenantDataExport.WorkOrderExport> items = jdbc.query(
+                """
+                        SELECT id, maintenance_request_id, organization_unit_id, status, scheduled_at
+                        FROM work_orders
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at NULLS LAST, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.WorkOrderExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("maintenance_request_id", UUID.class),
+                                rs.getObject("organization_unit_id", UUID.class),
+                                rs.getString("status"),
+                                rs.getTimestamp("scheduled_at") != null
+                                        ? rs.getTimestamp("scheduled_at").toInstant()
+                                        : null));
         return collection(total, items);
     }
 
