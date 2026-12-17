@@ -288,6 +288,22 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void paymentRefundAllocationsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        IssuedInvoice invoiceA = issueInvoice(tenantA, tenantALevelId, "RFDA-A");
+        IssuedInvoice invoiceB = issueInvoice(tenantB, tenantBLevelId, "RFDA-B");
+        UUID paymentA = recordManualPaymentReturningId(tenantA, invoiceA, "RCPT-RFDA-A", "idem-rfda-a");
+        UUID paymentB = recordManualPaymentReturningId(tenantB, invoiceB, "RCPT-RFDA-B", "idem-rfda-b");
+        UUID refundA = createPaymentRefundReturningId(tenantA, paymentA, invoiceA.id(), "1.00", "idem-rfda-refund-a");
+        UUID refundB = createPaymentRefundReturningId(tenantB, paymentB, invoiceB.id(), "1.00", "idem-rfda-refund-b");
+
+        assertThat(countPaymentRefundAllocationsForRefundAsAppUser(null, refundA)).isZero();
+        assertThat(countPaymentRefundAllocationsForRefundAsAppUser(tenantA, refundA)).isEqualTo(1);
+        assertThat(countPaymentRefundAllocationsForRefundAsAppUser(tenantB, refundB)).isEqualTo(1);
+        assertThat(countPaymentRefundAllocationsForRefundAsAppUser(tenantA, refundB)).isZero();
+        assertThat(countPaymentRefundAllocationsForRefundAsAppUser(tenantB, refundA)).isZero();
+    }
+
+    @Test
     void workOrdersTableIsolatedUnderAquasenseAppRole() throws Exception {
         UUID workOrderA = createWorkOrder(tenantA, tenantALevelId, "WO-A");
         UUID workOrderB = createWorkOrder(tenantB, tenantBLevelId, "WO-B");
@@ -1794,6 +1810,20 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
             setTenantOnConnection(connection, tenantId);
             try (PreparedStatement ps =
                     connection.prepareStatement("SELECT count(*) FROM payment_refunds WHERE id = ?")) {
+                ps.setObject(1, refundId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
+    }
+
+    private int countPaymentRefundAllocationsForRefundAsAppUser(UUID tenantId, UUID refundId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "SELECT count(*) FROM payment_refund_allocations WHERE payment_refund_id = ?")) {
                 ps.setObject(1, refundId);
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();

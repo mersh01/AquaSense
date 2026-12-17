@@ -487,6 +487,10 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(new java.math.BigDecimal(root.get("paymentRefunds").get("items").get(0).get("amount").asText()))
                 .isEqualByComparingTo("1.00");
         assertThat(root.get("recordCounts").get("payment_refunds").asLong()).isEqualTo(1);
+        assertThat(root.get("paymentRefundAllocations").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("paymentRefundAllocations").get("items").get(0).get("invoiceId").asText())
+                .isNotBlank();
+        assertThat(root.get("recordCounts").get("payment_refund_allocations").asLong()).isEqualTo(1);
     }
 
     @Test
