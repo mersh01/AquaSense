@@ -762,6 +762,11 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         JsonNode root = objectMapper.readTree(result.getResponse().getContentAsByteArray());
         assertThat(root.get("formatVersion").asInt()).isEqualTo(TenantDataExport.CURRENT_FORMAT_VERSION);
         assertThat(root.get("tenant").get("id").asText()).isEqualTo(tenantId.toString());
+        assertThat(root.get("recordCounts").get("customers").asLong()).isEqualTo(1);
+        assertThat(root.get("recordCounts").get("customer_accounts").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("recordCounts").get("organization_levels").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("recordCounts").get("organization_units").asLong()).isEqualTo(1);
+        assertThat(root.get("recordCounts").get("tenant_settings").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("customers").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("customers").get("items").get(0).get("customerNumber").asText())
                 .isEqualTo("CUS-EXP");

@@ -102,6 +102,23 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void tenantSettingsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        assertThat(countTenantSettingsAsAppUser(tenantA)).isGreaterThanOrEqualTo(1);
+        assertThat(countTenantSettingsAsAppUser(tenantB)).isGreaterThanOrEqualTo(1);
+        assertThat(countTenantSettingsAsAppUser(null)).isZero();
+    }
+
+    @Test
+    void organizationLevelRulesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        createChildLevel(tenantA, tenantALevelId, "Woreda A", "WORD-A", 2);
+        createChildLevel(tenantB, tenantBLevelId, "Woreda B", "WORD-B", 2);
+
+        assertThat(countOrganizationLevelRulesAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countOrganizationLevelRulesAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countOrganizationLevelRulesAsAppUser(null)).isZero();
+    }
+
+    @Test
     void customersTableIsolatedUnderAquasenseAppRole() throws Exception {
         createCustomer(tenantA, "CUS-A");
         createCustomer(tenantB, "CUS-B");
@@ -2696,5 +2713,46 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 .andExpect(status().isCreated())
                 .andReturn();
         return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void createChildLevel(UUID tenantId, UUID parentLevelId, String name, String code, int depth)
+            throws Exception {
+        mockMvc.perform(post("/api/v1/organization-levels")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "%s",
+                                  "code": "%s",
+                                  "depth": %d,
+                                  "allowedParentLevelIds": ["%s"]
+                                }
+                                """
+                                .formatted(name, code, depth, parentLevelId)))
+                .andExpect(status().isCreated());
+    }
+
+    private int countTenantSettingsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM tenant_settings")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countOrganizationLevelRulesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM organization_level_rules")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
     }
 }

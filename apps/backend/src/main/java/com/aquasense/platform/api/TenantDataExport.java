@@ -64,7 +64,7 @@ public record TenantDataExport(
         ExportCollection<TenantAuditLogExport> tenantAuditLogs,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 35;
+    public static final int CURRENT_FORMAT_VERSION = 36;
 
     public record TenantExportSection(
             UUID id,

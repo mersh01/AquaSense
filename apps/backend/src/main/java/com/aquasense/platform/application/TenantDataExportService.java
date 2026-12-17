@@ -1297,6 +1297,12 @@ public class TenantDataExportService {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
                 List.of(
+                        "customers",
+                        "customer_accounts",
+                        "organization_levels",
+                        "organization_units",
+                        "organization_level_rules",
+                        "tenant_settings",
                         "devices",
                         "device_installations",
                         "service_connections",
