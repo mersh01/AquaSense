@@ -6,6 +6,8 @@ import {
   createPlatformTenant,
   exportPlatformTenant,
   fetchPlatformPublicInfo,
+  getPlatformTenantWorkload,
+  updatePlatformTenantQuotas,
   rejectTenantLifecycleRequest,
   listPendingTenantLifecycleRequests,
   listPlatformTenants,
@@ -13,6 +15,8 @@ import {
   suspendPlatformTenant,
   type PlatformTenant,
   type TenantLifecycleRequest,
+  type TenantWorkloadLimits,
+  type TenantWorkloadSnapshot,
 } from "@/lib/api/platform-tenants";
 import { getNationalIndicatorsAsPlatformOperator } from "@/lib/api/reports";
 import Link from "next/link";
@@ -32,6 +36,7 @@ export default function PlatformTenantsPage() {
   const [createTimezone, setCreateTimezone] = useState("Africa/Addis_Ababa");
   const [createCurrency, setCreateCurrency] = useState("ETB");
   const [creating, setCreating] = useState(false);
+  const [workloadTenant, setWorkloadTenant] = useState<PlatformTenant | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -339,6 +344,11 @@ export default function PlatformTenantsPage() {
                         label="Export JSON"
                         onClick={() => void downloadExport(tenant)}
                       />
+                      <ActionButton
+                        disabled={actingId === tenant.id}
+                        label="Quotas"
+                        onClick={() => setWorkloadTenant(tenant)}
+                      />
                     </div>
                   </td>
                 </tr>
@@ -347,6 +357,14 @@ export default function PlatformTenantsPage() {
           </table>
         </section>
       )}
+
+      {workloadTenant ? (
+        <TenantWorkloadPanel
+          tenant={workloadTenant}
+          onClose={() => setWorkloadTenant(null)}
+          onError={(message) => setError(message)}
+        />
+      ) : null}
 
       <PlatformNationalPreview />
     </div>
@@ -383,6 +401,166 @@ function ActionButton({
     >
       {label}
     </button>
+  );
+}
+
+function formatLimit(limit: number | null): string {
+  return limit === null ? "∞" : String(limit);
+}
+
+function TenantWorkloadPanel({
+  tenant,
+  onClose,
+  onError,
+}: {
+  tenant: PlatformTenant;
+  onClose: () => void;
+  onError: (message: string) => void;
+}) {
+  const [snapshot, setSnapshot] = useState<TenantWorkloadSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [limits, setLimits] = useState<TenantWorkloadLimits>({
+    maxCustomers: null,
+    maxServiceConnections: null,
+    maxDevices: null,
+    maxTenantMemberships: null,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    void getPlatformTenantWorkload(tenant.id)
+      .then((data) => {
+        if (!cancelled) {
+          setSnapshot(data);
+          setLimits(data.limits);
+        }
+      })
+      .catch((e) => onError(e instanceof Error ? e.message : "Failed to load workload"))
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenant.id, onError]);
+
+  async function saveQuotas() {
+    setSaving(true);
+    try {
+      const updated = await updatePlatformTenantQuotas(tenant.id, limits);
+      setLimits(updated);
+      const fresh = await getPlatformTenantWorkload(tenant.id);
+      setSnapshot(fresh);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Failed to save quotas");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const usage = snapshot?.usage;
+
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-medium text-slate-900">
+          Workload quotas — {tenant.name}{" "}
+          <span className="font-mono text-xs text-slate-500">{tenant.code}</span>
+        </h2>
+        <button type="button" className="text-xs text-sky-700 hover:underline" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      {loading ? (
+        <p className="mt-3 text-sm text-slate-500">Loading usage…</p>
+      ) : usage ? (
+        <dl className="mt-3 grid gap-2 text-xs text-slate-700 sm:grid-cols-2">
+          <div>
+            Customers: {usage.customers} / {formatLimit(limits.maxCustomers)}
+          </div>
+          <div>
+            Connections: {usage.serviceConnections} / {formatLimit(limits.maxServiceConnections)}
+          </div>
+          <div>
+            Devices: {usage.devices} / {formatLimit(limits.maxDevices)}
+          </div>
+          <div>
+            Memberships: {usage.tenantMemberships} / {formatLimit(limits.maxTenantMemberships)}
+          </div>
+        </dl>
+      ) : null}
+      <form
+        className="mt-4 grid gap-3 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void saveQuotas();
+        }}
+      >
+        <QuotaField
+          label="Max customers"
+          value={limits.maxCustomers}
+          onChange={(v) => setLimits((prev) => ({ ...prev, maxCustomers: v }))}
+        />
+        <QuotaField
+          label="Max service connections"
+          value={limits.maxServiceConnections}
+          onChange={(v) => setLimits((prev) => ({ ...prev, maxServiceConnections: v }))}
+        />
+        <QuotaField
+          label="Max devices"
+          value={limits.maxDevices}
+          onChange={(v) => setLimits((prev) => ({ ...prev, maxDevices: v }))}
+        />
+        <QuotaField
+          label="Max memberships"
+          value={limits.maxTenantMemberships}
+          onChange={(v) => setLimits((prev) => ({ ...prev, maxTenantMemberships: v }))}
+        />
+        <p className="sm:col-span-2 text-xs text-slate-500">
+          Leave a field blank for unlimited. Limits apply on create; tenant admins cannot change quotas
+          from tenant settings.
+        </p>
+        <div className="sm:col-span-2">
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+          >
+            {saving ? "Saving…" : "Save quotas"}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function QuotaField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number | null;
+  onChange: (value: number | null) => void;
+}) {
+  return (
+    <label className="block text-xs text-slate-600">
+      {label}
+      <input
+        type="number"
+        min={0}
+        value={value === null ? "" : value}
+        onChange={(e) => {
+          const raw = e.target.value.trim();
+          onChange(raw === "" ? null : Number(raw));
+        }}
+        className="mt-1 w-full rounded-md border border-slate-200 px-2 py-1.5 text-sm"
+      />
+    </label>
   );
 }
 

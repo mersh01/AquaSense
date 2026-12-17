@@ -126,6 +126,22 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(listServiceConnectionNumbersAsAppUser(tenantB)).containsExactly("CONN-B");
     }
 
+    @Test
+    void supportTicketsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        CustomerConnectionIds idsA = createServiceConnectionReturningIds(tenantA, tenantALevelId, "CONN-A");
+        CustomerConnectionIds idsB = createServiceConnectionReturningIds(tenantB, tenantBLevelId, "CONN-B");
+        createSupportTicket(tenantA, idsA.customerId(), idsA.connectionId(), "SUBJ-A");
+        createSupportTicket(tenantB, idsB.customerId(), idsB.connectionId(), "SUBJ-B");
+
+        assertThat(countSupportTicketsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countSupportTicketsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countSupportTicketsAsAppUser(null)).isZero();
+        assertThat(listSupportTicketSubjectsAsAppUser(tenantA)).containsExactly("SUBJ-A");
+        assertThat(listSupportTicketSubjectsAsAppUser(tenantB)).containsExactly("SUBJ-B");
+    }
+
+    private record CustomerConnectionIds(UUID customerId, UUID connectionId) {}
+
     private int countCustomersAsAppUser(UUID tenantId) throws Exception {
         try (Connection connection = appConnection()) {
             setTenantOnConnection(connection, tenantId);
@@ -198,7 +214,52 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         }
     }
 
-    private void createServiceConnection(UUID tenantId, UUID levelId, String connectionNumber) throws Exception {
+    private int countSupportTicketsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM support_tickets")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listSupportTicketSubjectsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> subjects = new ArrayList<>();
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT subject FROM support_tickets ORDER BY subject")) {
+                while (rs.next()) {
+                    subjects.add(rs.getString(1));
+                }
+            }
+            return subjects;
+        }
+    }
+
+    private void createSupportTicket(UUID tenantId, UUID customerId, UUID connectionId, String subject) throws Exception {
+        mockMvc.perform(post("/api/v1/support/tickets")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%s",
+                                  "serviceConnectionId": "%s",
+                                  "category": "BILLING",
+                                  "subject": "%s",
+                                  "description": "RLS isolation test",
+                                  "priority": "NORMAL"
+                                }
+                                """
+                                .formatted(customerId, connectionId, subject)))
+                .andExpect(status().isCreated());
+    }
+
+    private CustomerConnectionIds createServiceConnectionReturningIds(
+            UUID tenantId, UUID levelId, String connectionNumber) throws Exception {
         UUID orgUnitId = createOrganizationUnit(tenantId, levelId, "Unit-" + connectionNumber, "UNIT-" + connectionNumber);
         UUID customerId = createCustomerReturningId(tenantId, "CUS-" + connectionNumber);
         MvcResult accounts = mockMvc.perform(get("/api/v1/customers/{id}/accounts", customerId)
@@ -211,7 +272,7 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 .get(0)
                 .get("id")
                 .asText());
-        mockMvc.perform(post("/api/v1/service-connections")
+        MvcResult connectionResult = mockMvc.perform(post("/api/v1/service-connections")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -227,7 +288,17 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                                 }
                                 """
                                 .formatted(customerId, accountId, orgUnitId, connectionNumber)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID connectionId = UUID.fromString(objectMapper
+                .readTree(connectionResult.getResponse().getContentAsString())
+                .get("id")
+                .asText());
+        return new CustomerConnectionIds(customerId, connectionId);
+    }
+
+    private void createServiceConnection(UUID tenantId, UUID levelId, String connectionNumber) throws Exception {
+        createServiceConnectionReturningIds(tenantId, levelId, connectionNumber);
     }
 
     private UUID createCustomerReturningId(UUID tenantId, String customerNumber) throws Exception {

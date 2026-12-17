@@ -75,6 +75,24 @@ class TenantWorkloadQuotaIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     @WithMockUser(roles = "PLATFORM_OPERATOR")
+    void tenantAdminCannotPatchQuotasViaTenantSettings() throws Exception {
+        mockMvc.perform(patch("/api/v1/tenant/settings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "settings": {
+                                    "quotas": { "maxCustomers": 999999 }
+                                  }
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(roles = "PLATFORM_OPERATOR")
     void customerCreateRejectedWhenQuotaExceeded() throws Exception {
         mockMvc.perform(patch("/api/v1/platform/tenants/{id}/quotas", tenantId)
                         .with(csrf())

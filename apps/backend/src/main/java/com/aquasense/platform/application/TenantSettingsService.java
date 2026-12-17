@@ -38,7 +38,7 @@ public class TenantSettingsService {
         for (Map.Entry<String, Map<String, Object>> entry : updates.entrySet()) {
             validateSettingKey(entry.getKey());
             if (TenantSettingsDefaults.KEY_QUOTAS.equals(entry.getKey())) {
-                throw new IllegalArgumentException("Workload quotas are managed by platform operators");
+                throw new TenantSettingsPolicyException("Workload quotas are managed by platform operators");
             }
             TenantSettingsEntity entity = tenantSettingsRepository
                     .findByTenantIdAndSettingKey(tenantId, entry.getKey())

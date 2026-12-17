@@ -53,6 +53,48 @@ export type CreatePlatformTenantInput = {
   currencyCode: string;
 };
 
+export type TenantWorkloadLimits = {
+  maxCustomers: number | null;
+  maxServiceConnections: number | null;
+  maxDevices: number | null;
+  maxTenantMemberships: number | null;
+};
+
+export type TenantWorkloadUsage = {
+  customers: number;
+  serviceConnections: number;
+  devices: number;
+  tenantMemberships: number;
+};
+
+export type TenantWorkloadSnapshot = {
+  tenantId: string;
+  limits: TenantWorkloadLimits;
+  usage: TenantWorkloadUsage;
+};
+
+export async function getPlatformTenantWorkload(id: string): Promise<TenantWorkloadSnapshot> {
+  const res = await platformFetch(`/${id}/workload`);
+  if (!res.ok) {
+    throw new Error(`Failed to load workload (${res.status})`);
+  }
+  return res.json() as Promise<TenantWorkloadSnapshot>;
+}
+
+export async function updatePlatformTenantQuotas(
+  id: string,
+  limits: TenantWorkloadLimits,
+): Promise<TenantWorkloadLimits> {
+  const res = await platformFetch(`/${id}/quotas`, {
+    method: "PATCH",
+    body: JSON.stringify(limits),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to update quotas (${res.status})`);
+  }
+  return res.json() as Promise<TenantWorkloadLimits>;
+}
+
 export async function exportPlatformTenant(id: string): Promise<Blob> {
   const res = await platformFetch(`/${id}/export`, { method: "GET" });
   if (!res.ok) {
