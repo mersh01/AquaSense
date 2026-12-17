@@ -86,6 +86,7 @@ public class TenantDataExportService {
                 loadInventoryItems(limited),
                 loadStockLocations(limited),
                 loadStockBalances(limited),
+                loadServiceBoundaries(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -1076,6 +1077,37 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.ServiceBoundaryExport> loadServiceBoundaries(
+            MapSqlParameterSource params) {
+        long total = countTable("service_boundaries", params.getValue("tenantId"));
+        List<TenantDataExport.ServiceBoundaryExport> items = jdbc.query(
+                """
+                        SELECT id, organization_unit_id, name, boundary_geojson::text AS boundary_geojson,
+                               created_at, updated_at
+                        FROM service_boundaries
+                        WHERE tenant_id = :tenantId
+                        ORDER BY updated_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) -> {
+                    try {
+                        Map<String, Object> geojson =
+                                objectMapper.readValue(rs.getString("boundary_geojson"), JSON_MAP);
+                        return new TenantDataExport.ServiceBoundaryExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("organization_unit_id", UUID.class),
+                                rs.getString("name"),
+                                geojson,
+                                rs.getTimestamp("created_at").toInstant(),
+                                rs.getTimestamp("updated_at").toInstant());
+                    } catch (Exception ex) {
+                        throw new IllegalStateException("Failed to parse service boundary GeoJSON", ex);
+                    }
+                });
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -1114,7 +1146,8 @@ public class TenantDataExportService {
                         "stock_movements",
                         "inventory_items",
                         "stock_locations",
-                        "stock_balances")) {
+                        "stock_balances",
+                        "service_boundaries")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;

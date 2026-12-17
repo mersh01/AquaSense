@@ -404,6 +404,20 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void serviceBoundariesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID unitA = createOrganizationUnit(tenantA, tenantALevelId, "Boundary org A", "BND-ORG-A");
+        UUID unitB = createOrganizationUnit(tenantB, tenantBLevelId, "Boundary org B", "BND-ORG-B");
+        createServiceBoundary(tenantA, unitA, "Boundary RLS A");
+        createServiceBoundary(tenantB, unitB, "Boundary RLS B");
+
+        assertThat(countServiceBoundariesAsAppUser(null)).isZero();
+        assertThat(countServiceBoundariesAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countServiceBoundariesAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(listServiceBoundaryNamesAsAppUser(tenantA)).containsExactly("Boundary RLS A");
+        assertThat(listServiceBoundaryNamesAsAppUser(tenantB)).containsExactly("Boundary RLS B");
+    }
+
+    @Test
     void geographicAssetLocationHistoryTableIsolatedUnderAquasenseAppRole() throws Exception {
         UUID assetA = createGeographicAssetReturningId(tenantA, tenantALevelId, "GLH-A", "Asset GLH A");
         UUID assetB = createGeographicAssetReturningId(tenantB, tenantBLevelId, "GLH-B", "Asset GLH B");
@@ -1138,6 +1152,50 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 .andExpect(status().isCreated())
                 .andReturn();
         return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void createServiceBoundary(UUID tenantId, UUID organizationUnitId, String name) throws Exception {
+        mockMvc.perform(post("/api/v1/gis/service-boundaries")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "organizationUnitId": "%s",
+                                  "name": "%s",
+                                  "boundaryGeojson": {
+                                    "type": "Polygon",
+                                    "coordinates": [[[38.74,9.03],[38.75,9.03],[38.75,9.04],[38.74,9.04],[38.74,9.03]]]
+                                  }
+                                }
+                                """
+                                .formatted(organizationUnitId, name)))
+                .andExpect(status().isCreated());
+    }
+
+    private int countServiceBoundariesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM service_boundaries")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listServiceBoundaryNamesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> names = new ArrayList<>();
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT name FROM service_boundaries ORDER BY name")) {
+                while (rs.next()) {
+                    names.add(rs.getString(1));
+                }
+            }
+            return names;
+        }
     }
 
     private void createGeographicAsset(UUID tenantId, UUID levelId, String unitCode, String assetName) throws Exception {

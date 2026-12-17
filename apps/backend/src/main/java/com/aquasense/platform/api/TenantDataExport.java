@@ -55,9 +55,10 @@ public record TenantDataExport(
         ExportCollection<InventoryItemExport> inventoryItems,
         ExportCollection<StockLocationExport> stockLocations,
         ExportCollection<StockBalanceExport> stockBalances,
+        ExportCollection<ServiceBoundaryExport> serviceBoundaries,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 28;
+    public static final int CURRENT_FORMAT_VERSION = 29;
 
     public record TenantExportSection(
             UUID id,
@@ -403,6 +404,14 @@ public record TenantDataExport(
             UUID inventoryItemId,
             UUID stockLocationId,
             BigDecimal quantityOnHand,
+            Instant updatedAt) {}
+
+    public record ServiceBoundaryExport(
+            UUID id,
+            UUID organizationUnitId,
+            String name,
+            Map<String, Object> boundaryGeojson,
+            Instant createdAt,
             Instant updatedAt) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}

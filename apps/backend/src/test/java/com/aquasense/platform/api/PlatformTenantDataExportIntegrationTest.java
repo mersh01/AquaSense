@@ -286,6 +286,24 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .readTree(gisAsset.getResponse().getContentAsString())
                 .get("id")
                 .asText());
+        mockMvc.perform(post("/api/v1/gis/service-boundaries")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "organizationUnitId": "%s",
+                                  "name": "Export service boundary",
+                                  "boundaryGeojson": {
+                                    "type": "Polygon",
+                                    "coordinates": [[[38.74,9.03],[38.75,9.03],[38.75,9.04],[38.74,9.04],[38.74,9.03]]]
+                                  }
+                                }
+                                """
+                                .formatted(orgUnitId)))
+                .andExpect(status().isCreated());
+
         mockMvc.perform(patch("/api/v1/gis/assets/{id}/location", geographicAssetId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -759,6 +777,12 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("recordCounts").get("inventory_items").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("recordCounts").get("stock_locations").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("recordCounts").get("stock_balances").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("serviceBoundaries").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("serviceBoundaries").get("items").get(0).get("name").asText())
+                .isEqualTo("Export service boundary");
+        assertThat(root.get("serviceBoundaries").get("items").get(0).get("boundaryGeojson").get("type").asText())
+                .isEqualTo("Polygon");
+        assertThat(root.get("recordCounts").get("service_boundaries").asLong()).isEqualTo(1);
     }
 
     @Test
