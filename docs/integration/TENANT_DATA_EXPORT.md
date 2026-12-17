@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **38** (v37 was not released). Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **39**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -27,6 +27,9 @@ Current **`formatVersion`** is **38** (v37 was not released). Consumers should r
 | `invoiceAdjustments` | Credit/debit adjustments (type, amount, reason, status; no user ids) |
 | `workOrders` | Work order summary |
 | `workOrderStatusHistory` | Work order status transitions (no user ids) |
+| `workOrderFieldEvidence` | Field inspection/installation notes and timestamps (no recorder user id) |
+| `workOrderEvidencePhotos` | Photo storage URI and caption per evidence row |
+| `workOrderPartsUsed` | Parts issued from inventory for a work order (quantity, movement link) |
 | `paymentTransactions` | Verified manual / provider payment headers |
 | `paymentRefunds` | Refund amount, reason, status (no user ids) |
 | `paymentRefundAllocations` | Reversed invoice amounts per refund |

@@ -78,6 +78,9 @@ public class TenantDataExportService {
                 loadPaymentReconciliations(limited),
                 loadSupportTicketLinks(limited),
                 loadWorkOrderStatusHistory(limited),
+                loadWorkOrderFieldEvidence(limited),
+                loadWorkOrderEvidencePhotos(limited),
+                loadWorkOrderPartsUsed(limited),
                 loadAlertHistory(limited),
                 loadPreventiveMaintenanceSchedules(limited),
                 loadMeterReadingCorrections(limited),
@@ -872,6 +875,75 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.WorkOrderFieldEvidenceExport>
+            loadWorkOrderFieldEvidence(MapSqlParameterSource params) {
+        long total = countTable("work_order_field_evidence", params.getValue("tenantId"));
+        List<TenantDataExport.WorkOrderFieldEvidenceExport> items = jdbc.query(
+                """
+                        SELECT id, work_order_id, inspection_notes, installation_details, recorded_at
+                        FROM work_order_field_evidence
+                        WHERE tenant_id = :tenantId
+                        ORDER BY recorded_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.WorkOrderFieldEvidenceExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("work_order_id", UUID.class),
+                                rs.getString("inspection_notes"),
+                                rs.getString("installation_details"),
+                                rs.getTimestamp("recorded_at").toInstant()));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.WorkOrderEvidencePhotoExport>
+            loadWorkOrderEvidencePhotos(MapSqlParameterSource params) {
+        long total = countTable("work_order_evidence_photos", params.getValue("tenantId"));
+        List<TenantDataExport.WorkOrderEvidencePhotoExport> items = jdbc.query(
+                """
+                        SELECT id, evidence_id, storage_uri, caption
+                        FROM work_order_evidence_photos
+                        WHERE tenant_id = :tenantId
+                        ORDER BY id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.WorkOrderEvidencePhotoExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("evidence_id", UUID.class),
+                                rs.getString("storage_uri"),
+                                rs.getString("caption")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.WorkOrderPartUsedExport> loadWorkOrderPartsUsed(
+            MapSqlParameterSource params) {
+        long total = countTable("work_order_parts_used", params.getValue("tenantId"));
+        List<TenantDataExport.WorkOrderPartUsedExport> items = jdbc.query(
+                """
+                        SELECT id, work_order_id, evidence_id, inventory_item_id, stock_location_id,
+                               quantity, stock_movement_id, notes
+                        FROM work_order_parts_used
+                        WHERE tenant_id = :tenantId
+                        ORDER BY id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.WorkOrderPartUsedExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("work_order_id", UUID.class),
+                                rs.getObject("evidence_id", UUID.class),
+                                rs.getObject("inventory_item_id", UUID.class),
+                                rs.getObject("stock_location_id", UUID.class),
+                                rs.getBigDecimal("quantity"),
+                                rs.getObject("stock_movement_id", UUID.class),
+                                rs.getString("notes")));
+        return collection(total, items);
+    }
+
     private TenantDataExport.ExportCollection<TenantDataExport.AlertHistoryExport> loadAlertHistory(
             MapSqlParameterSource params) {
         long total = countTable("alert_history", params.getValue("tenantId"));
@@ -1435,6 +1507,9 @@ public class TenantDataExportService {
                         "support_ticket_links",
                         "work_orders",
                         "work_order_status_history",
+                        "work_order_field_evidence",
+                        "work_order_evidence_photos",
+                        "work_order_parts_used",
                         "meter_readings",
                         "alerts",
                         "alert_history",

@@ -129,6 +129,9 @@ public class PlatformTenantController {
         exportAudit.put("organizationLevelRuleCount", payload.organizationLevelRules().totalCount());
         exportAudit.put("supportTicketLinkCount", payload.supportTicketLinks().totalCount());
         exportAudit.put("workOrderStatusHistoryCount", payload.workOrderStatusHistory().totalCount());
+        exportAudit.put("workOrderFieldEvidenceCount", payload.workOrderFieldEvidence().totalCount());
+        exportAudit.put("workOrderEvidencePhotoCount", payload.workOrderEvidencePhotos().totalCount());
+        exportAudit.put("workOrderPartUsedCount", payload.workOrderPartsUsed().totalCount());
         exportAudit.put("alertHistoryCount", payload.alertHistory().totalCount());
         exportAudit.put(
                 "preventiveMaintenanceScheduleCount", payload.preventiveMaintenanceSchedules().totalCount());

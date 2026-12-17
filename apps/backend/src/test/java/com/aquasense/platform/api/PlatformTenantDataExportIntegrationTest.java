@@ -57,6 +57,9 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
     private UUID orgUnitId;
     private UUID supportTicketId;
     private UUID geographicAssetId;
+    private UUID workOrderId;
+    private UUID exportStockItemId;
+    private UUID exportStockLocationId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -205,7 +208,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .get("id")
                 .asText());
 
-        mockMvc.perform(post("/api/v1/maintenance/work-orders")
+        MvcResult workOrder = mockMvc.perform(post("/api/v1/maintenance/work-orders")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -217,7 +220,12 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 }
                                 """
                                 .formatted(maintenanceRequestId)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        workOrderId = UUID.fromString(objectMapper
+                .readTree(workOrder.getResponse().getContentAsString())
+                .get("id")
+                .asText());
 
         MvcResult ticket = mockMvc.perform(post("/api/v1/support/tickets")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -374,6 +382,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk());
 
         seedStockCountForExport();
+        seedWorkOrderEvidenceForExport();
         seedSerialInventoryUnitForExport();
         String exportEvidenceUri = seedStoredFileForExport();
         seedInvoiceAndPaymentForExport();
@@ -492,7 +501,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn();
-        UUID itemId = UUID.fromString(
+        exportStockItemId = UUID.fromString(
                 objectMapper.readTree(item.getResponse().getContentAsString()).get("id").asText());
 
         MvcResult location = mockMvc.perform(post("/api/v1/inventory/locations")
@@ -510,7 +519,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 .formatted(orgUnitId)))
                 .andExpect(status().isCreated())
                 .andReturn();
-        UUID locationId = UUID.fromString(
+        exportStockLocationId = UUID.fromString(
                 objectMapper.readTree(location.getResponse().getContentAsString()).get("id").asText());
 
         mockMvc.perform(post("/api/v1/inventory/movements/receipt")
@@ -526,7 +535,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                   "referenceNumber": "EXP-RECEIPT-1"
                                 }
                                 """
-                                .formatted(itemId, locationId)))
+                                .formatted(exportStockItemId, exportStockLocationId)))
                 .andExpect(status().isCreated());
 
         MvcResult session = mockMvc.perform(post("/api/v1/inventory/stock-counts")
@@ -537,7 +546,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                         .content("""
                                 {"stockLocationId": "%s"}
                                 """
-                                .formatted(locationId)))
+                                .formatted(exportStockLocationId)))
                 .andExpect(status().isCreated())
                 .andReturn();
         UUID sessionId = UUID.fromString(
@@ -554,7 +563,32 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                   "countedQuantity": 9
                                 }
                                 """
-                                .formatted(itemId)))
+                                .formatted(exportStockItemId)))
+                .andExpect(status().isCreated());
+    }
+
+    private void seedWorkOrderEvidenceForExport() throws Exception {
+        mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "inspectionNotes": "Export bundle field evidence",
+                                  "photos": [{
+                                    "storageUri": "s3://export/evidence-photo.jpg",
+                                    "caption": "Export photo"
+                                  }],
+                                  "partsUsed": [{
+                                    "inventoryItemId": "%s",
+                                    "stockLocationId": "%s",
+                                    "quantity": "1.000",
+                                    "notes": "Export part used"
+                                  }]
+                                }
+                                """
+                                .formatted(exportStockItemId, exportStockLocationId)))
                 .andExpect(status().isCreated());
     }
 
@@ -922,6 +956,18 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("workOrderStatusHistory").get("items").get(0).get("toStatus").asText())
                 .isEqualTo("SCHEDULED");
         assertThat(root.get("recordCounts").get("work_order_status_history").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("workOrderFieldEvidence").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("workOrderFieldEvidence").get("items").get(0).get("inspectionNotes").asText())
+                .isEqualTo("Export bundle field evidence");
+        assertThat(root.get("workOrderEvidencePhotos").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("workOrderEvidencePhotos").get("items").get(0).get("caption").asText())
+                .isEqualTo("Export photo");
+        assertThat(root.get("workOrderPartsUsed").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("workOrderPartsUsed").get("items").get(0).get("notes").asText())
+                .isEqualTo("Export part used");
+        assertThat(root.get("recordCounts").get("work_order_field_evidence").asLong()).isEqualTo(1);
+        assertThat(root.get("recordCounts").get("work_order_evidence_photos").asLong()).isEqualTo(1);
+        assertThat(root.get("recordCounts").get("work_order_parts_used").asLong()).isEqualTo(1);
         assertThat(root.get("alertHistory").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("alertHistory").get("items").get(0).get("action").asText()).isNotBlank();
         assertThat(root.get("recordCounts").get("alert_history").asLong()).isGreaterThanOrEqualTo(1);
@@ -976,7 +1022,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("stockBalances").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("stockBalances").get("items"))
                 .anySatisfy(item -> assertThat(new java.math.BigDecimal(item.get("quantityOnHand").asText()))
-                        .isEqualByComparingTo("10"));
+                        .isEqualByComparingTo("9"));
         assertThat(root.get("recordCounts").get("inventory_items").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("recordCounts").get("stock_locations").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("recordCounts").get("stock_balances").asLong()).isGreaterThanOrEqualTo(1);

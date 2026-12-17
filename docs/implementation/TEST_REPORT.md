@@ -7,6 +7,8 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest,OrganizationRowLevelSecurityIntegrationTest` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v39** + KI-06 `work_order_field_evidence` RLS) |
+| Backend | `./mvnw test` (full) | JDK 21, same workstation | **Not re-run** after v39 (fork OOM/paging-file); prior full suite **PASS** at v38 (**222** tests) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v38** payment/org rules + FR-CUS-007 row cap + KI-06 `payment_statement_batches` RLS, **222 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v36** recordCounts CRM/org + KI-06 RLS, **218 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v35** inventory serial units + KI-06 RLS, **216 tests**) |
@@ -126,7 +128,7 @@
 | `PlatformControllerWebMvcTest` | Public platform info |
 | `PlatformTenantControllerTest` | Platform tenant API auth + create |
 | `CustomerImportIntegrationTest` | FR-CUS-007 batch import partial success, duplicates, tenant isolation, 200-row cap (JSON + CSV) |
-| `PlatformTenantDataExportIntegrationTest` | FR-TEN-004 platform JSON export v38 (org rules + payment reconciliation); tenant admin denied |
+| `PlatformTenantDataExportIntegrationTest` | FR-TEN-004 platform JSON export v39 (work order field evidence); tenant admin denied |
 | `OrganizationRowLevelSecurityIntegrationTest` | KI-06 `work_order_status_history` + maintenance/payments under `aquasense_app` (36 cases) |
 | `TenantWorkloadQuotaIntegrationTest` | FR-TEN-005 quota patch, workload snapshot, customer create 422 at cap |
 | `TenantWorkloadControllerIntegrationTest` | Tenant `GET /api/v1/tenant/workload`; header mismatch 403; missing context 400 |

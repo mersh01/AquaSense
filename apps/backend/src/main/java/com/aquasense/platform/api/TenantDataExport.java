@@ -47,6 +47,9 @@ public record TenantDataExport(
         ExportCollection<PaymentReconciliationExport> paymentReconciliations,
         ExportCollection<SupportTicketLinkExport> supportTicketLinks,
         ExportCollection<WorkOrderStatusHistoryExport> workOrderStatusHistory,
+        ExportCollection<WorkOrderFieldEvidenceExport> workOrderFieldEvidence,
+        ExportCollection<WorkOrderEvidencePhotoExport> workOrderEvidencePhotos,
+        ExportCollection<WorkOrderPartUsedExport> workOrderPartsUsed,
         ExportCollection<AlertHistoryExport> alertHistory,
         ExportCollection<PreventiveMaintenanceScheduleExport> preventiveMaintenanceSchedules,
         ExportCollection<MeterReadingCorrectionExport> meterReadingCorrections,
@@ -68,7 +71,7 @@ public record TenantDataExport(
         ExportCollection<TenantAuditLogExport> tenantAuditLogs,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 38;
+    public static final int CURRENT_FORMAT_VERSION = 39;
 
     public record TenantExportSection(
             UUID id,
@@ -329,6 +332,26 @@ public record TenantDataExport(
             String fromStatus,
             String toStatus,
             Instant changedAt,
+            String notes) {}
+
+    public record WorkOrderFieldEvidenceExport(
+            UUID id,
+            UUID workOrderId,
+            String inspectionNotes,
+            String installationDetails,
+            Instant recordedAt) {}
+
+    public record WorkOrderEvidencePhotoExport(
+            UUID id, UUID evidenceId, String storageUri, String caption) {}
+
+    public record WorkOrderPartUsedExport(
+            UUID id,
+            UUID workOrderId,
+            UUID evidenceId,
+            UUID inventoryItemId,
+            UUID stockLocationId,
+            BigDecimal quantity,
+            UUID stockMovementId,
             String notes) {}
 
     public record AlertHistoryExport(

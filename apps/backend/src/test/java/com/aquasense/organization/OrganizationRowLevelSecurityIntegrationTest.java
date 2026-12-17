@@ -511,6 +511,20 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void workOrderFieldEvidenceTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID workOrderA = createWorkOrder(tenantA, tenantALevelId, "EVD-A");
+        UUID workOrderB = createWorkOrder(tenantB, tenantBLevelId, "EVD-B");
+        recordWorkOrderEvidenceNotes(tenantA, workOrderA, "RLS evidence A");
+        recordWorkOrderEvidenceNotes(tenantB, workOrderB, "RLS evidence B");
+
+        assertThat(countWorkOrderFieldEvidenceAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countWorkOrderFieldEvidenceAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countWorkOrderFieldEvidenceAsAppUser(null)).isZero();
+        assertThat(listWorkOrderFieldEvidenceNotesAsAppUser(tenantA)).containsExactly("RLS evidence A");
+        assertThat(listWorkOrderFieldEvidenceNotesAsAppUser(tenantB)).containsExactly("RLS evidence B");
+    }
+
+    @Test
     void paymentStatementBatchesTableIsolatedUnderAquasenseAppRole() throws Exception {
         importPaymentStatementBatch(tenantA, "STMT-RLS-A");
         importPaymentStatementBatch(tenantB, "STMT-RLS-B");
@@ -2753,6 +2767,48 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 rs.next();
                 return rs.getInt(1);
             }
+        }
+    }
+
+    private void recordWorkOrderEvidenceNotes(UUID tenantId, UUID workOrderId, String inspectionNotes)
+            throws Exception {
+        mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"inspectionNotes": "%s"}
+                                """
+                                .formatted(inspectionNotes)))
+                .andExpect(status().isCreated());
+    }
+
+    private int countWorkOrderFieldEvidenceAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM work_order_field_evidence")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listWorkOrderFieldEvidenceNotesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> notes = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery(
+                            "SELECT inspection_notes FROM work_order_field_evidence ORDER BY inspection_notes")) {
+                while (rs.next()) {
+                    notes.add(rs.getString(1));
+                }
+            }
+            return notes;
         }
     }
 
