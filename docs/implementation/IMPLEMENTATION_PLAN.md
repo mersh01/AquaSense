@@ -68,9 +68,9 @@
 | Web organization selector + read-only admin page | Done | `/admin/organization`, `OrganizationSelector` |
 | Web forms for level/unit CRUD | Done | `/admin/organization` |
 | Organization hierarchy integration tests | Done | `OrganizationHierarchyIntegrationTest` |
-| FR-CUS-007 customer import | In progress | `POST /api/v1/customers/import`; validation + duplicate reports; tenant isolated |
+| FR-CUS-007 customer import | In progress | API + `/admin/customers` JSON import UI; validation + duplicate reports |
 | FR-TEN-002 suspend audit workflow | In progress | Audit; billing recovery while suspended; optional lifecycle maker-checker (`V062`) |
-| FR-TEN-004 tenant data export | In progress | Platform JSON export v11 (+ device installs, payment allocations); `TENANT_DATA_EXPORT.md`; deletion/retention configure-later (OQ-06) |
+| FR-TEN-004 tenant data export | In progress | Platform JSON export v12 (+ financial ledger entries); `TENANT_DATA_EXPORT.md`; deletion/retention configure-later (OQ-06) |
 | FR-TEN-005 workload quotas | In progress | Near-limit % tenant setting (`V064`); platform caps + enforcement |
 | FR-TEN-005 tenant workload quotas | In progress | Platform caps; usage + NEAR_LIMIT/AT_LIMIT health on workload APIs; create-path enforcement |
 | Flyway validate in CI | Done | `flyway:validate` job |

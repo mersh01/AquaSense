@@ -66,6 +66,7 @@ public class TenantDataExportService {
                 loadTariffRules(limited),
                 loadDeviceInstallations(limited),
                 loadPaymentAllocations(limited),
+                loadFinancialLedgerEntries(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -553,6 +554,33 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.FinancialLedgerEntryExport> loadFinancialLedgerEntries(
+            MapSqlParameterSource params) {
+        long total = countTable("financial_ledger_entries", params.getValue("tenantId"));
+        List<TenantDataExport.FinancialLedgerEntryExport> items = jdbc.query(
+                """
+                        SELECT id, customer_id, entry_type, signed_amount, currency_code,
+                               source_module, source_entity_id, reference_code, effective_at
+                        FROM financial_ledger_entries
+                        WHERE tenant_id = :tenantId
+                        ORDER BY effective_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.FinancialLedgerEntryExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("customer_id", UUID.class),
+                                rs.getString("entry_type"),
+                                rs.getBigDecimal("signed_amount"),
+                                rs.getString("currency_code"),
+                                rs.getString("source_module"),
+                                rs.getObject("source_entity_id", UUID.class),
+                                rs.getString("reference_code"),
+                                rs.getTimestamp("effective_at").toInstant()));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -563,6 +591,7 @@ public class TenantDataExportService {
                         "invoice_items",
                         "payment_transactions",
                         "payment_allocations",
+                        "financial_ledger_entries",
                         "billing_periods",
                         "maintenance_requests",
                         "tariff_plans",

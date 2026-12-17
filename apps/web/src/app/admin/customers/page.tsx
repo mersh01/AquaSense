@@ -1,6 +1,12 @@
 "use client";
 
-import { createCustomer, listCustomers, type Customer } from "@/lib/api/customers";
+import {
+  createCustomer,
+  importCustomers,
+  listCustomers,
+  type Customer,
+  type CustomerImportResult,
+} from "@/lib/api/customers";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { hasPermission, Permission } from "@/lib/permissions";
@@ -17,6 +23,19 @@ export default function CustomersAdminPage() {
   const [customerNumber, setCustomerNumber] = useState("");
   const [fullName, setFullName] = useState("");
   const [customerType, setCustomerType] = useState("INDIVIDUAL");
+  const [importJson, setImportJson] = useState(
+    `{
+  "rows": [
+    {
+      "customerNumber": "IMP-WEB-001",
+      "customerType": "INDIVIDUAL",
+      "fullName": "Imported Customer"
+    }
+  ]
+}`,
+  );
+  const [importResult, setImportResult] = useState<CustomerImportResult | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
 
   const load = useCallback(async (activeTenantId: string, q?: string) => {
     setLoading(true);
@@ -135,6 +154,67 @@ export default function CustomersAdminPage() {
             Register customer
           </button>
         </form>
+      ) : null}
+      {tenantId && canCreate ? (
+        <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+          <h2 className="font-medium text-slate-900">Batch import (JSON)</h2>
+          <p className="text-slate-600">
+            POST body shape: <code className="text-xs">{`{ "rows": [ ... ] }`}</code> (max 200 rows).
+            Optional <code className="text-xs">connection</code> per row requires org unit id.
+          </p>
+          <textarea
+            className="min-h-36 w-full rounded border border-slate-300 p-2 font-mono text-xs"
+            value={importJson}
+            onChange={(e) => setImportJson(e.target.value)}
+            spellCheck={false}
+          />
+          <button
+            type="button"
+            disabled={importBusy}
+            className="rounded bg-emerald-800 px-3 py-1 text-white disabled:opacity-50"
+            onClick={() => {
+              void (async () => {
+                setImportBusy(true);
+                setImportResult(null);
+                setError(null);
+                try {
+                  const parsed = JSON.parse(importJson) as { rows?: unknown };
+                  if (!Array.isArray(parsed.rows)) {
+                    throw new Error('JSON must include a "rows" array');
+                  }
+                  const result = await importCustomers(tenantId, parsed.rows as never);
+                  setImportResult(result);
+                  await load(tenantId, searchQ);
+                } catch (submitError) {
+                  setError(
+                    submitError instanceof Error ? submitError.message : "Import failed",
+                  );
+                } finally {
+                  setImportBusy(false);
+                }
+              })();
+            }}
+          >
+            {importBusy ? "Importing…" : "Run import"}
+          </button>
+          {importResult ? (
+            <div className="rounded border border-slate-100 bg-slate-50 p-2 text-xs">
+              <p>
+                Submitted {importResult.submittedCount}: {importResult.successCount} succeeded,{" "}
+                {importResult.errorCount} failed.
+              </p>
+              {importResult.errors.length > 0 ? (
+                <ul className="mt-1 list-disc pl-4 text-red-800">
+                  {importResult.errors.map((row) => (
+                    <li key={`${row.rowIndex}-${row.code}`}>
+                      Row {row.rowIndex} ({row.code}): {row.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
       ) : null}
       {customers.length > 0 ? (
         <table className="w-full border-collapse text-sm">

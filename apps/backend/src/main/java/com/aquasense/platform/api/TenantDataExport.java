@@ -35,9 +35,10 @@ public record TenantDataExport(
         ExportCollection<TariffRuleExport> tariffRules,
         ExportCollection<DeviceInstallationExport> deviceInstallations,
         ExportCollection<PaymentAllocationExport> paymentAllocations,
+        ExportCollection<FinancialLedgerEntryExport> financialLedgerEntries,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 11;
+    public static final int CURRENT_FORMAT_VERSION = 12;
 
     public record TenantExportSection(
             UUID id,
@@ -210,6 +211,17 @@ public record TenantDataExport(
             UUID paymentTransactionId,
             UUID invoiceId,
             BigDecimal allocatedAmount) {}
+
+    public record FinancialLedgerEntryExport(
+            UUID id,
+            UUID customerId,
+            String entryType,
+            BigDecimal signedAmount,
+            String currencyCode,
+            String sourceModule,
+            UUID sourceEntityId,
+            String referenceCode,
+            Instant effectiveAt) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }

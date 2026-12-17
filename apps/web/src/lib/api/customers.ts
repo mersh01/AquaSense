@@ -96,3 +96,54 @@ export async function createCustomer(
   }
   return response.json() as Promise<Customer>;
 }
+
+export type CustomerImportConnectionInput = {
+  connectionNumber: string;
+  organizationUnitId: string;
+  serviceType: string;
+  serviceAddress?: string;
+};
+
+export type CustomerImportRowInput = {
+  customerNumber: string;
+  customerType: string;
+  fullName: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  connection?: CustomerImportConnectionInput;
+};
+
+export type CustomerImportResult = {
+  submittedCount: number;
+  successCount: number;
+  errorCount: number;
+  successes: Array<{
+    rowIndex: number;
+    customerNumber: string;
+    customerId: string;
+    serviceConnectionId: string | null;
+  }>;
+  errors: Array<{
+    rowIndex: number;
+    customerNumber: string | null;
+    code: string;
+    message: string;
+  }>;
+};
+
+export async function importCustomers(
+  tenantId: string,
+  rows: CustomerImportRowInput[],
+): Promise<CustomerImportResult> {
+  const response = await tenantFetch(tenantId, "customers/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rows }),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Customer import failed (${response.status})`);
+  }
+  return response.json() as Promise<CustomerImportResult>;
+}
