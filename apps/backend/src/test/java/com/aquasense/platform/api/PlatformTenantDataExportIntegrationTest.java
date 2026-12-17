@@ -42,6 +42,9 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
     private ObjectMapper objectMapper;
 
     private UUID tenantId;
+    private UUID customerId;
+    private UUID connectionId;
+    private UUID deviceId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -80,7 +83,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn();
-        UUID customerId = UUID.fromString(
+        customerId = UUID.fromString(
                 objectMapper.readTree(customer.getResponse().getContentAsString()).get("id").asText());
 
         MvcResult unit = mockMvc.perform(post("/api/v1/organization-units")
@@ -130,7 +133,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 .formatted(customerId, accountId, orgUnitId)))
                 .andExpect(status().isCreated())
                 .andReturn();
-        UUID connectionId = UUID.fromString(
+        connectionId = UUID.fromString(
                 objectMapper.readTree(connection.getResponse().getContentAsString()).get("id").asText());
 
         MvcResult maintenanceRequest = mockMvc.perform(post("/api/v1/maintenance/requests")
@@ -186,7 +189,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 .formatted(customerId, connectionId)))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(post("/api/v1/devices")
+        MvcResult device = mockMvc.perform(post("/api/v1/devices")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -199,6 +202,138 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 }
                                 """
                                 .formatted(SEED_DEVICE_MODEL_ID)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        deviceId = UUID.fromString(
+                objectMapper.readTree(device.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(post("/api/v1/device-installations")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceId": "%s",
+                                  "serviceConnectionId": "%s"
+                                }
+                                """
+                                .formatted(deviceId, connectionId)))
+                .andExpect(status().isCreated());
+
+        seedInvoiceAndPaymentForExport();
+    }
+
+    private void seedInvoiceAndPaymentForExport() throws Exception {
+        MvcResult period = mockMvc.perform(post("/api/v1/billing-periods")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Export billing period",
+                                  "startDate": "2026-07-01",
+                                  "endDate": "2026-07-31"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID billingPeriodId = UUID.fromString(
+                objectMapper.readTree(period.getResponse().getContentAsString()).get("id").asText());
+
+        MvcResult tariff = mockMvc.perform(post("/api/v1/tariff-plans")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Export flat",
+                                  "code": "EXP-FLAT",
+                                  "effectiveFrom": "2026-01-01T00:00:00Z",
+                                  "unitPrice": 12.00,
+                                  "fixedCharge": 1.00
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID tariffPlanId = UUID.fromString(objectMapper
+                .readTree(tariff.getResponse().getContentAsString())
+                .get("plan")
+                .get("id")
+                .asText());
+
+        mockMvc.perform(post("/api/v1/telemetry/simulator/readings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "externalDeviceId": "mqtt/exp/device-1",
+                                  "messageId": "exp-read-1",
+                                  "readingValue": 5,
+                                  "readingUnit": "m3",
+                                  "measuredAt": "2026-07-01T10:00:00Z"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/v1/telemetry/simulator/readings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "externalDeviceId": "mqtt/exp/device-1",
+                                  "messageId": "exp-read-2",
+                                  "readingValue": 9,
+                                  "readingUnit": "m3",
+                                  "measuredAt": "2026-07-15T10:00:00Z"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        MvcResult issued = mockMvc.perform(post("/api/v1/billing/invoices")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "tariffPlanId": "%s",
+                                  "billingPeriodId": "%s",
+                                  "serviceConnectionId": "%s"
+                                }
+                                """
+                                .formatted(tariffPlanId, billingPeriodId, connectionId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        var invoice = objectMapper.readTree(issued.getResponse().getContentAsString());
+        UUID invoiceId = UUID.fromString(invoice.get("id").asText());
+        String totalAmount = invoice.get("totalAmount").asText();
+
+        mockMvc.perform(post("/api/v1/payments/manual")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%s",
+                                  "amount": %s,
+                                  "providerReference": "RCPT-EXP-1",
+                                  "idempotencyKey": "exp-payment-1",
+                                  "allocations": [
+                                    {
+                                      "invoiceId": "%s",
+                                      "allocatedAmount": %s
+                                    }
+                                  ]
+                                }
+                                """
+                                .formatted(customerId, totalAmount, invoiceId, totalAmount)))
                 .andExpect(status().isCreated());
     }
 
@@ -224,11 +359,16 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .isEqualTo("Export ticket");
         assertThat(root.get("recordCounts").get("devices").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("support_tickets").asLong()).isEqualTo(1);
-        assertThat(root.get("invoices").get("totalCount").asInt()).isZero();
+        assertThat(root.get("invoices").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("invoices").get("items").get(0).get("paidAmount").asText()).isNotEqualTo("0");
         assertThat(root.get("workOrders").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("workOrders").get("items").get(0).get("status").asText()).isEqualTo("SCHEDULED");
-        assertThat(root.get("recordCounts").get("invoices").asLong()).isZero();
+        assertThat(root.get("paymentTransactions").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("paymentTransactions").get("items").get(0).get("providerReference").asText())
+                .isEqualTo("RCPT-EXP-1");
+        assertThat(root.get("recordCounts").get("invoices").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("work_orders").asLong()).isEqualTo(1);
+        assertThat(root.get("recordCounts").get("payment_transactions").asLong()).isEqualTo(1);
     }
 
     @Test

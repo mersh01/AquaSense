@@ -56,6 +56,7 @@ public class TenantDataExportService {
                 loadSupportTickets(limited),
                 loadInvoices(limited),
                 loadWorkOrders(limited),
+                loadPaymentTransactions(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -302,6 +303,32 @@ public class TenantDataExportService {
                                 rs.getTimestamp("scheduled_at") != null
                                         ? rs.getTimestamp("scheduled_at").toInstant()
                                         : null));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.PaymentTransactionExport> loadPaymentTransactions(
+            MapSqlParameterSource params) {
+        long total = countTable("payment_transactions", params.getValue("tenantId"));
+        List<TenantDataExport.PaymentTransactionExport> items = jdbc.query(
+                """
+                        SELECT id, customer_id, provider, provider_reference, amount,
+                               currency_code, status, received_at
+                        FROM payment_transactions
+                        WHERE tenant_id = :tenantId
+                        ORDER BY provider_reference
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.PaymentTransactionExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("customer_id", UUID.class),
+                                rs.getString("provider"),
+                                rs.getString("provider_reference"),
+                                rs.getBigDecimal("amount"),
+                                rs.getString("currency_code"),
+                                rs.getString("status"),
+                                rs.getTimestamp("received_at").toInstant()));
         return collection(total, items);
     }
 

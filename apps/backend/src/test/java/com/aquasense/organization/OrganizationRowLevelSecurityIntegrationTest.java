@@ -257,6 +257,30 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(listInventoryItemCodesAsAppUser(tenantB)).containsExactly("ITEM-RLS-B");
     }
 
+    @Test
+    void stockMovementsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        recordStockReceipt(tenantA, tenantALevelId, "MV-A", "ITEM-MV-A", "LOC-MV-A", "REF-MV-A");
+        recordStockReceipt(tenantB, tenantBLevelId, "MV-B", "ITEM-MV-B", "LOC-MV-B", "REF-MV-B");
+
+        assertThat(countStockMovementsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countStockMovementsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countStockMovementsAsAppUser(null)).isZero();
+        assertThat(listStockMovementReferencesAsAppUser(tenantA)).containsExactly("REF-MV-A");
+        assertThat(listStockMovementReferencesAsAppUser(tenantB)).containsExactly("REF-MV-B");
+    }
+
+    @Test
+    void geographicAssetsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        createGeographicAsset(tenantA, tenantALevelId, "GIS-RLS-A", "Asset A");
+        createGeographicAsset(tenantB, tenantBLevelId, "GIS-RLS-B", "Asset B");
+
+        assertThat(countGeographicAssetsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countGeographicAssetsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countGeographicAssetsAsAppUser(null)).isZero();
+        assertThat(listGeographicAssetNamesAsAppUser(tenantA)).containsExactly("Asset A");
+        assertThat(listGeographicAssetNamesAsAppUser(tenantB)).containsExactly("Asset B");
+    }
+
     private record CustomerConnectionIds(UUID customerId, UUID connectionId) {}
 
     private record IssuedInvoice(UUID id, UUID customerId, String invoiceNumber, String totalAmount) {}
@@ -538,6 +562,147 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 .andReturn();
         return UUID.fromString(
                 objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void recordStockReceipt(
+            UUID tenantId,
+            UUID levelId,
+            String storeTag,
+            String itemCode,
+            String locationCode,
+            String referenceNumber)
+            throws Exception {
+        UUID orgUnitId = createOrganizationUnit(tenantId, levelId, "Store " + storeTag, "STORE-" + storeTag);
+        UUID locationId = createStockLocation(tenantId, orgUnitId, locationCode, "Loc " + storeTag);
+        UUID itemId = registerInventoryItemReturningId(tenantId, itemCode);
+        mockMvc.perform(post("/api/v1/inventory/movements/receipt")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "inventoryItemId": "%s",
+                                  "stockLocationId": "%s",
+                                  "quantity": 10,
+                                  "referenceNumber": "%s"
+                                }
+                                """
+                                .formatted(itemId, locationId, referenceNumber)))
+                .andExpect(status().isCreated());
+    }
+
+    private UUID createStockLocation(UUID tenantId, UUID orgUnitId, String code, String name) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/inventory/locations")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "organizationUnitId": "%s",
+                                  "name": "%s",
+                                  "code": "%s"
+                                }
+                                """
+                                .formatted(orgUnitId, name, code)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private UUID registerInventoryItemReturningId(UUID tenantId, String itemCode) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/inventory/items")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "itemCode": "%s",
+                                  "name": "RLS item %s",
+                                  "category": "METER",
+                                  "unitOfMeasure": "EACH",
+                                  "tracksSerial": false,
+                                  "minimumStock": 0
+                                }
+                                """
+                                .formatted(itemCode, itemCode)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void createGeographicAsset(UUID tenantId, UUID levelId, String unitCode, String assetName) throws Exception {
+        UUID orgUnitId = createOrganizationUnit(tenantId, levelId, "GIS " + unitCode, unitCode);
+        mockMvc.perform(post("/api/v1/gis/assets")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "organizationUnitId": "%s",
+                                  "assetType": "METER",
+                                  "name": "%s",
+                                  "geometryType": "POINT",
+                                  "latitude": 9.03,
+                                  "longitude": 38.75,
+                                  "locationSource": "GPS",
+                                  "accuracyMeters": 5.0
+                                }
+                                """
+                                .formatted(orgUnitId, assetName)))
+                .andExpect(status().isCreated());
+    }
+
+    private int countStockMovementsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM stock_movements")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listStockMovementReferencesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> refs = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT reference_number FROM stock_movements ORDER BY reference_number")) {
+                while (rs.next()) {
+                    refs.add(rs.getString(1));
+                }
+            }
+            return refs;
+        }
+    }
+
+    private int countGeographicAssetsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM geographic_assets")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listGeographicAssetNamesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> names = new ArrayList<>();
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT name FROM geographic_assets ORDER BY name")) {
+                while (rs.next()) {
+                    names.add(rs.getString(1));
+                }
+            }
+            return names;
+        }
     }
 
     private void registerInventoryItem(UUID tenantId, String itemCode) throws Exception {

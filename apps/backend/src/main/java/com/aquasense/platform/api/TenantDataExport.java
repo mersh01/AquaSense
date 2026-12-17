@@ -25,9 +25,10 @@ public record TenantDataExport(
         ExportCollection<SupportTicketExport> supportTickets,
         ExportCollection<InvoiceExport> invoices,
         ExportCollection<WorkOrderExport> workOrders,
+        ExportCollection<PaymentTransactionExport> paymentTransactions,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 4;
+    public static final int CURRENT_FORMAT_VERSION = 5;
 
     public record TenantExportSection(
             UUID id,
@@ -125,6 +126,17 @@ public record TenantDataExport(
             UUID organizationUnitId,
             String status,
             Instant scheduledAt
+    ) {}
+
+    public record PaymentTransactionExport(
+            UUID id,
+            UUID customerId,
+            String provider,
+            String providerReference,
+            BigDecimal amount,
+            String currencyCode,
+            String status,
+            Instant receivedAt
     ) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
