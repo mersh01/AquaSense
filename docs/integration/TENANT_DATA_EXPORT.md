@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **40**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **41**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -19,7 +19,7 @@ Current **`formatVersion`** is **40**. Consumers should read this field before i
 | `serviceConnectionStatusHistory` | Connection lifecycle status transitions (no user ids) |
 | `devices` | Device registry fields (no secrets) |
 | `deviceInstallations` | Active/removed installs linked to connections (no credentials) |
-| `supportTickets` | Ticket header fields |
+| `supportTickets` | Ticket header fields including assignee user id, created/resolved/closed timestamps, SLA due times (no reporter user id) |
 | `supportTicketLinks` | Links to invoices, devices, or work orders (no user ids) |
 | `supportTicketStatusHistory` | Ticket status transitions (no changer user id) |
 | `invoices` | Issued invoice headers and balances |

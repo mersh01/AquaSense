@@ -1,5 +1,8 @@
 package com.aquasense.platform.api;
 
+import com.aquasense.authorization.application.AuthorizationService;
+import com.aquasense.identity.application.TenantMembershipService;
+import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.platform.application.PlatformTenantLifecycleService;
 import com.aquasense.platform.application.TenantManagementService;
 import com.aquasense.support.PostgresIntegrationTest;
@@ -48,6 +51,12 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
     private PlatformTenantLifecycleService platformTenantLifecycleService;
 
     @Autowired
+    private UserIdentityService userIdentityService;
+
+    @Autowired
+    private TenantMembershipService tenantMembershipService;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
     private UUID tenantId;
@@ -60,6 +69,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
     private UUID workOrderId;
     private UUID exportStockItemId;
     private UUID exportStockLocationId;
+    private UUID supportTicketAssigneeId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -70,6 +80,11 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                         "UTC",
                         "ETB")
                 .getId();
+        var assignee = userIdentityService.findOrCreate(
+                "exp-ticket-agent", "exp-ticket-agent@example.com", "Export Ticket Agent");
+        supportTicketAssigneeId = assignee.getId();
+        tenantMembershipService.grantMembership(
+                tenantId, supportTicketAssigneeId, AuthorizationService.ROLE_TENANT_ADMIN);
 
         MvcResult level = mockMvc.perform(post("/api/v1/organization-levels")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -249,6 +264,17 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .readTree(ticket.getResponse().getContentAsString())
                 .get("id")
                 .asText());
+
+        mockMvc.perform(patch("/api/v1/support/tickets/{id}/assignment", supportTicketId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"assignedTo": "%s"}
+                                """
+                                .formatted(supportTicketAssigneeId)))
+                .andExpect(status().isOk());
 
         mockMvc.perform(patch("/api/v1/support/tickets/{id}/status", supportTicketId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -894,6 +920,11 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("supportTickets").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("supportTickets").get("items").get(0).get("subject").asText())
                 .isEqualTo("Export ticket");
+        assertThat(root.get("supportTickets").get("items").get(0).get("status").asText()).isEqualTo("RESOLVED");
+        assertThat(root.get("supportTickets").get("items").get(0).get("assignedTo").asText())
+                .isEqualTo(supportTicketAssigneeId.toString());
+        assertThat(root.get("supportTickets").get("items").get(0).get("resolvedAt")).isNotNull();
+        assertThat(root.get("supportTickets").get("items").get(0).get("slaResolutionDueAt")).isNotNull();
         assertThat(root.get("recordCounts").get("devices").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("support_tickets").asLong()).isEqualTo(1);
         assertThat(root.get("invoices").get("totalCount").asInt()).isEqualTo(1);

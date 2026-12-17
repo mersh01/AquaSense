@@ -73,7 +73,7 @@ public record TenantDataExport(
         ExportCollection<TenantAuditLogExport> tenantAuditLogs,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 40;
+    public static final int CURRENT_FORMAT_VERSION = 41;
 
     public record TenantExportSection(
             UUID id,
@@ -150,8 +150,14 @@ public record TenantDataExport(
             String category,
             String subject,
             String priority,
-            String status
-    ) {}
+            String status,
+            UUID assignedTo,
+            Instant createdAt,
+            Instant resolvedAt,
+            Instant closedAt,
+            Instant firstRespondedAt,
+            Instant slaResponseDueAt,
+            Instant slaResolutionDueAt) {}
 
     public record InvoiceExport(
             UUID id,

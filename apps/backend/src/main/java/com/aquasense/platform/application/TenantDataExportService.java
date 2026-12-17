@@ -299,7 +299,9 @@ public class TenantDataExportService {
         List<TenantDataExport.SupportTicketExport> items = jdbc.query(
                 """
                         SELECT id, ticket_number, customer_id, service_connection_id,
-                               category, subject, priority, status
+                               category, subject, priority, status, assigned_to,
+                               created_at, resolved_at, closed_at, first_responded_at,
+                               sla_response_due_at, sla_resolution_due_at
                         FROM support_tickets
                         WHERE tenant_id = :tenantId
                         ORDER BY ticket_number
@@ -315,7 +317,24 @@ public class TenantDataExportService {
                                 rs.getString("category"),
                                 rs.getString("subject"),
                                 rs.getString("priority"),
-                                rs.getString("status")));
+                                rs.getString("status"),
+                                rs.getObject("assigned_to", UUID.class),
+                                rs.getTimestamp("created_at").toInstant(),
+                                rs.getTimestamp("resolved_at") != null
+                                        ? rs.getTimestamp("resolved_at").toInstant()
+                                        : null,
+                                rs.getTimestamp("closed_at") != null
+                                        ? rs.getTimestamp("closed_at").toInstant()
+                                        : null,
+                                rs.getTimestamp("first_responded_at") != null
+                                        ? rs.getTimestamp("first_responded_at").toInstant()
+                                        : null,
+                                rs.getTimestamp("sla_response_due_at") != null
+                                        ? rs.getTimestamp("sla_response_due_at").toInstant()
+                                        : null,
+                                rs.getTimestamp("sla_resolution_due_at") != null
+                                        ? rs.getTimestamp("sla_resolution_due_at").toInstant()
+                                        : null));
         return collection(total, items);
     }
 
