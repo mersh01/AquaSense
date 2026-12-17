@@ -7,6 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v22** meter reading corrections, **209 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-CUS-007 CSV import API + parser tests, **209 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-17, customer CSV upload UI) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v21** preventive schedules + KI-06 RLS, **205 tests**) |

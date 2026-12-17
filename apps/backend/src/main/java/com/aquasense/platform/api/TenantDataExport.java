@@ -45,9 +45,10 @@ public record TenantDataExport(
         ExportCollection<WorkOrderStatusHistoryExport> workOrderStatusHistory,
         ExportCollection<AlertHistoryExport> alertHistory,
         ExportCollection<PreventiveMaintenanceScheduleExport> preventiveMaintenanceSchedules,
+        ExportCollection<MeterReadingCorrectionExport> meterReadingCorrections,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 21;
+    public static final int CURRENT_FORMAT_VERSION = 22;
 
     public record TenantExportSection(
             UUID id,
@@ -295,6 +296,17 @@ public record TenantDataExport(
             Instant lastCompletedAt,
             UUID openWorkOrderId,
             String status) {}
+
+    public record MeterReadingCorrectionExport(
+            UUID id,
+            UUID meterReadingId,
+            BigDecimal originalValue,
+            BigDecimal correctedValue,
+            String originalUnit,
+            String correctedUnit,
+            String reason,
+            String calculationVersion,
+            Instant createdAt) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }

@@ -323,7 +323,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .get("id")
                 .asText());
 
-        mockMvc.perform(post("/api/v1/telemetry/simulator/readings")
+        MvcResult firstReading = mockMvc.perform(post("/api/v1/telemetry/simulator/readings")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -337,7 +337,25 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                   "measuredAt": "2026-07-01T10:00:00Z"
                                 }
                                 """))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID exportReadingId = UUID.fromString(objectMapper
+                .readTree(firstReading.getResponse().getContentAsString())
+                .get("id")
+                .asText());
+        mockMvc.perform(post("/api/v1/telemetry/readings/{id}/correct", exportReadingId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "correctedValue": 5.25,
+                                  "correctedUnit": "m3",
+                                  "reason": "Export bundle correction"
+                                }
+                                """))
+                .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/telemetry/simulator/readings")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -556,6 +574,13 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("preventiveMaintenanceSchedules").get("items").get(0).get("title").asText())
                 .isEqualTo("Export preventive schedule");
         assertThat(root.get("recordCounts").get("preventive_maintenance_schedules").asLong()).isEqualTo(1);
+        assertThat(root.get("meterReadingCorrections").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("meterReadingCorrections").get("items").get(0).get("reason").asText())
+                .isEqualTo("Export bundle correction");
+        assertThat(new java.math.BigDecimal(
+                        root.get("meterReadingCorrections").get("items").get(0).get("correctedValue").asText()))
+                .isEqualByComparingTo("5.25");
+        assertThat(root.get("recordCounts").get("meter_reading_corrections").asLong()).isEqualTo(1);
     }
 
     @Test

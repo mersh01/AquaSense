@@ -76,6 +76,7 @@ public class TenantDataExportService {
                 loadWorkOrderStatusHistory(limited),
                 loadAlertHistory(limited),
                 loadPreventiveMaintenanceSchedules(limited),
+                loadMeterReadingCorrections(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -802,6 +803,33 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.MeterReadingCorrectionExport>
+            loadMeterReadingCorrections(MapSqlParameterSource params) {
+        long total = countTable("meter_reading_corrections", params.getValue("tenantId"));
+        List<TenantDataExport.MeterReadingCorrectionExport> items = jdbc.query(
+                """
+                        SELECT id, meter_reading_id, original_value, corrected_value, original_unit,
+                               corrected_unit, reason, calculation_version, created_at
+                        FROM meter_reading_corrections
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.MeterReadingCorrectionExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("meter_reading_id", UUID.class),
+                                rs.getBigDecimal("original_value"),
+                                rs.getBigDecimal("corrected_value"),
+                                rs.getString("original_unit"),
+                                rs.getString("corrected_unit"),
+                                rs.getString("reason"),
+                                rs.getString("calculation_version"),
+                                rs.getTimestamp("created_at").toInstant()));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -830,7 +858,8 @@ public class TenantDataExportService {
                         "meter_readings",
                         "alerts",
                         "alert_history",
-                        "preventive_maintenance_schedules")) {
+                        "preventive_maintenance_schedules",
+                        "meter_reading_corrections")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;
