@@ -37,9 +37,10 @@ public record TenantDataExport(
         ExportCollection<PaymentAllocationExport> paymentAllocations,
         ExportCollection<FinancialLedgerEntryExport> financialLedgerEntries,
         ExportCollection<ServiceConnectionStatusHistoryExport> serviceConnectionStatusHistory,
+        ExportCollection<InvoiceAdjustmentExport> invoiceAdjustments,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 13;
+    public static final int CURRENT_FORMAT_VERSION = 14;
 
     public record TenantExportSection(
             UUID id,
@@ -231,6 +232,15 @@ public record TenantDataExport(
             String toStatus,
             Instant changedAt,
             String notes) {}
+
+    public record InvoiceAdjustmentExport(
+            UUID id,
+            UUID invoiceId,
+            String adjustmentType,
+            BigDecimal amount,
+            String reason,
+            String status,
+            Instant createdAt) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }

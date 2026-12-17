@@ -68,6 +68,7 @@ public class TenantDataExportService {
                 loadPaymentAllocations(limited),
                 loadFinancialLedgerEntries(limited),
                 loadServiceConnectionStatusHistory(limited),
+                loadInvoiceAdjustments(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -605,6 +606,30 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.InvoiceAdjustmentExport> loadInvoiceAdjustments(
+            MapSqlParameterSource params) {
+        long total = countTable("invoice_adjustments", params.getValue("tenantId"));
+        List<TenantDataExport.InvoiceAdjustmentExport> items = jdbc.query(
+                """
+                        SELECT id, invoice_id, adjustment_type, amount, reason, status, created_at
+                        FROM invoice_adjustments
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.InvoiceAdjustmentExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("invoice_id", UUID.class),
+                                rs.getString("adjustment_type"),
+                                rs.getBigDecimal("amount"),
+                                rs.getString("reason"),
+                                rs.getString("status"),
+                                rs.getTimestamp("created_at").toInstant()));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -615,6 +640,7 @@ public class TenantDataExportService {
                         "service_connection_status_history",
                         "invoices",
                         "invoice_items",
+                        "invoice_adjustments",
                         "payment_transactions",
                         "payment_allocations",
                         "financial_ledger_entries",

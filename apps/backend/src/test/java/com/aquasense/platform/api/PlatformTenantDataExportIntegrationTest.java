@@ -354,6 +354,20 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 """
                                 .formatted(customerId, totalAmount, invoiceId, totalAmount)))
                 .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/billing/invoices/{id}/adjustments", invoiceId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "adjustmentType": "CREDIT",
+                                  "amount": 1.00,
+                                  "reason": "Export bundle adjustment"
+                                }
+                                """))
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -424,6 +438,10 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .isEqualTo("ACTIVE");
         assertThat(root.get("recordCounts").get("service_connection_status_history").asLong())
                 .isGreaterThanOrEqualTo(1);
+        assertThat(root.get("invoiceAdjustments").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("invoiceAdjustments").get("items").get(0).get("adjustmentType").asText())
+                .isEqualTo("CREDIT");
+        assertThat(root.get("recordCounts").get("invoice_adjustments").asLong()).isEqualTo(1);
     }
 
     @Test

@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **13**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **14**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -20,6 +20,7 @@ Current **`formatVersion`** is **13**. Consumers should read this field before i
 | `supportTickets` | Ticket header fields |
 | `invoices` | Issued invoice headers and balances |
 | `invoiceItems` | Invoice line items (quantity, unit price, type) |
+| `invoiceAdjustments` | Credit/debit adjustments (type, amount, reason, status; no user ids) |
 | `workOrders` | Work order summary |
 | `paymentTransactions` | Verified manual / provider payment headers |
 | `paymentAllocations` | Invoice allocation amounts per payment |

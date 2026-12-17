@@ -443,6 +443,20 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void invoiceAdjustmentsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        IssuedInvoice invoiceA = issueInvoice(tenantA, tenantALevelId, "ADJ-A");
+        IssuedInvoice invoiceB = issueInvoice(tenantB, tenantBLevelId, "ADJ-B");
+        UUID adjustmentA = createInvoiceAdjustmentReturningId(tenantA, invoiceA.id());
+        UUID adjustmentB = createInvoiceAdjustmentReturningId(tenantB, invoiceB.id());
+
+        assertThat(countInvoiceAdjustmentsAsAppUser(null)).isZero();
+        assertThat(countInvoiceAdjustmentByIdAsAppUser(tenantA, adjustmentA)).isEqualTo(1);
+        assertThat(countInvoiceAdjustmentByIdAsAppUser(tenantB, adjustmentB)).isEqualTo(1);
+        assertThat(countInvoiceAdjustmentByIdAsAppUser(tenantA, adjustmentB)).isZero();
+        assertThat(countInvoiceAdjustmentByIdAsAppUser(tenantB, adjustmentA)).isZero();
+    }
+
+    @Test
     void financialLedgerEntriesTableIsolatedUnderAquasenseAppRole() throws Exception {
         issueInvoice(tenantA, tenantALevelId, "LED-A");
         issueInvoice(tenantB, tenantBLevelId, "LED-B");
@@ -1329,6 +1343,50 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
             try (PreparedStatement ps =
                     connection.prepareStatement("SELECT count(*) FROM invoice_items WHERE invoice_id = ?")) {
                 ps.setObject(1, invoiceId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
+    }
+
+    private UUID createInvoiceAdjustmentReturningId(UUID tenantId, UUID invoiceId) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/billing/invoices/{id}/adjustments", invoiceId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "adjustmentType": "CREDIT",
+                                  "amount": 1.00,
+                                  "reason": "RLS isolation test"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private int countInvoiceAdjustmentsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT count(*) FROM invoice_adjustments")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countInvoiceAdjustmentByIdAsAppUser(UUID tenantId, UUID adjustmentId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps =
+                    connection.prepareStatement("SELECT count(*) FROM invoice_adjustments WHERE id = ?")) {
+                ps.setObject(1, adjustmentId);
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();
                     return rs.getInt(1);
