@@ -73,6 +73,7 @@ public class TenantDataExportService {
                 loadPaymentRefunds(limited),
                 loadPaymentRefundAllocations(limited),
                 loadSupportTicketLinks(limited),
+                loadWorkOrderStatusHistory(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -721,6 +722,29 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.WorkOrderStatusHistoryExport>
+            loadWorkOrderStatusHistory(MapSqlParameterSource params) {
+        long total = countTable("work_order_status_history", params.getValue("tenantId"));
+        List<TenantDataExport.WorkOrderStatusHistoryExport> items = jdbc.query(
+                """
+                        SELECT id, work_order_id, from_status, to_status, changed_at, notes
+                        FROM work_order_status_history
+                        WHERE tenant_id = :tenantId
+                        ORDER BY changed_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.WorkOrderStatusHistoryExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("work_order_id", UUID.class),
+                                rs.getString("from_status"),
+                                rs.getString("to_status"),
+                                rs.getTimestamp("changed_at").toInstant(),
+                                rs.getString("notes")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -745,6 +769,7 @@ public class TenantDataExportService {
                         "support_tickets",
                         "support_ticket_links",
                         "work_orders",
+                        "work_order_status_history",
                         "meter_readings",
                         "alerts")) {
             counts.put(table, countTable(table, tenantId));

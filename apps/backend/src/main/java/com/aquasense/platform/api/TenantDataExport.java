@@ -42,9 +42,10 @@ public record TenantDataExport(
         ExportCollection<PaymentRefundExport> paymentRefunds,
         ExportCollection<PaymentRefundAllocationExport> paymentRefundAllocations,
         ExportCollection<SupportTicketLinkExport> supportTicketLinks,
+        ExportCollection<WorkOrderStatusHistoryExport> workOrderStatusHistory,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 18;
+    public static final int CURRENT_FORMAT_VERSION = 19;
 
     public record TenantExportSection(
             UUID id,
@@ -262,6 +263,14 @@ public record TenantDataExport(
 
     public record SupportTicketLinkExport(
             UUID id, UUID ticketId, String linkType, UUID linkedEntityId) {}
+
+    public record WorkOrderStatusHistoryExport(
+            UUID id,
+            UUID workOrderId,
+            String fromStatus,
+            String toStatus,
+            Instant changedAt,
+            String notes) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }

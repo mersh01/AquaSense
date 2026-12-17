@@ -316,6 +316,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void workOrderStatusHistoryTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID workOrderA = createWorkOrder(tenantA, tenantALevelId, "WOH-A");
+        UUID workOrderB = createWorkOrder(tenantB, tenantBLevelId, "WOH-B");
+
+        assertThat(countWorkOrderStatusHistoryForOrderAsAppUser(null, workOrderA)).isZero();
+        assertThat(countWorkOrderStatusHistoryForOrderAsAppUser(tenantA, workOrderA)).isGreaterThanOrEqualTo(1);
+        assertThat(countWorkOrderStatusHistoryForOrderAsAppUser(tenantB, workOrderB)).isGreaterThanOrEqualTo(1);
+        assertThat(countWorkOrderStatusHistoryForOrderAsAppUser(tenantA, workOrderB)).isZero();
+        assertThat(countWorkOrderStatusHistoryForOrderAsAppUser(tenantB, workOrderA)).isZero();
+    }
+
+    @Test
     void maintenanceRequestsTableIsolatedUnderAquasenseAppRole() throws Exception {
         UUID requestA = createMaintenanceRequest(tenantA, tenantALevelId, "MR-A");
         UUID requestB = createMaintenanceRequest(tenantB, tenantBLevelId, "MR-B");
@@ -1255,6 +1267,20 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return ids;
+        }
+    }
+
+    private int countWorkOrderStatusHistoryForOrderAsAppUser(UUID tenantId, UUID workOrderId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "SELECT count(*) FROM work_order_status_history WHERE work_order_id = ?")) {
+                ps.setObject(1, workOrderId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
         }
     }
 

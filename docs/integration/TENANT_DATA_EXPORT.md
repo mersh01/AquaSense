@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **18**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **19**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -24,6 +24,7 @@ Current **`formatVersion`** is **18**. Consumers should read this field before i
 | `invoiceItems` | Invoice line items (quantity, unit price, type) |
 | `invoiceAdjustments` | Credit/debit adjustments (type, amount, reason, status; no user ids) |
 | `workOrders` | Work order summary |
+| `workOrderStatusHistory` | Work order status transitions (no user ids) |
 | `paymentTransactions` | Verified manual / provider payment headers |
 | `paymentRefunds` | Refund amount, reason, status (no user ids) |
 | `paymentRefundAllocations` | Reversed invoice amounts per refund |

@@ -511,6 +511,10 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("supportTicketLinks").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("supportTicketLinks").get("items").get(0).get("linkType").asText()).isEqualTo("INVOICE");
         assertThat(root.get("recordCounts").get("support_ticket_links").asLong()).isEqualTo(1);
+        assertThat(root.get("workOrderStatusHistory").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("workOrderStatusHistory").get("items").get(0).get("toStatus").asText())
+                .isEqualTo("SCHEDULED");
+        assertThat(root.get("recordCounts").get("work_order_status_history").asLong()).isGreaterThanOrEqualTo(1);
     }
 
     @Test
