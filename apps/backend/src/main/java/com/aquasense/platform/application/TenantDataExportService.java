@@ -82,6 +82,7 @@ public class TenantDataExportService {
                 loadStockCountLines(limited),
                 loadSupportTicketStatusHistory(limited),
                 loadGeographicAssets(limited),
+                loadStockMovements(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -972,6 +973,33 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.StockMovementExport> loadStockMovements(
+            MapSqlParameterSource params) {
+        long total = countTable("stock_movements", params.getValue("tenantId"));
+        List<TenantDataExport.StockMovementExport> items = jdbc.query(
+                """
+                        SELECT id, inventory_item_id, stock_location_id, movement_type, quantity,
+                               reference_number, related_movement_id, notes, created_at
+                        FROM stock_movements
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.StockMovementExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("inventory_item_id", UUID.class),
+                                rs.getObject("stock_location_id", UUID.class),
+                                rs.getString("movement_type"),
+                                rs.getBigDecimal("quantity"),
+                                rs.getString("reference_number"),
+                                rs.getObject("related_movement_id", UUID.class),
+                                rs.getString("notes"),
+                                rs.getTimestamp("created_at").toInstant()));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -1006,7 +1034,8 @@ public class TenantDataExportService {
                         "stock_count_sessions",
                         "stock_count_lines",
                         "support_ticket_status_history",
-                        "geographic_assets")) {
+                        "geographic_assets",
+                        "stock_movements")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;

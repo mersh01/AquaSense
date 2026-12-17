@@ -743,6 +743,11 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("geographicAssets").get("items").get(0).get("geometryType").asText())
                 .isEqualTo("POINT");
         assertThat(root.get("recordCounts").get("geographic_assets").asLong()).isEqualTo(1);
+        assertThat(root.get("stockMovements").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("stockMovements").get("items").get(0).get("movementType").asText()).isEqualTo("RECEIPT");
+        assertThat(root.get("stockMovements").get("items").get(0).get("referenceNumber").asText())
+                .isEqualTo("EXP-RECEIPT-1");
+        assertThat(root.get("recordCounts").get("stock_movements").asLong()).isGreaterThanOrEqualTo(1);
     }
 
     @Test
