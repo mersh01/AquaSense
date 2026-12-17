@@ -46,9 +46,10 @@ public record TenantDataExport(
         ExportCollection<AlertHistoryExport> alertHistory,
         ExportCollection<PreventiveMaintenanceScheduleExport> preventiveMaintenanceSchedules,
         ExportCollection<MeterReadingCorrectionExport> meterReadingCorrections,
+        ExportCollection<GeographicAssetLocationHistoryExport> geographicAssetLocationHistory,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 22;
+    public static final int CURRENT_FORMAT_VERSION = 23;
 
     public record TenantExportSection(
             UUID id,
@@ -307,6 +308,17 @@ public record TenantDataExport(
             String reason,
             String calculationVersion,
             Instant createdAt) {}
+
+    public record GeographicAssetLocationHistoryExport(
+            UUID id,
+            UUID geographicAssetId,
+            Instant changedAt,
+            String changeKind,
+            BigDecimal latitude,
+            BigDecimal longitude,
+            String locationSource,
+            BigDecimal accuracyMeters,
+            String notes) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }

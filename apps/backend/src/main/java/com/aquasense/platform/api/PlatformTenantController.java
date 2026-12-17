@@ -129,6 +129,8 @@ public class PlatformTenantController {
         exportAudit.put(
                 "preventiveMaintenanceScheduleCount", payload.preventiveMaintenanceSchedules().totalCount());
         exportAudit.put("meterReadingCorrectionCount", payload.meterReadingCorrections().totalCount());
+        exportAudit.put(
+                "geographicAssetLocationHistoryCount", payload.geographicAssetLocationHistory().totalCount());
         auditRecordingApi.recordPlatformAction(
                 "TENANT_DATA_EXPORTED", "TENANT", id, Map.of(), exportAudit);
         byte[] body = objectMapper.writeValueAsBytes(payload);

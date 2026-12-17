@@ -404,6 +404,22 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void geographicAssetLocationHistoryTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID assetA = createGeographicAssetReturningId(tenantA, tenantALevelId, "GLH-A", "Asset GLH A");
+        UUID assetB = createGeographicAssetReturningId(tenantB, tenantBLevelId, "GLH-B", "Asset GLH B");
+        patchGeographicAssetLocation(tenantA, assetA);
+        patchGeographicAssetLocation(tenantB, assetB);
+
+        assertThat(countGeographicAssetLocationHistoryForAssetAsAppUser(null, assetA)).isZero();
+        assertThat(countGeographicAssetLocationHistoryForAssetAsAppUser(tenantA, assetA))
+                .isGreaterThanOrEqualTo(2);
+        assertThat(countGeographicAssetLocationHistoryForAssetAsAppUser(tenantB, assetB))
+                .isGreaterThanOrEqualTo(2);
+        assertThat(countGeographicAssetLocationHistoryForAssetAsAppUser(tenantA, assetB)).isZero();
+        assertThat(countGeographicAssetLocationHistoryForAssetAsAppUser(tenantB, assetA)).isZero();
+    }
+
+    @Test
     void storedFilesTableIsolatedUnderAquasenseAppRole() throws Exception {
         uploadStoredFile(tenantA, "evidence-rls-a.jpg");
         uploadStoredFile(tenantB, "evidence-rls-b.jpg");
@@ -1036,8 +1052,13 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     private void createGeographicAsset(UUID tenantId, UUID levelId, String unitCode, String assetName) throws Exception {
+        createGeographicAssetReturningId(tenantId, levelId, unitCode, assetName);
+    }
+
+    private UUID createGeographicAssetReturningId(
+            UUID tenantId, UUID levelId, String unitCode, String assetName) throws Exception {
         UUID orgUnitId = createOrganizationUnit(tenantId, levelId, "GIS " + unitCode, unitCode);
-        mockMvc.perform(post("/api/v1/gis/assets")
+        MvcResult result = mockMvc.perform(post("/api/v1/gis/assets")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -1055,7 +1076,44 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                                 }
                                 """
                                 .formatted(orgUnitId, assetName)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void patchGeographicAssetLocation(UUID tenantId, UUID assetId) throws Exception {
+        mockMvc.perform(patch("/api/v1/gis/assets/{id}/location", assetId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "latitude": 9.031,
+                                  "longitude": 38.751,
+                                  "locationSource": "FIELD_SURVEY",
+                                  "accuracyMeters": 3.0,
+                                  "changeKind": "UPDATE",
+                                  "notes": "RLS location history"
+                                }
+                                """))
+                .andExpect(status().isOk());
+    }
+
+    private int countGeographicAssetLocationHistoryForAssetAsAppUser(UUID tenantId, UUID geographicAssetId)
+            throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "SELECT count(*) FROM geographic_asset_location_history WHERE geographic_asset_id = ?")) {
+                ps.setObject(1, geographicAssetId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
     }
 
     private int countStockMovementsAsAppUser(UUID tenantId) throws Exception {

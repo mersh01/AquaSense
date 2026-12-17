@@ -77,6 +77,7 @@ public class TenantDataExportService {
                 loadAlertHistory(limited),
                 loadPreventiveMaintenanceSchedules(limited),
                 loadMeterReadingCorrections(limited),
+                loadGeographicAssetLocationHistory(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -830,6 +831,33 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.GeographicAssetLocationHistoryExport>
+            loadGeographicAssetLocationHistory(MapSqlParameterSource params) {
+        long total = countTable("geographic_asset_location_history", params.getValue("tenantId"));
+        List<TenantDataExport.GeographicAssetLocationHistoryExport> items = jdbc.query(
+                """
+                        SELECT id, geographic_asset_id, changed_at, change_kind, latitude, longitude,
+                               location_source, accuracy_meters, notes
+                        FROM geographic_asset_location_history
+                        WHERE tenant_id = :tenantId
+                        ORDER BY changed_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.GeographicAssetLocationHistoryExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("geographic_asset_id", UUID.class),
+                                rs.getTimestamp("changed_at").toInstant(),
+                                rs.getString("change_kind"),
+                                rs.getBigDecimal("latitude"),
+                                rs.getBigDecimal("longitude"),
+                                rs.getString("location_source"),
+                                rs.getBigDecimal("accuracy_meters"),
+                                rs.getString("notes")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -859,7 +887,8 @@ public class TenantDataExportService {
                         "alerts",
                         "alert_history",
                         "preventive_maintenance_schedules",
-                        "meter_reading_corrections")) {
+                        "meter_reading_corrections",
+                        "geographic_asset_location_history")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;

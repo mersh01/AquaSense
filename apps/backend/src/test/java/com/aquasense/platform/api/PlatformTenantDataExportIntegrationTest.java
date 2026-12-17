@@ -23,6 +23,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -49,6 +50,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
     private UUID deviceId;
     private UUID orgUnitId;
     private UUID supportTicketId;
+    private UUID geographicAssetId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -249,6 +251,47 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 """
                                 .formatted(deviceId, connectionId)))
                 .andExpect(status().isCreated());
+
+        MvcResult gisAsset = mockMvc.perform(post("/api/v1/gis/assets")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "organizationUnitId": "%s",
+                                  "assetType": "METER",
+                                  "name": "Export GIS asset",
+                                  "geometryType": "POINT",
+                                  "latitude": 9.032,
+                                  "longitude": 38.746,
+                                  "locationSource": "GPS",
+                                  "accuracyMeters": 6.0
+                                }
+                                """
+                                .formatted(orgUnitId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        geographicAssetId = UUID.fromString(objectMapper
+                .readTree(gisAsset.getResponse().getContentAsString())
+                .get("id")
+                .asText());
+        mockMvc.perform(patch("/api/v1/gis/assets/{id}/location", geographicAssetId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "latitude": 9.033,
+                                  "longitude": 38.747,
+                                  "locationSource": "FIELD_SURVEY",
+                                  "accuracyMeters": 2.0,
+                                  "changeKind": "UPDATE",
+                                  "notes": "Export bundle location update"
+                                }
+                                """))
+                .andExpect(status().isOk());
 
         MvcResult alert = mockMvc.perform(post("/api/v1/alerts")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -581,6 +624,11 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                         root.get("meterReadingCorrections").get("items").get(0).get("correctedValue").asText()))
                 .isEqualByComparingTo("5.25");
         assertThat(root.get("recordCounts").get("meter_reading_corrections").asLong()).isEqualTo(1);
+        assertThat(root.get("geographicAssetLocationHistory").get("totalCount").asInt()).isGreaterThanOrEqualTo(2);
+        assertThat(root.get("geographicAssetLocationHistory").get("items").get(0).get("changeKind").asText())
+                .isNotBlank();
+        assertThat(root.get("recordCounts").get("geographic_asset_location_history").asLong())
+                .isGreaterThanOrEqualTo(2);
     }
 
     @Test
