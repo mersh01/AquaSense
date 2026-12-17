@@ -105,6 +105,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void customerAccountsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        createCustomer(tenantA, "CUS-AC-A");
+        createCustomer(tenantB, "CUS-AC-B");
+
+        assertThat(countCustomerAccountsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countCustomerAccountsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countCustomerAccountsAsAppUser(null)).isZero();
+        assertThat(listCustomerAccountNumbersAsAppUser(tenantA)).containsExactly("CUS-AC-A-A1");
+        assertThat(listCustomerAccountNumbersAsAppUser(tenantB)).containsExactly("CUS-AC-B-A1");
+    }
+
+    @Test
     void organizationUnitsTableIsolatedUnderAquasenseAppRole() throws Exception {
         createOrganizationUnit(tenantA, tenantALevelId, "Unit A", "UNIT-A");
         createOrganizationUnit(tenantB, tenantBLevelId, "Unit B", "UNIT-B");
@@ -163,6 +175,31 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 rs.next();
                 return rs.getInt(1);
             }
+        }
+    }
+
+    private int countCustomerAccountsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM customer_accounts")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listCustomerAccountNumbersAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> numbers = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT account_number FROM customer_accounts ORDER BY account_number")) {
+                while (rs.next()) {
+                    numbers.add(rs.getString(1));
+                }
+            }
+            return numbers;
         }
     }
 

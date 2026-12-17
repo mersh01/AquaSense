@@ -108,7 +108,9 @@ public class PlatformTenantController {
                         "customerCount",
                         payload.customers().totalCount(),
                         "serviceConnectionCount",
-                        payload.serviceConnections().totalCount()));
+                        payload.serviceConnections().totalCount(),
+                        "deviceCount",
+                        payload.devices().totalCount()));
         byte[] body = objectMapper.writeValueAsBytes(payload);
         String filename = "aquasense-tenant-" + tenant.getCode() + "-export.json";
         return ResponseEntity.ok()

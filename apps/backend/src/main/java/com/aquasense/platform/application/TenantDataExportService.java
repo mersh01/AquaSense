@@ -51,6 +51,7 @@ public class TenantDataExportService {
                 loadCustomers(limited),
                 loadCustomerAccounts(limited),
                 loadServiceConnections(limited),
+                loadDevices(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -192,6 +193,32 @@ public class TenantDataExportService {
                                 rs.getString("service_type"),
                                 rs.getString("status"),
                                 rs.getString("service_address")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.DeviceExport> loadDevices(MapSqlParameterSource params) {
+        long total = countTable("devices", params.getValue("tenantId"));
+        List<TenantDataExport.DeviceExport> items = jdbc.query(
+                """
+                        SELECT id, device_model_id, serial_number, external_device_id, status,
+                               firmware_version, last_seen_at
+                        FROM devices
+                        WHERE tenant_id = :tenantId
+                        ORDER BY serial_number
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.DeviceExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("device_model_id", UUID.class),
+                                rs.getString("serial_number"),
+                                rs.getString("external_device_id"),
+                                rs.getString("status"),
+                                rs.getString("firmware_version"),
+                                rs.getTimestamp("last_seen_at") != null
+                                        ? rs.getTimestamp("last_seen_at").toInstant()
+                                        : null));
         return collection(total, items);
     }
 

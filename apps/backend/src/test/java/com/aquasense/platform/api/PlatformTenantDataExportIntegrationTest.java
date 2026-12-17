@@ -30,6 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
 
+    static final UUID SEED_DEVICE_MODEL_ID = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -74,6 +76,21 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/devices")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceModelId": "%s",
+                                  "serialNumber": "SN-EXP-1",
+                                  "externalDeviceId": "mqtt/exp/device-1"
+                                }
+                                """
+                                .formatted(SEED_DEVICE_MODEL_ID)))
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -91,6 +108,9 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("customers").get("items").get(0).get("customerNumber").asText())
                 .isEqualTo("CUS-EXP");
         assertThat(root.get("organizationLevels")).hasSizeGreaterThan(0);
+        assertThat(root.get("devices").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("devices").get("items").get(0).get("serialNumber").asText()).isEqualTo("SN-EXP-1");
+        assertThat(root.get("recordCounts").get("devices").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("invoices").asLong()).isZero();
     }
 
