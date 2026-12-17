@@ -184,4 +184,40 @@ class CustomerImportIntegrationTest extends PostgresIntegrationTest {
                     assertThat(retry.get("errors").get(0).get("code").asText()).isEqualTo("VALIDATION");
                 });
     }
+
+    @Test
+    void importsCustomersFromCsvEndpoint() throws Exception {
+        String csv =
+                """
+                customer_number,customer_type,full_name,connection_number,organization_unit_id,service_type,service_address
+                CSV-001,INDIVIDUAL,CSV Customer One,SC-CSV-001,%s,POTABLE_WATER,Addr CSV
+                CSV-002,BUSINESS,CSV Customer Two,,,,
+                """
+                        .formatted(organizationUnitId);
+
+        MvcResult result = mockMvc.perform(post("/api/v1/customers/import/csv")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType("text/csv")
+                        .content(csv))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertThat(body.get("successCount").asInt()).isEqualTo(2);
+        assertThat(body.get("successes").get(0).get("serviceConnectionId").asText()).isNotBlank();
+        assertThat(body.get("successes").get(1).get("serviceConnectionId").isNull()).isTrue();
+    }
+
+    @Test
+    void csvImportReturnsBadRequestForInvalidHeader() throws Exception {
+        mockMvc.perform(post("/api/v1/customers/import/csv")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType("text/csv")
+                        .content("onlyOneColumn\nvalue"))
+                .andExpect(status().isBadRequest());
+    }
 }

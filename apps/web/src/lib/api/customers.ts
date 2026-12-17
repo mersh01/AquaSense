@@ -147,3 +147,19 @@ export async function importCustomers(
   }
   return response.json() as Promise<CustomerImportResult>;
 }
+
+export async function importCustomersCsv(
+  tenantId: string,
+  csvText: string,
+): Promise<CustomerImportResult> {
+  const response = await tenantFetch(tenantId, "customers/import/csv", {
+    method: "POST",
+    headers: { "Content-Type": "text/csv; charset=utf-8" },
+    body: csvText,
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Customer CSV import failed (${response.status})`);
+  }
+  return response.json() as Promise<CustomerImportResult>;
+}

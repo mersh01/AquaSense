@@ -3,6 +3,7 @@
 import {
   createCustomer,
   importCustomers,
+  importCustomersCsv,
   listCustomers,
   type Customer,
   type CustomerImportResult,
@@ -214,6 +215,49 @@ export default function CustomersAdminPage() {
               ) : null}
             </div>
           ) : null}
+        </section>
+      ) : null}
+      {tenantId && canCreate ? (
+        <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+          <h2 className="font-medium text-slate-900">Batch import (CSV)</h2>
+          <p className="text-slate-600">
+            Header required. Columns:{" "}
+            <code className="text-xs">
+              customerNumber, customerType, fullName, phone, email, address, connectionNumber,
+              organizationUnitId, serviceType, serviceAddress
+            </code>{" "}
+            (snake_case aliases accepted). Max 200 rows.
+          </p>
+          <input
+            type="file"
+            accept=".csv,text/csv,text/plain"
+            className="block w-full text-xs"
+            disabled={importBusy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file || !tenantId) {
+                return;
+              }
+              void (async () => {
+                setImportBusy(true);
+                setImportResult(null);
+                setError(null);
+                try {
+                  const csvText = await file.text();
+                  const result = await importCustomersCsv(tenantId, csvText);
+                  setImportResult(result);
+                  await load(tenantId, searchQ);
+                } catch (submitError) {
+                  setError(
+                    submitError instanceof Error ? submitError.message : "CSV import failed",
+                  );
+                } finally {
+                  setImportBusy(false);
+                  e.target.value = "";
+                }
+              })();
+            }}
+          />
         </section>
       ) : null}
       {customers.length > 0 ? (

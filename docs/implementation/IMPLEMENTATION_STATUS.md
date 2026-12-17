@@ -131,7 +131,7 @@
 | Backend tests (`mvnw test`, JDK 21) | **Passed** (203 tests) |
 | Web `typecheck` | **Passed** (platform tenant quota panel) |
 
-- **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import`; row-level validation, tenant-scoped duplicate detection, optional connection per row; `CustomerImportIntegrationTest`; web batch JSON import on `/admin/customers`.
+- **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import` + `POST /api/v1/customers/import/csv` (header row, quoted fields); row-level validation, tenant-scoped duplicate detection, optional connection per row; `CustomerImportIntegrationTest`, `CustomerCsvImportParserTest`; web JSON + CSV import on `/admin/customers`.
 
 ## Next tasks (finishable in code; hardware/payment = configure later per OPEN_QUESTIONS)
 

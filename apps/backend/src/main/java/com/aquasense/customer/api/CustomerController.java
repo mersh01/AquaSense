@@ -1,5 +1,6 @@
 package com.aquasense.customer.api;
 
+import com.aquasense.customer.application.CustomerCsvImportParser;
 import com.aquasense.customer.application.CustomerImportService;
 import com.aquasense.customer.application.CustomerManagementService;
 import com.aquasense.customer.infrastructure.CustomerEntity;
@@ -76,6 +77,12 @@ public class CustomerController {
                 .map(CustomerController::toImportRow)
                 .toList();
         return customerImportService.importCustomers(rows);
+    }
+
+    @PostMapping(value = "/import/csv", consumes = {"text/csv", "text/plain"})
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('customer.create')")
+    CustomerImportService.CustomerImportResult importCustomersCsv(@RequestBody String csvBody) {
+        return customerImportService.importCustomers(CustomerCsvImportParser.parse(csvBody));
     }
 
     @PostMapping
