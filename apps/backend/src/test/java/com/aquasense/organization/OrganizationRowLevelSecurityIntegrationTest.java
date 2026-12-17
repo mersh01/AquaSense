@@ -19,6 +19,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.time.Instant;
 import java.util.Properties;
 import java.util.ArrayList;
 import java.util.List;
@@ -166,6 +167,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(listSupportTicketSubjectsAsAppUser(tenantB)).containsExactly("SUBJ-B");
     }
 
+    @Test
+    void invoicesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        String invoiceA = issueInvoice(tenantA, tenantALevelId, "A");
+        String invoiceB = issueInvoice(tenantB, tenantBLevelId, "B");
+
+        assertThat(countInvoicesAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countInvoicesAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countInvoicesAsAppUser(null)).isZero();
+        assertThat(listInvoiceNumbersAsAppUser(tenantA)).containsExactly(invoiceA);
+        assertThat(listInvoiceNumbersAsAppUser(tenantB)).containsExactly(invoiceB);
+    }
+
     private record CustomerConnectionIds(UUID customerId, UUID connectionId) {}
 
     private int countCustomersAsAppUser(UUID tenantId) throws Exception {
@@ -303,6 +316,30 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return serials;
+        }
+    }
+
+    private int countInvoicesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM invoices")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listInvoiceNumbersAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> numbers = new ArrayList<>();
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT invoice_number FROM invoices ORDER BY invoice_number")) {
+                while (rs.next()) {
+                    numbers.add(rs.getString(1));
+                }
+            }
+            return numbers;
         }
     }
 
@@ -483,6 +520,132 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
             ps.setString(1, value);
             ps.execute();
         }
+    }
+
+    /**
+     * Issues one invoice per tenant via public APIs (billing path) for RLS verification.
+     *
+     * @return issued {@code invoice_number}
+     */
+    private String issueInvoice(UUID tenantId, UUID levelId, String tag) throws Exception {
+        CustomerConnectionIds connectionIds = createServiceConnectionReturningIds(tenantId, levelId, "INV-" + tag);
+        String externalDeviceId = "mqtt/rls/inv/" + tag.toLowerCase();
+        MvcResult device = mockMvc.perform(post("/api/v1/devices")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceModelId": "%s",
+                                  "serialNumber": "SN-INV-%s",
+                                  "externalDeviceId": "%s"
+                                }
+                                """
+                                .formatted(SEED_DEVICE_MODEL_ID, tag, externalDeviceId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID deviceId = UUID.fromString(
+                objectMapper.readTree(device.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(post("/api/v1/device-installations")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceId": "%s",
+                                  "serviceConnectionId": "%s"
+                                }
+                                """
+                                .formatted(deviceId, connectionIds.connectionId())))
+                .andExpect(status().isCreated());
+
+        MvcResult period = mockMvc.perform(post("/api/v1/billing-periods")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "RLS Period %s",
+                                  "startDate": "2026-06-01",
+                                  "endDate": "2026-06-30"
+                                }
+                                """
+                                .formatted(tag)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID billingPeriodId = UUID.fromString(
+                objectMapper.readTree(period.getResponse().getContentAsString()).get("id").asText());
+
+        MvcResult tariff = mockMvc.perform(post("/api/v1/tariff-plans")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "RLS Flat %s",
+                                  "code": "RLS-%s",
+                                  "effectiveFrom": "2026-01-01T00:00:00Z",
+                                  "unitPrice": 10.00,
+                                  "fixedCharge": 2.00
+                                }
+                                """
+                                .formatted(tag, tag)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID tariffPlanId = UUID.fromString(objectMapper
+                .readTree(tariff.getResponse().getContentAsString())
+                .get("plan")
+                .get("id")
+                .asText());
+
+        ingestReading(tenantId, externalDeviceId, "rls-" + tag + "-1", 10, Instant.parse("2026-06-01T10:00:00Z"));
+        ingestReading(tenantId, externalDeviceId, "rls-" + tag + "-2", 14, Instant.parse("2026-06-20T10:00:00Z"));
+
+        MvcResult issued = mockMvc.perform(post("/api/v1/billing/invoices")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "tariffPlanId": "%s",
+                                  "billingPeriodId": "%s",
+                                  "serviceConnectionId": "%s"
+                                }
+                                """
+                                .formatted(tariffPlanId, billingPeriodId, connectionIds.connectionId())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper
+                .readTree(issued.getResponse().getContentAsString())
+                .get("invoiceNumber")
+                .asText();
+    }
+
+    private void ingestReading(
+            UUID tenantId, String externalDeviceId, String messageId, double value, Instant measuredAt)
+            throws Exception {
+        mockMvc.perform(post("/api/v1/telemetry/readings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "externalDeviceId": "%s",
+                                  "messageId": "%s",
+                                  "readingValue": %s,
+                                  "readingUnit": "m3",
+                                  "measuredAt": "%s"
+                                }
+                                """
+                                .formatted(externalDeviceId, messageId, value, measuredAt)))
+                .andExpect(status().isCreated());
     }
 
     private UUID createRootLevel(UUID tenantId, String name, String code) throws Exception {

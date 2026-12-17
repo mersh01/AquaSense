@@ -52,6 +52,7 @@ public class TenantDataExportService {
                 loadCustomerAccounts(limited),
                 loadServiceConnections(limited),
                 loadDevices(limited),
+                loadSupportTickets(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -219,6 +220,32 @@ public class TenantDataExportService {
                                 rs.getTimestamp("last_seen_at") != null
                                         ? rs.getTimestamp("last_seen_at").toInstant()
                                         : null));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.SupportTicketExport> loadSupportTickets(
+            MapSqlParameterSource params) {
+        long total = countTable("support_tickets", params.getValue("tenantId"));
+        List<TenantDataExport.SupportTicketExport> items = jdbc.query(
+                """
+                        SELECT id, ticket_number, customer_id, service_connection_id,
+                               category, subject, priority, status
+                        FROM support_tickets
+                        WHERE tenant_id = :tenantId
+                        ORDER BY ticket_number
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.SupportTicketExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("ticket_number"),
+                                rs.getObject("customer_id", UUID.class),
+                                rs.getObject("service_connection_id", UUID.class),
+                                rs.getString("category"),
+                                rs.getString("subject"),
+                                rs.getString("priority"),
+                                rs.getString("status")));
         return collection(total, items);
     }
 

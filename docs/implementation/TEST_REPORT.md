@@ -7,6 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, KI-06 invoices RLS + FR-TEN-004 export v3, **171 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, KI-06 customer_accounts RLS + FR-TEN-004 export devices v2, **170 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, KI-06 devices RLS + tenant workload API/UI, **169 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-17, `/admin/workload` tenant usage) | **PASS** |
@@ -85,7 +86,7 @@
 | `TenantWorkloadControllerIntegrationTest` | Tenant `GET /api/v1/tenant/workload`; header mismatch 403; missing context 400 |
 | `TenantSettingsControllerTest` | Tenant settings defaults, patch, isolation |
 | `TenantIsolationIntegrationTest` | Cross-tenant + platform operator denial |
-| `OrganizationRowLevelSecurityIntegrationTest` | `aquasense_app` + `app.tenant_id` RLS on `organization_levels`, `organization_units`, `customers`, `customer_accounts`, `service_connections`, `devices`, and `support_tickets` |
+| `OrganizationRowLevelSecurityIntegrationTest` | `aquasense_app` + `app.tenant_id` RLS on core tenant tables including `invoices` (billing issuance path) |
 | `OrganizationHierarchyIntegrationTest` | Move, hierarchy queries, cycle rejection |
 | `TenantLifecycleAuditIntegrationTest` | Audit rows on tenant suspend/activate |
 | `PlatformTenantLifecycleApprovalIntegrationTest` | Maker-checker suspend/activate when `requires-approval=true` |

@@ -20,9 +20,10 @@ public record TenantDataExport(
         ExportCollection<CustomerAccountExport> customerAccounts,
         ExportCollection<ServiceConnectionExport> serviceConnections,
         ExportCollection<DeviceExport> devices,
+        ExportCollection<SupportTicketExport> supportTickets,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 2;
+    public static final int CURRENT_FORMAT_VERSION = 3;
 
     public record TenantExportSection(
             UUID id,
@@ -86,6 +87,17 @@ public record TenantDataExport(
             String status,
             String firmwareVersion,
             Instant lastSeenAt
+    ) {}
+
+    public record SupportTicketExport(
+            UUID id,
+            String ticketNumber,
+            UUID customerId,
+            UUID serviceConnectionId,
+            String category,
+            String subject,
+            String priority,
+            String status
     ) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}

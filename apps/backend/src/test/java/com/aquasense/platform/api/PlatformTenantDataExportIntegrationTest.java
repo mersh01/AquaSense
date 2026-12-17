@@ -53,7 +53,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                         "ETB")
                 .getId();
 
-        mockMvc.perform(post("/api/v1/organization-levels")
+        MvcResult level = mockMvc.perform(post("/api/v1/organization-levels")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -61,9 +61,12 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                         .content("""
                                 {"name":"Zone","code":"ZONE","depth":1}
                                 """))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID levelId = UUID.fromString(
+                objectMapper.readTree(level.getResponse().getContentAsString()).get("id").asText());
 
-        mockMvc.perform(post("/api/v1/customers")
+        MvcResult customer = mockMvc.perform(post("/api/v1/customers")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -75,6 +78,77 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                   "fullName": "Export Customer"
                                 }
                                 """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID customerId = UUID.fromString(
+                objectMapper.readTree(customer.getResponse().getContentAsString()).get("id").asText());
+
+        MvcResult unit = mockMvc.perform(post("/api/v1/organization-units")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Export Unit",
+                                  "code": "EXP-UNIT",
+                                  "levelId": "%s",
+                                  "status": "ACTIVE"
+                                }
+                                """
+                                .formatted(levelId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID orgUnitId = UUID.fromString(
+                objectMapper.readTree(unit.getResponse().getContentAsString()).get("id").asText());
+
+        MvcResult accounts = mockMvc.perform(get("/api/v1/customers/{id}/accounts", customerId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        UUID accountId = UUID.fromString(objectMapper
+                .readTree(accounts.getResponse().getContentAsString())
+                .get(0)
+                .get("id")
+                .asText());
+
+        MvcResult connection = mockMvc.perform(post("/api/v1/service-connections")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%s",
+                                  "accountId": "%s",
+                                  "organizationUnitId": "%s",
+                                  "connectionNumber": "SC-EXP",
+                                  "serviceType": "POTABLE_WATER"
+                                }
+                                """
+                                .formatted(customerId, accountId, orgUnitId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID connectionId = UUID.fromString(
+                objectMapper.readTree(connection.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(post("/api/v1/support/tickets")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%s",
+                                  "serviceConnectionId": "%s",
+                                  "category": "BILLING",
+                                  "subject": "Export ticket",
+                                  "description": "Included in tenant export bundle",
+                                  "priority": "NORMAL"
+                                }
+                                """
+                                .formatted(customerId, connectionId)))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/v1/devices")
@@ -110,7 +184,11 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("organizationLevels")).hasSizeGreaterThan(0);
         assertThat(root.get("devices").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("devices").get("items").get(0).get("serialNumber").asText()).isEqualTo("SN-EXP-1");
+        assertThat(root.get("supportTickets").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("supportTickets").get("items").get(0).get("subject").asText())
+                .isEqualTo("Export ticket");
         assertThat(root.get("recordCounts").get("devices").asLong()).isEqualTo(1);
+        assertThat(root.get("recordCounts").get("support_tickets").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("invoices").asLong()).isZero();
     }
 
