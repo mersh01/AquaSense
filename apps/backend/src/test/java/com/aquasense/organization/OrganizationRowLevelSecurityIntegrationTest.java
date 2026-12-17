@@ -443,6 +443,22 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void customerUserLinksTableIsolatedUnderAquasenseAppRole() throws Exception {
+        CustomerConnectionIds idsA = createServiceConnectionReturningIds(tenantA, tenantALevelId, "LINK-A");
+        CustomerConnectionIds idsB = createServiceConnectionReturningIds(tenantB, tenantBLevelId, "LINK-B");
+        UUID userA = UUID.randomUUID();
+        UUID userB = UUID.randomUUID();
+        UUID linkA = createCustomerUserLinkReturningId(tenantA, idsA.customerId(), userA);
+        UUID linkB = createCustomerUserLinkReturningId(tenantB, idsB.customerId(), userB);
+
+        assertThat(countCustomerUserLinksAsAppUser(null)).isZero();
+        assertThat(countCustomerUserLinkByIdAsAppUser(tenantA, linkA)).isEqualTo(1);
+        assertThat(countCustomerUserLinkByIdAsAppUser(tenantB, linkB)).isEqualTo(1);
+        assertThat(countCustomerUserLinkByIdAsAppUser(tenantA, linkB)).isZero();
+        assertThat(countCustomerUserLinkByIdAsAppUser(tenantB, linkA)).isZero();
+    }
+
+    @Test
     void invoiceAdjustmentsTableIsolatedUnderAquasenseAppRole() throws Exception {
         IssuedInvoice invoiceA = issueInvoice(tenantA, tenantALevelId, "ADJ-A");
         IssuedInvoice invoiceB = issueInvoice(tenantB, tenantBLevelId, "ADJ-B");
@@ -1343,6 +1359,47 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
             try (PreparedStatement ps =
                     connection.prepareStatement("SELECT count(*) FROM invoice_items WHERE invoice_id = ?")) {
                 ps.setObject(1, invoiceId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
+    }
+
+    private UUID createCustomerUserLinkReturningId(UUID tenantId, UUID customerId, UUID userId)
+            throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/customers/{id}/user-links", customerId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"userId": "%s"}
+                                """.formatted(userId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private int countCustomerUserLinksAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT count(*) FROM customer_user_links")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countCustomerUserLinkByIdAsAppUser(UUID tenantId, UUID linkId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps =
+                    connection.prepareStatement("SELECT count(*) FROM customer_user_links WHERE id = ?")) {
+                ps.setObject(1, linkId);
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();
                     return rs.getInt(1);

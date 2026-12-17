@@ -120,6 +120,7 @@ public class PlatformTenantController {
         exportAudit.put(
                 "serviceConnectionStatusHistoryCount", payload.serviceConnectionStatusHistory().totalCount());
         exportAudit.put("invoiceAdjustmentCount", payload.invoiceAdjustments().totalCount());
+        exportAudit.put("customerUserLinkCount", payload.customerUserLinks().totalCount());
         auditRecordingApi.recordPlatformAction(
                 "TENANT_DATA_EXPORTED", "TENANT", id, Map.of(), exportAudit);
         byte[] body = objectMapper.writeValueAsBytes(payload);

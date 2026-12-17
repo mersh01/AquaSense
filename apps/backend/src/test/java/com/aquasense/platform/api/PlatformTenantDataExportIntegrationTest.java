@@ -368,6 +368,17 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/customers/{id}/user-links", customerId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"userId": "%s"}
+                                """
+                                .formatted(UUID.randomUUID())))
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -442,6 +453,10 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("invoiceAdjustments").get("items").get(0).get("adjustmentType").asText())
                 .isEqualTo("CREDIT");
         assertThat(root.get("recordCounts").get("invoice_adjustments").asLong()).isEqualTo(1);
+        assertThat(root.get("customerUserLinks").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("customerUserLinks").get("items").get(0).get("customerId").asText())
+                .isEqualTo(customerId.toString());
+        assertThat(root.get("recordCounts").get("customer_user_links").asLong()).isEqualTo(1);
     }
 
     @Test

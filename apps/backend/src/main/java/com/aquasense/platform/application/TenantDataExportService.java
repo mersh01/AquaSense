@@ -69,6 +69,7 @@ public class TenantDataExportService {
                 loadFinancialLedgerEntries(limited),
                 loadServiceConnectionStatusHistory(limited),
                 loadInvoiceAdjustments(limited),
+                loadCustomerUserLinks(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -630,6 +631,28 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.CustomerUserLinkExport> loadCustomerUserLinks(
+            MapSqlParameterSource params) {
+        long total = countTable("customer_user_links", params.getValue("tenantId"));
+        List<TenantDataExport.CustomerUserLinkExport> items = jdbc.query(
+                """
+                        SELECT id, customer_id, user_id, status, created_at
+                        FROM customer_user_links
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.CustomerUserLinkExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("customer_id", UUID.class),
+                                rs.getObject("user_id", UUID.class),
+                                rs.getString("status"),
+                                rs.getTimestamp("created_at").toInstant()));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -641,6 +664,7 @@ public class TenantDataExportService {
                         "invoices",
                         "invoice_items",
                         "invoice_adjustments",
+                        "customer_user_links",
                         "payment_transactions",
                         "payment_allocations",
                         "financial_ledger_entries",
