@@ -146,6 +146,20 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void serviceConnectionStatusHistoryTableIsolatedUnderAquasenseAppRole() throws Exception {
+        CustomerConnectionIds idsA = createServiceConnectionReturningIds(tenantA, tenantALevelId, "HIST-A");
+        CustomerConnectionIds idsB = createServiceConnectionReturningIds(tenantB, tenantBLevelId, "HIST-B");
+
+        assertThat(countConnStatusHistoryForConnectionAsAppUser(null, idsA.connectionId())).isZero();
+        assertThat(countConnStatusHistoryForConnectionAsAppUser(tenantA, idsA.connectionId()))
+                .isGreaterThanOrEqualTo(1);
+        assertThat(countConnStatusHistoryForConnectionAsAppUser(tenantB, idsB.connectionId()))
+                .isGreaterThanOrEqualTo(1);
+        assertThat(countConnStatusHistoryForConnectionAsAppUser(tenantA, idsB.connectionId())).isZero();
+        assertThat(countConnStatusHistoryForConnectionAsAppUser(tenantB, idsA.connectionId())).isZero();
+    }
+
+    @Test
     void devicesTableIsolatedUnderAquasenseAppRole() throws Exception {
         registerDevice(tenantA, "SN-RLS-A", "mqtt/rls/a");
         registerDevice(tenantB, "SN-RLS-B", "mqtt/rls/b");
@@ -526,6 +540,20 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return codes;
+        }
+    }
+
+    private int countConnStatusHistoryForConnectionAsAppUser(UUID tenantId, UUID connectionId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "SELECT count(*) FROM service_connection_status_history WHERE connection_id = ?")) {
+                ps.setObject(1, connectionId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
         }
     }
 

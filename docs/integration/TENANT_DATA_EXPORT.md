@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **12**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **13**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -14,6 +14,7 @@ Current **`formatVersion`** is **12**. Consumers should read this field before i
 | `settings` | All `tenant_settings` rows |
 | `organizationLevels` / `organizationUnits` | Full hierarchy snapshot |
 | `customers` / `customerAccounts` / `serviceConnections` | CRM subset |
+| `serviceConnectionStatusHistory` | Connection lifecycle status transitions (no user ids) |
 | `devices` | Device registry fields (no secrets) |
 | `deviceInstallations` | Active/removed installs linked to connections (no credentials) |
 | `supportTickets` | Ticket header fields |

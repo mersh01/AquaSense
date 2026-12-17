@@ -7,6 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v13** connection status history + KI-06 RLS, **197 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-17, customer batch import UI) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v12** ledger entries + FR-CUS-007 web import, **196 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-CUS-007 customer import API + tenant isolation, **196 tests**) |
@@ -98,7 +99,7 @@
 | `PlatformControllerWebMvcTest` | Public platform info |
 | `PlatformTenantControllerTest` | Platform tenant API auth + create |
 | `CustomerImportIntegrationTest` | FR-CUS-007 batch import partial success, duplicates, tenant isolation |
-| `PlatformTenantDataExportIntegrationTest` | FR-TEN-004 platform JSON export v12 (+ financial ledger entries); tenant admin denied |
+| `PlatformTenantDataExportIntegrationTest` | FR-TEN-004 platform JSON export v13 (+ connection status history); tenant admin denied |
 | `TenantWorkloadQuotaIntegrationTest` | FR-TEN-005 quota patch, workload snapshot, customer create 422 at cap |
 | `TenantWorkloadControllerIntegrationTest` | Tenant `GET /api/v1/tenant/workload`; header mismatch 403; missing context 400 |
 | `TenantSettingsControllerTest` | Tenant settings defaults, patch, isolation |

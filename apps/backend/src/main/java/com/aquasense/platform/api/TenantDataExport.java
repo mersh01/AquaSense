@@ -36,9 +36,10 @@ public record TenantDataExport(
         ExportCollection<DeviceInstallationExport> deviceInstallations,
         ExportCollection<PaymentAllocationExport> paymentAllocations,
         ExportCollection<FinancialLedgerEntryExport> financialLedgerEntries,
+        ExportCollection<ServiceConnectionStatusHistoryExport> serviceConnectionStatusHistory,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 12;
+    public static final int CURRENT_FORMAT_VERSION = 13;
 
     public record TenantExportSection(
             UUID id,
@@ -222,6 +223,14 @@ public record TenantDataExport(
             UUID sourceEntityId,
             String referenceCode,
             Instant effectiveAt) {}
+
+    public record ServiceConnectionStatusHistoryExport(
+            UUID id,
+            UUID connectionId,
+            String fromStatus,
+            String toStatus,
+            Instant changedAt,
+            String notes) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }

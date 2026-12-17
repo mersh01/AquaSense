@@ -67,6 +67,7 @@ public class TenantDataExportService {
                 loadDeviceInstallations(limited),
                 loadPaymentAllocations(limited),
                 loadFinancialLedgerEntries(limited),
+                loadServiceConnectionStatusHistory(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -581,12 +582,37 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.ServiceConnectionStatusHistoryExport>
+            loadServiceConnectionStatusHistory(MapSqlParameterSource params) {
+        long total = countTable("service_connection_status_history", params.getValue("tenantId"));
+        List<TenantDataExport.ServiceConnectionStatusHistoryExport> items = jdbc.query(
+                """
+                        SELECT id, connection_id, from_status, to_status, changed_at, notes
+                        FROM service_connection_status_history
+                        WHERE tenant_id = :tenantId
+                        ORDER BY changed_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.ServiceConnectionStatusHistoryExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("connection_id", UUID.class),
+                                rs.getString("from_status"),
+                                rs.getString("to_status"),
+                                rs.getTimestamp("changed_at").toInstant(),
+                                rs.getString("notes")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
                 List.of(
                         "devices",
                         "device_installations",
+                        "service_connections",
+                        "service_connection_status_history",
                         "invoices",
                         "invoice_items",
                         "payment_transactions",
