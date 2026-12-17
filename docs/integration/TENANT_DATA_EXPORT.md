@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **30**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **31**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -50,9 +50,10 @@ Current **`formatVersion`** is **30**. Consumers should read this field before i
 | `stockLocations` | Warehouse/store locations tied to org units |
 | `stockBalances` | On-hand quantity per item and location |
 | `storedFiles` | File metadata (name, type, size, SHA-256, storage key/backend; no object bytes) |
+| `telemetryIngestionFailures` | Rejected ingestion rows: device ids, failure code/detail, replay status, timestamps (no quarantine MQTT JSON, no user ids) |
 | `recordCounts` | Table row totals (may exceed exported item caps) |
 
-Object byte payloads are **not** embedded in the JSON bundle; `storedFiles` carries metadata only for offboarding reconciliation. Offboarding deletion and retention rules remain blocked pending **OQ-06**.
+Object byte payloads are **not** embedded in the JSON bundle; `storedFiles` carries metadata only for offboarding reconciliation. Quarantine payloads on `telemetry_ingestion_failures` are omitted from export. Offboarding deletion and retention rules remain blocked pending **OQ-06**.
 
 ## Audit
 

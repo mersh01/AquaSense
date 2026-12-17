@@ -446,6 +446,20 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void telemetryIngestionFailuresTableIsolatedUnderAquasenseAppRole() throws Exception {
+        registerDevice(tenantA, "SN-TIF-A", "mqtt/rls/tif/a");
+        registerDevice(tenantB, "SN-TIF-B", "mqtt/rls/tif/b");
+        recordTelemetryIngestionFailure(tenantA, "mqtt/rls/tif/a", "rls-fail-a");
+        recordTelemetryIngestionFailure(tenantB, "mqtt/rls/tif/b", "rls-fail-b");
+
+        assertThat(countTelemetryIngestionFailuresAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countTelemetryIngestionFailuresAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countTelemetryIngestionFailuresAsAppUser(null)).isZero();
+        assertThat(listTelemetryIngestionFailureMessageIdsAsAppUser(tenantA)).containsExactly("rls-fail-a");
+        assertThat(listTelemetryIngestionFailureMessageIdsAsAppUser(tenantB)).containsExactly("rls-fail-b");
+    }
+
+    @Test
     void stockBalancesTableIsolatedUnderAquasenseAppRole() throws Exception {
         recordStockReceipt(tenantA, tenantALevelId, "BAL-A", "ITEM-BAL-A", "LOC-BAL-A", "REF-BAL-A");
         recordStockReceipt(tenantB, tenantBLevelId, "BAL-B", "ITEM-BAL-B", "LOC-BAL-B", "REF-BAL-B");
@@ -1325,6 +1339,54 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf()))
                 .andExpect(status().isCreated());
+    }
+
+    private void recordTelemetryIngestionFailure(UUID tenantId, String externalDeviceId, String messageId)
+            throws Exception {
+        mockMvc.perform(post("/api/v1/telemetry/readings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "externalDeviceId": "%s",
+                                  "messageId": "%s",
+                                  "readingValue": -1,
+                                  "readingUnit": "m3",
+                                  "measuredAt": "2026-01-02T10:00:00Z"
+                                }
+                                """
+                                .formatted(externalDeviceId, messageId)))
+                .andExpect(status().isBadRequest());
+    }
+
+    private int countTelemetryIngestionFailuresAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM telemetry_ingestion_failures")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listTelemetryIngestionFailureMessageIdsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> ids = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery(
+                            "SELECT message_id FROM telemetry_ingestion_failures ORDER BY message_id")) {
+                while (rs.next()) {
+                    ids.add(rs.getString(1));
+                }
+            }
+            return ids;
+        }
     }
 
     private int countStoredFilesAsAppUser(UUID tenantId) throws Exception {

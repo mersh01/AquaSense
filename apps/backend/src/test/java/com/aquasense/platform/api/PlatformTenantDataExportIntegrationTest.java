@@ -546,6 +546,22 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 """))
                 .andExpect(status().isCreated());
 
+        mockMvc.perform(post("/api/v1/telemetry/readings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "externalDeviceId": "mqtt/exp/device-1",
+                                  "messageId": "exp-fail-1",
+                                  "readingValue": -1,
+                                  "readingUnit": "m3",
+                                  "measuredAt": "2026-07-20T10:00:00Z"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
         MvcResult issued = mockMvc.perform(post("/api/v1/billing/invoices")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -806,6 +822,12 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .isEqualTo("export-evidence.jpg");
         assertThat(root.get("storedFiles").get("items").get(0).get("contentSha256").asText()).isNotBlank();
         assertThat(root.get("recordCounts").get("stored_files").asLong()).isEqualTo(1);
+        assertThat(root.get("telemetryIngestionFailures").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("telemetryIngestionFailures").get("items").get(0).get("failureCode").asText())
+                .isEqualTo("NEGATIVE_READING");
+        assertThat(root.get("telemetryIngestionFailures").get("items").get(0).get("messageId").asText())
+                .isEqualTo("exp-fail-1");
+        assertThat(root.get("recordCounts").get("telemetry_ingestion_failures").asLong()).isEqualTo(1);
     }
 
     @Test

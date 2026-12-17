@@ -88,6 +88,7 @@ public class TenantDataExportService {
                 loadStockBalances(limited),
                 loadServiceBoundaries(limited),
                 loadStoredFiles(limited),
+                loadTelemetryIngestionFailures(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -1135,6 +1136,39 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.TelemetryIngestionFailureExport>
+            loadTelemetryIngestionFailures(MapSqlParameterSource params) {
+        long total = countTable("telemetry_ingestion_failures", params.getValue("tenantId"));
+        List<TenantDataExport.TelemetryIngestionFailureExport> items = jdbc.query(
+                """
+                        SELECT id, device_id, external_device_id, message_id, failure_code, failure_detail,
+                               received_at, replay_status, replayed_at, replay_reading_id, discarded_at
+                        FROM telemetry_ingestion_failures
+                        WHERE tenant_id = :tenantId
+                        ORDER BY received_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.TelemetryIngestionFailureExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("device_id", UUID.class),
+                                rs.getString("external_device_id"),
+                                rs.getString("message_id"),
+                                rs.getString("failure_code"),
+                                rs.getString("failure_detail"),
+                                rs.getTimestamp("received_at").toInstant(),
+                                rs.getString("replay_status"),
+                                rs.getObject("replayed_at") != null
+                                        ? rs.getTimestamp("replayed_at").toInstant()
+                                        : null,
+                                rs.getObject("replay_reading_id", UUID.class),
+                                rs.getObject("discarded_at") != null
+                                        ? rs.getTimestamp("discarded_at").toInstant()
+                                        : null));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -1175,7 +1209,8 @@ public class TenantDataExportService {
                         "stock_locations",
                         "stock_balances",
                         "service_boundaries",
-                        "stored_files")) {
+                        "stored_files",
+                        "telemetry_ingestion_failures")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;

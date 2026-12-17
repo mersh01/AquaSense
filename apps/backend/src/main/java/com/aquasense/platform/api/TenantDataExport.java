@@ -57,9 +57,10 @@ public record TenantDataExport(
         ExportCollection<StockBalanceExport> stockBalances,
         ExportCollection<ServiceBoundaryExport> serviceBoundaries,
         ExportCollection<StoredFileExport> storedFiles,
+        ExportCollection<TelemetryIngestionFailureExport> telemetryIngestionFailures,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 30;
+    public static final int CURRENT_FORMAT_VERSION = 31;
 
     public record TenantExportSection(
             UUID id,
@@ -424,6 +425,19 @@ public record TenantDataExport(
             String storageBackend,
             String storageKey,
             Instant createdAt) {}
+
+    public record TelemetryIngestionFailureExport(
+            UUID id,
+            UUID deviceId,
+            String externalDeviceId,
+            String messageId,
+            String failureCode,
+            String failureDetail,
+            Instant receivedAt,
+            String replayStatus,
+            Instant replayedAt,
+            UUID replayReadingId,
+            Instant discardedAt) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }
