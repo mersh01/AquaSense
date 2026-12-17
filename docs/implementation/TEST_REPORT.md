@@ -7,6 +7,8 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, KI-06 devices RLS + tenant workload API/UI, **169 tests**) |
+| Web | `npm run typecheck` | `apps/web` (2026-12-17, `/admin/workload` tenant usage) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, KI-06 support_tickets RLS + quota UI, **166 tests**) |
 | Web | `npm run typecheck` | `apps/web` (2026-12-17, platform quota panel) | **PASS** |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-005 workload quotas, **164 tests**) |
@@ -79,9 +81,10 @@
 | `PlatformTenantControllerTest` | Platform tenant API auth + create |
 | `PlatformTenantDataExportIntegrationTest` | FR-TEN-004 platform JSON export; tenant admin denied |
 | `TenantWorkloadQuotaIntegrationTest` | FR-TEN-005 quota patch, workload snapshot, customer create 422 at cap |
+| `TenantWorkloadControllerIntegrationTest` | Tenant `GET /api/v1/tenant/workload`; header mismatch 403; missing context 400 |
 | `TenantSettingsControllerTest` | Tenant settings defaults, patch, isolation |
 | `TenantIsolationIntegrationTest` | Cross-tenant + platform operator denial |
-| `OrganizationRowLevelSecurityIntegrationTest` | `aquasense_app` + `app.tenant_id` RLS on `organization_levels`, `organization_units`, `customers`, `service_connections`, and `support_tickets` |
+| `OrganizationRowLevelSecurityIntegrationTest` | `aquasense_app` + `app.tenant_id` RLS on `organization_levels`, `organization_units`, `customers`, `service_connections`, `devices`, and `support_tickets` |
 | `OrganizationHierarchyIntegrationTest` | Move, hierarchy queries, cycle rejection |
 | `TenantLifecycleAuditIntegrationTest` | Audit rows on tenant suspend/activate |
 | `PlatformTenantLifecycleApprovalIntegrationTest` | Maker-checker suspend/activate when `requires-approval=true` |

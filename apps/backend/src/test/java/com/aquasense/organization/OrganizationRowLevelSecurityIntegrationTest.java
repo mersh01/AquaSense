@@ -39,6 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTest {
 
+    private static final UUID SEED_DEVICE_MODEL_ID = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+
     private static final String APP_USER = "aquasense_app";
     private static final String APP_PASSWORD = "aquasense_test_password";
 
@@ -127,6 +129,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void devicesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        registerDevice(tenantA, "SN-RLS-A", "mqtt/rls/a");
+        registerDevice(tenantB, "SN-RLS-B", "mqtt/rls/b");
+
+        assertThat(countDevicesAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countDevicesAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countDevicesAsAppUser(null)).isZero();
+        assertThat(listDeviceSerialNumbersAsAppUser(tenantA)).containsExactly("SN-RLS-A");
+        assertThat(listDeviceSerialNumbersAsAppUser(tenantB)).containsExactly("SN-RLS-B");
+    }
+
+    @Test
     void supportTicketsTableIsolatedUnderAquasenseAppRole() throws Exception {
         CustomerConnectionIds idsA = createServiceConnectionReturningIds(tenantA, tenantALevelId, "CONN-A");
         CustomerConnectionIds idsB = createServiceConnectionReturningIds(tenantB, tenantBLevelId, "CONN-B");
@@ -211,6 +225,47 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return numbers;
+        }
+    }
+
+    private void registerDevice(UUID tenantId, String serialNumber, String externalDeviceId) throws Exception {
+        mockMvc.perform(post("/api/v1/devices")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceModelId": "%s",
+                                  "serialNumber": "%s",
+                                  "externalDeviceId": "%s"
+                                }
+                                """
+                                .formatted(SEED_DEVICE_MODEL_ID, serialNumber, externalDeviceId)))
+                .andExpect(status().isCreated());
+    }
+
+    private int countDevicesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM devices")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listDeviceSerialNumbersAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> serials = new ArrayList<>();
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT serial_number FROM devices ORDER BY serial_number")) {
+                while (rs.next()) {
+                    serials.add(rs.getString(1));
+                }
+            }
+            return serials;
         }
     }
 
