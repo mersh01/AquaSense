@@ -28,6 +28,8 @@ public record TenantDataExport(
         ExportCollection<WorkOrderExport> workOrders,
         ExportCollection<PaymentTransactionExport> paymentTransactions,
         ExportCollection<BillingPeriodExport> billingPeriods,
+        ExportCollection<BillingBulkIssuanceJobExport> billingBulkIssuanceJobs,
+        ExportCollection<BillingBulkIssuanceJobResultExport> billingBulkIssuanceJobResults,
         ExportCollection<MaintenanceRequestExport> maintenanceRequests,
         ExportCollection<TariffPlanExport> tariffPlans,
         ExportCollection<AlertExport> alerts,
@@ -71,7 +73,7 @@ public record TenantDataExport(
         ExportCollection<TenantAuditLogExport> tenantAuditLogs,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 39;
+    public static final int CURRENT_FORMAT_VERSION = 40;
 
     public record TenantExportSection(
             UUID id,
@@ -187,6 +189,32 @@ public record TenantDataExport(
 
     public record BillingPeriodExport(
             UUID id, String name, LocalDate startDate, LocalDate endDate, String status) {}
+
+    public record BillingBulkIssuanceJobExport(
+            UUID id,
+            UUID billingPeriodId,
+            UUID tariffPlanId,
+            String status,
+            int pageSize,
+            int maxConnections,
+            int connectionsProcessed,
+            int issuedCount,
+            int skippedCount,
+            int failedCount,
+            Integer totalConnectionPages,
+            String lastError,
+            Instant createdAt,
+            Instant startedAt,
+            Instant completedAt) {}
+
+    public record BillingBulkIssuanceJobResultExport(
+            UUID id,
+            UUID jobId,
+            UUID serviceConnectionId,
+            String resultStatus,
+            String resultReason,
+            UUID invoiceId,
+            String invoiceNumber) {}
 
     public record MaintenanceRequestExport(
             UUID id,

@@ -59,6 +59,8 @@ public class TenantDataExportService {
                 loadWorkOrders(limited),
                 loadPaymentTransactions(limited),
                 loadBillingPeriods(limited),
+                loadBillingBulkIssuanceJobs(limited),
+                loadBillingBulkIssuanceJobResults(limited),
                 loadMaintenanceRequests(limited),
                 loadTariffPlans(limited),
                 loadAlerts(limited),
@@ -415,6 +417,69 @@ public class TenantDataExportService {
                                 rs.getObject("start_date", LocalDate.class),
                                 rs.getObject("end_date", LocalDate.class),
                                 rs.getString("status")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.BillingBulkIssuanceJobExport>
+            loadBillingBulkIssuanceJobs(MapSqlParameterSource params) {
+        long total = countTable("billing_bulk_issuance_jobs", params.getValue("tenantId"));
+        List<TenantDataExport.BillingBulkIssuanceJobExport> items = jdbc.query(
+                """
+                        SELECT id, billing_period_id, tariff_plan_id, status, page_size, max_connections,
+                               connections_processed, issued_count, skipped_count, failed_count,
+                               total_connection_pages, last_error, created_at, started_at, completed_at
+                        FROM billing_bulk_issuance_jobs
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.BillingBulkIssuanceJobExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("billing_period_id", UUID.class),
+                                rs.getObject("tariff_plan_id", UUID.class),
+                                rs.getString("status"),
+                                rs.getInt("page_size"),
+                                rs.getInt("max_connections"),
+                                rs.getInt("connections_processed"),
+                                rs.getInt("issued_count"),
+                                rs.getInt("skipped_count"),
+                                rs.getInt("failed_count"),
+                                rs.getObject("total_connection_pages", Integer.class),
+                                rs.getString("last_error"),
+                                rs.getTimestamp("created_at").toInstant(),
+                                rs.getTimestamp("started_at") != null
+                                        ? rs.getTimestamp("started_at").toInstant()
+                                        : null,
+                                rs.getTimestamp("completed_at") != null
+                                        ? rs.getTimestamp("completed_at").toInstant()
+                                        : null));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.BillingBulkIssuanceJobResultExport>
+            loadBillingBulkIssuanceJobResults(MapSqlParameterSource params) {
+        long total = countTable("billing_bulk_issuance_job_results", params.getValue("tenantId"));
+        List<TenantDataExport.BillingBulkIssuanceJobResultExport> items = jdbc.query(
+                """
+                        SELECT id, job_id, service_connection_id, result_status, result_reason,
+                               invoice_id, invoice_number
+                        FROM billing_bulk_issuance_job_results
+                        WHERE tenant_id = :tenantId
+                        ORDER BY job_id, service_connection_id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.BillingBulkIssuanceJobResultExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("job_id", UUID.class),
+                                rs.getObject("service_connection_id", UUID.class),
+                                rs.getString("result_status"),
+                                rs.getString("result_reason"),
+                                rs.getObject("invoice_id", UUID.class),
+                                rs.getString("invoice_number")));
         return collection(total, items);
     }
 
@@ -1500,6 +1565,8 @@ public class TenantDataExportService {
                         "payment_allocations",
                         "financial_ledger_entries",
                         "billing_periods",
+                        "billing_bulk_issuance_jobs",
+                        "billing_bulk_issuance_job_results",
                         "maintenance_requests",
                         "tariff_plans",
                         "tariff_rules",

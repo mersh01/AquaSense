@@ -697,7 +697,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 """))
                 .andExpect(status().isBadRequest());
 
-        MvcResult issued = mockMvc.perform(post("/api/v1/billing/invoices")
+        MvcResult bulkJob = mockMvc.perform(post("/api/v1/billing/bulk-issuance-jobs")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -706,14 +706,35 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 {
                                   "tariffPlanId": "%s",
                                   "billingPeriodId": "%s",
-                                  "serviceConnectionId": "%s"
+                                  "pageSize": 50,
+                                  "maxConnections": 100
                                 }
                                 """
-                                .formatted(tariffPlanId, billingPeriodId, connectionId)))
+                                .formatted(tariffPlanId, billingPeriodId)))
                 .andExpect(status().isCreated())
                 .andReturn();
+        var bulkJobBody = objectMapper.readTree(bulkJob.getResponse().getContentAsString());
+        assertThat(bulkJobBody.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(bulkJobBody.get("issuedCount").asInt()).isGreaterThanOrEqualTo(1);
+        UUID bulkJobId = UUID.fromString(bulkJobBody.get("id").asText());
+
+        MvcResult bulkResults = mockMvc.perform(get("/api/v1/billing/bulk-issuance-jobs/{id}/results", bulkJobId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        var firstResult = objectMapper
+                .readTree(bulkResults.getResponse().getContentAsString())
+                .get("content")
+                .get(0);
+        UUID invoiceId = UUID.fromString(firstResult.get("invoiceId").asText());
+
+        MvcResult issued = mockMvc.perform(get("/api/v1/billing/invoices/{invoiceId}", invoiceId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
         var invoice = objectMapper.readTree(issued.getResponse().getContentAsString());
-        UUID invoiceId = UUID.fromString(invoice.get("id").asText());
         String totalAmount = invoice.get("totalAmount").asText();
 
         MvcResult payment = mockMvc.perform(post("/api/v1/payments/manual")
@@ -886,6 +907,15 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("recordCounts").get("work_orders").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("payment_transactions").asLong()).isEqualTo(1);
         assertThat(root.get("billingPeriods").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("billingBulkIssuanceJobs").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("billingBulkIssuanceJobs").get("items").get(0).get("status").asText())
+                .isEqualTo("COMPLETED");
+        assertThat(root.get("billingBulkIssuanceJobResults").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("billingBulkIssuanceJobResults").get("items").get(0).get("resultStatus").asText())
+                .isEqualTo("ISSUED");
+        assertThat(root.get("recordCounts").get("billing_bulk_issuance_jobs").asLong()).isEqualTo(1);
+        assertThat(root.get("recordCounts").get("billing_bulk_issuance_job_results").asLong())
+                .isGreaterThanOrEqualTo(1);
         assertThat(root.get("billingPeriods").get("items").get(0).get("name").asText())
                 .isEqualTo("Export billing period");
         assertThat(root.get("maintenanceRequests").get("totalCount").asInt()).isEqualTo(1);

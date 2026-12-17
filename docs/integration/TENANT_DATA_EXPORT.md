@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **39**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **40**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -39,6 +39,8 @@ Current **`formatVersion`** is **39**. Consumers should read this field before i
 | `paymentReconciliations` | Linked payment ↔ statement reconciliation outcome (reference, discrepancy code; no operator user id) |
 | `financialLedgerEntries` | Signed ledger movements (receivables/collections/refunds) |
 | `billingPeriods` | Period name, dates, status |
+| `billingBulkIssuanceJobs` | Bulk issuance job status, counters, paging config, timestamps (no creator user id) |
+| `billingBulkIssuanceJobResults` | Per-connection outcome: issued/skipped/failed, reason, linked invoice id/number |
 | `maintenanceRequests` | Request type, priority, status |
 | `preventiveMaintenanceSchedules` | Preventive schedule title, interval, due dates, status (no credentials) |
 | `tariffPlans` | Plan code, name, status, effective-from |

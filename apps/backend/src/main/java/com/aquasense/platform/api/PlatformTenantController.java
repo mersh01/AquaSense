@@ -108,6 +108,9 @@ public class PlatformTenantController {
         exportAudit.put("workOrderCount", payload.workOrders().totalCount());
         exportAudit.put("paymentTransactionCount", payload.paymentTransactions().totalCount());
         exportAudit.put("billingPeriodCount", payload.billingPeriods().totalCount());
+        exportAudit.put("billingBulkIssuanceJobCount", payload.billingBulkIssuanceJobs().totalCount());
+        exportAudit.put(
+                "billingBulkIssuanceJobResultCount", payload.billingBulkIssuanceJobResults().totalCount());
         exportAudit.put("maintenanceRequestCount", payload.maintenanceRequests().totalCount());
         exportAudit.put("tariffPlanCount", payload.tariffPlans().totalCount());
         exportAudit.put("alertCount", payload.alerts().totalCount());

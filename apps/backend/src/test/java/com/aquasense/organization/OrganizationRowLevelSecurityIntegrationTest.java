@@ -590,6 +590,16 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void billingBulkIssuanceJobsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        createBulkIssuanceJobRow(tenantA, "A");
+        createBulkIssuanceJobRow(tenantB, "B");
+
+        assertThat(countBillingBulkIssuanceJobsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countBillingBulkIssuanceJobsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countBillingBulkIssuanceJobsAsAppUser(null)).isZero();
+    }
+
+    @Test
     void billingPeriodsTableIsolatedUnderAquasenseAppRole() throws Exception {
         String periodNameA = createBillingPeriod(tenantA, "RLS Period A");
         String periodNameB = createBillingPeriod(tenantB, "RLS Period B");
@@ -1681,6 +1691,57 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return quantities;
+        }
+    }
+
+    private void createBulkIssuanceJobRow(UUID tenantId, String tag) throws Exception {
+        MvcResult period = mockMvc.perform(post("/api/v1/billing-periods")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Bulk job period %s",
+                                  "startDate": "2026-09-01",
+                                  "endDate": "2026-09-30"
+                                }
+                                """
+                                .formatted(tag)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID periodId = UUID.fromString(objectMapper
+                .readTree(period.getResponse().getContentAsString())
+                .get("id")
+                .asText());
+        UUID planId = createTariffPlanReturningId(tenantId, "BULKJOB-" + tag);
+        mockMvc.perform(post("/api/v1/billing/bulk-issuance-jobs")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "tariffPlanId": "%s",
+                                  "billingPeriodId": "%s",
+                                  "pageSize": 10,
+                                  "maxConnections": 1,
+                                  "asyncJob": true
+                                }
+                                """
+                                .formatted(planId, periodId)))
+                .andExpect(status().isCreated());
+    }
+
+    private int countBillingBulkIssuanceJobsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM billing_bulk_issuance_jobs")) {
+                rs.next();
+                return rs.getInt(1);
+            }
         }
     }
 
