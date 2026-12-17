@@ -81,6 +81,7 @@ public class TenantDataExportService {
                 loadStockCountSessions(limited),
                 loadStockCountLines(limited),
                 loadSupportTicketStatusHistory(limited),
+                loadGeographicAssets(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -938,6 +939,39 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.GeographicAssetExport> loadGeographicAssets(
+            MapSqlParameterSource params) {
+        long total = countTable("geographic_assets", params.getValue("tenantId"));
+        List<TenantDataExport.GeographicAssetExport> items = jdbc.query(
+                """
+                        SELECT id, organization_unit_id, asset_type, name, geometry_type, latitude, longitude,
+                               location_source, accuracy_meters, linked_device_id, linked_work_order_id,
+                               linked_service_connection_id, created_at, updated_at
+                        FROM geographic_assets
+                        WHERE tenant_id = :tenantId
+                        ORDER BY updated_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.GeographicAssetExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("organization_unit_id", UUID.class),
+                                rs.getString("asset_type"),
+                                rs.getString("name"),
+                                rs.getString("geometry_type"),
+                                rs.getBigDecimal("latitude"),
+                                rs.getBigDecimal("longitude"),
+                                rs.getString("location_source"),
+                                rs.getBigDecimal("accuracy_meters"),
+                                rs.getObject("linked_device_id", UUID.class),
+                                rs.getObject("linked_work_order_id", UUID.class),
+                                rs.getObject("linked_service_connection_id", UUID.class),
+                                rs.getTimestamp("created_at").toInstant(),
+                                rs.getTimestamp("updated_at").toInstant()));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -971,7 +1005,8 @@ public class TenantDataExportService {
                         "geographic_asset_location_history",
                         "stock_count_sessions",
                         "stock_count_lines",
-                        "support_ticket_status_history")) {
+                        "support_ticket_status_history",
+                        "geographic_assets")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;

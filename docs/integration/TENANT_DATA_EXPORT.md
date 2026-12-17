@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **25**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **26**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -41,6 +41,7 @@ Current **`formatVersion`** is **25**. Consumers should read this field before i
 | `meterReadings` | Validated reading value, unit, measured time, validation status (no raw MQTT payload) |
 | `meterReadingCorrections` | Correction provenance: original/corrected values, units, reason, calculation version (no actor user id) |
 | `geographicAssetLocationHistory` | GIS location changes: coordinates, source, accuracy, kind (no GeoJSON blob or user ids) |
+| `geographicAssets` | Asset name, type, geometry kind, lat/lon, links to device/connection/work order (no GeoJSON/metadata blobs) |
 | `stockCountSessions` | Physical inventory session status and location (no creator user id) |
 | `stockCountLines` | Count lines, variances, approval outcome (no approver user id) |
 | `recordCounts` | Table row totals (may exceed exported item caps) |

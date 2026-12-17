@@ -135,6 +135,7 @@ public class PlatformTenantController {
         exportAudit.put("stockCountLineCount", payload.stockCountLines().totalCount());
         exportAudit.put(
                 "supportTicketStatusHistoryCount", payload.supportTicketStatusHistory().totalCount());
+        exportAudit.put("geographicAssetCount", payload.geographicAssets().totalCount());
         auditRecordingApi.recordPlatformAction(
                 "TENANT_DATA_EXPORTED", "TENANT", id, Map.of(), exportAudit);
         byte[] body = objectMapper.writeValueAsBytes(payload);
