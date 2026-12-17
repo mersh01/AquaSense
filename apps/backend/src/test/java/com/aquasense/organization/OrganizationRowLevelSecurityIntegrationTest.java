@@ -31,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -357,6 +358,42 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(countStockLocationsAsAppUser(null)).isZero();
         assertThat(listStockLocationCodesAsAppUser(tenantA)).containsExactly("LOC-RLS-A");
         assertThat(listStockLocationCodesAsAppUser(tenantB)).containsExactly("LOC-RLS-B");
+    }
+
+    @Test
+    void tariffPlansTableIsolatedUnderAquasenseAppRole() throws Exception {
+        createTariffPlan(tenantA, "A");
+        createTariffPlan(tenantB, "B");
+
+        assertThat(countTariffPlansAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countTariffPlansAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countTariffPlansAsAppUser(null)).isZero();
+        assertThat(listTariffPlanCodesAsAppUser(tenantA)).containsExactly("RLS-TAR-A");
+        assertThat(listTariffPlanCodesAsAppUser(tenantB)).containsExactly("RLS-TAR-B");
+    }
+
+    @Test
+    void financialLedgerEntriesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        issueInvoice(tenantA, tenantALevelId, "LED-A");
+        issueInvoice(tenantB, tenantBLevelId, "LED-B");
+
+        assertThat(countFinancialLedgerEntriesAsAppUser(tenantA)).isGreaterThanOrEqualTo(1);
+        assertThat(countFinancialLedgerEntriesAsAppUser(tenantB)).isGreaterThanOrEqualTo(1);
+        assertThat(countFinancialLedgerEntriesAsAppUser(null)).isZero();
+    }
+
+    @Test
+    void supportTicketStatusHistoryTableIsolatedUnderAquasenseAppRole() throws Exception {
+        CustomerConnectionIds idsA = createServiceConnectionReturningIds(tenantA, tenantALevelId, "TKT-A");
+        CustomerConnectionIds idsB = createServiceConnectionReturningIds(tenantB, tenantBLevelId, "TKT-B");
+        UUID ticketA = createSupportTicketReturningId(tenantA, idsA.customerId(), idsA.connectionId(), "Ticket A");
+        UUID ticketB = createSupportTicketReturningId(tenantB, idsB.customerId(), idsB.connectionId(), "Ticket B");
+        resolveSupportTicket(tenantA, ticketA);
+        resolveSupportTicket(tenantB, ticketB);
+
+        assertThat(countSupportTicketStatusHistoryAsAppUser(tenantA)).isGreaterThanOrEqualTo(1);
+        assertThat(countSupportTicketStatusHistoryAsAppUser(tenantB)).isGreaterThanOrEqualTo(1);
+        assertThat(countSupportTicketStatusHistoryAsAppUser(null)).isZero();
     }
 
     private record CustomerConnectionIds(UUID customerId, UUID connectionId) {}
@@ -1094,6 +1131,108 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return keys;
+        }
+    }
+
+    private void createTariffPlan(UUID tenantId, String tag) throws Exception {
+        mockMvc.perform(post("/api/v1/tariff-plans")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "RLS Tariff %s",
+                                  "code": "RLS-TAR-%s",
+                                  "effectiveFrom": "2026-01-01T00:00:00Z",
+                                  "unitPrice": 5.00,
+                                  "fixedCharge": 1.00
+                                }
+                                """
+                                .formatted(tag, tag)))
+                .andExpect(status().isCreated());
+    }
+
+    private int countTariffPlansAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM tariff_plans")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listTariffPlanCodesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> codes = new ArrayList<>();
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT code FROM tariff_plans ORDER BY code")) {
+                while (rs.next()) {
+                    codes.add(rs.getString(1));
+                }
+            }
+            return codes;
+        }
+    }
+
+    private int countFinancialLedgerEntriesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT count(*) FROM financial_ledger_entries")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private UUID createSupportTicketReturningId(
+            UUID tenantId, UUID customerId, UUID connectionId, String subject) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/support/tickets")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%s",
+                                  "serviceConnectionId": "%s",
+                                  "category": "BILLING",
+                                  "subject": "%s",
+                                  "description": "RLS isolation test",
+                                  "priority": "NORMAL"
+                                }
+                                """
+                                .formatted(customerId, connectionId, subject)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void resolveSupportTicket(UUID tenantId, UUID ticketId) throws Exception {
+        mockMvc.perform(patch("/api/v1/support/tickets/{id}/status", ticketId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status": "RESOLVED", "notes": "RLS isolation test"}
+                                """))
+                .andExpect(status().isOk());
+    }
+
+    private int countSupportTicketStatusHistoryAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM support_ticket_status_history")) {
+                rs.next();
+                return rs.getInt(1);
+            }
         }
     }
 

@@ -45,6 +45,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
     private UUID customerId;
     private UUID connectionId;
     private UUID deviceId;
+    private UUID orgUnitId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -102,7 +103,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 .formatted(levelId)))
                 .andExpect(status().isCreated())
                 .andReturn();
-        UUID orgUnitId = UUID.fromString(
+        orgUnitId = UUID.fromString(
                 objectMapper.readTree(unit.getResponse().getContentAsString()).get("id").asText());
 
         MvcResult accounts = mockMvc.perform(get("/api/v1/customers/{id}/accounts", customerId)
@@ -219,6 +220,24 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 }
                                 """
                                 .formatted(deviceId, connectionId)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/alerts")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "organizationUnitId": "%s",
+                                  "alertType": "HIGH_CONSUMPTION",
+                                  "severity": "LOW",
+                                  "dedupeKey": "export-alert-1",
+                                  "title": "Export bundle alert",
+                                  "description": "Included in tenant export"
+                                }
+                                """
+                                .formatted(orgUnitId)))
                 .andExpect(status().isCreated());
 
         seedInvoiceAndPaymentForExport();
@@ -376,6 +395,11 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("maintenanceRequests").get("items").get(0).get("issueType").asText()).isEqualTo("LEAK");
         assertThat(root.get("recordCounts").get("billing_periods").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("maintenance_requests").asLong()).isEqualTo(1);
+        assertThat(root.get("tariffPlans").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("tariffPlans").get("items").get(0).get("code").asText()).isEqualTo("EXP-FLAT");
+        assertThat(root.get("alerts").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("alerts").get("items").get(0).get("title").asText()).isEqualTo("Export bundle alert");
+        assertThat(root.get("recordCounts").get("tariff_plans").asLong()).isEqualTo(1);
     }
 
     @Test

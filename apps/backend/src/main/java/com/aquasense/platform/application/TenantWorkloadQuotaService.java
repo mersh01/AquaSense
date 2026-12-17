@@ -1,6 +1,7 @@
 package com.aquasense.platform.application;
 
 import com.aquasense.platform.api.TenantQuotaExceededException;
+import com.aquasense.platform.api.TenantSettingsQueryApi;
 import com.aquasense.platform.api.TenantWorkloadLimits;
 import com.aquasense.platform.api.TenantWorkloadQuotaApi;
 import com.aquasense.platform.api.TenantWorkloadResourceHealth;
@@ -23,18 +24,19 @@ import java.util.UUID;
 @Transactional
 public class TenantWorkloadQuotaService implements TenantWorkloadQuotaApi {
 
-    static final double NEAR_LIMIT_UTILIZATION_RATIO = 0.8;
-
     private final TenantSettingsRepository tenantSettingsRepository;
     private final TenantSettingsInitializationService initializationService;
+    private final TenantSettingsQueryApi tenantSettingsQueryApi;
     private final NamedParameterJdbcTemplate jdbc;
 
     public TenantWorkloadQuotaService(
             TenantSettingsRepository tenantSettingsRepository,
             TenantSettingsInitializationService initializationService,
+            TenantSettingsQueryApi tenantSettingsQueryApi,
             NamedParameterJdbcTemplate jdbc) {
         this.tenantSettingsRepository = tenantSettingsRepository;
         this.initializationService = initializationService;
+        this.tenantSettingsQueryApi = tenantSettingsQueryApi;
         this.jdbc = jdbc;
     }
 
@@ -60,7 +62,9 @@ public class TenantWorkloadQuotaService implements TenantWorkloadQuotaApi {
         ensureQuotasInitialized(tenantId);
         TenantWorkloadLimits limits = readLimits(tenantId);
         TenantWorkloadUsage usage = measureUsage(tenantId);
-        List<TenantWorkloadResourceHealth> resources = buildResourceHealth(limits, usage);
+        double nearLimitRatio =
+                tenantSettingsQueryApi.resolveWorkloadQuotaNearLimitPercent(tenantId) / 100.0;
+        List<TenantWorkloadResourceHealth> resources = buildResourceHealth(limits, usage, nearLimitRatio);
         return new TenantWorkloadSnapshot(tenantId, limits, usage, resources);
     }
 
@@ -117,16 +121,25 @@ public class TenantWorkloadQuotaService implements TenantWorkloadQuotaApi {
         return count == null ? 0L : count;
     }
 
-    private List<TenantWorkloadResourceHealth> buildResourceHealth(
-            TenantWorkloadLimits limits, TenantWorkloadUsage usage) {
+    private static List<TenantWorkloadResourceHealth> buildResourceHealth(
+            TenantWorkloadLimits limits, TenantWorkloadUsage usage, double nearLimitRatio) {
         return List.of(
-                resourceHealth("customers", usage.customers(), limits.maxCustomers()),
-                resourceHealth("serviceConnections", usage.serviceConnections(), limits.maxServiceConnections()),
-                resourceHealth("devices", usage.devices(), limits.maxDevices()),
-                resourceHealth("tenantMemberships", usage.tenantMemberships(), limits.maxTenantMemberships()));
+                resourceHealth("customers", usage.customers(), limits.maxCustomers(), nearLimitRatio),
+                resourceHealth(
+                        "serviceConnections",
+                        usage.serviceConnections(),
+                        limits.maxServiceConnections(),
+                        nearLimitRatio),
+                resourceHealth("devices", usage.devices(), limits.maxDevices(), nearLimitRatio),
+                resourceHealth(
+                        "tenantMemberships",
+                        usage.tenantMemberships(),
+                        limits.maxTenantMemberships(),
+                        nearLimitRatio));
     }
 
-    private static TenantWorkloadResourceHealth resourceHealth(String resource, long usage, Integer limit) {
+    private static TenantWorkloadResourceHealth resourceHealth(
+            String resource, long usage, Integer limit, double nearLimitRatio) {
         if (limit == null) {
             return new TenantWorkloadResourceHealth(
                     resource, usage, null, null, TenantWorkloadResourceStatus.OK);
@@ -136,7 +149,7 @@ public class TenantWorkloadQuotaService implements TenantWorkloadQuotaApi {
         TenantWorkloadResourceStatus status;
         if (usage >= limit) {
             status = TenantWorkloadResourceStatus.AT_LIMIT;
-        } else if (ratio >= NEAR_LIMIT_UTILIZATION_RATIO) {
+        } else if (ratio >= nearLimitRatio) {
             status = TenantWorkloadResourceStatus.NEAR_LIMIT;
         } else {
             status = TenantWorkloadResourceStatus.OK;

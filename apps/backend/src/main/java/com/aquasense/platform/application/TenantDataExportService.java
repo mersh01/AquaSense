@@ -59,6 +59,8 @@ public class TenantDataExportService {
                 loadPaymentTransactions(limited),
                 loadBillingPeriods(limited),
                 loadMaintenanceRequests(limited),
+                loadTariffPlans(limited),
+                loadAlerts(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -378,6 +380,51 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.TariffPlanExport> loadTariffPlans(
+            MapSqlParameterSource params) {
+        long total = countTable("tariff_plans", params.getValue("tenantId"));
+        List<TenantDataExport.TariffPlanExport> items = jdbc.query(
+                """
+                        SELECT id, code, name, status, effective_from
+                        FROM tariff_plans
+                        WHERE tenant_id = :tenantId
+                        ORDER BY code
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.TariffPlanExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("code"),
+                                rs.getString("name"),
+                                rs.getString("status"),
+                                rs.getTimestamp("effective_from").toInstant()));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.AlertExport> loadAlerts(
+            MapSqlParameterSource params) {
+        long total = countTable("alerts", params.getValue("tenantId"));
+        List<TenantDataExport.AlertExport> items = jdbc.query(
+                """
+                        SELECT id, alert_type, severity, status, title, dedupe_key
+                        FROM alerts
+                        WHERE tenant_id = :tenantId
+                        ORDER BY last_occurred_at DESC NULLS LAST, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.AlertExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("alert_type"),
+                                rs.getString("severity"),
+                                rs.getString("status"),
+                                rs.getString("title"),
+                                rs.getString("dedupe_key")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -387,6 +434,7 @@ public class TenantDataExportService {
                         "payment_transactions",
                         "billing_periods",
                         "maintenance_requests",
+                        "tariff_plans",
                         "support_tickets",
                         "work_orders",
                         "meter_readings",

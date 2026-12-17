@@ -28,9 +28,11 @@ public record TenantDataExport(
         ExportCollection<PaymentTransactionExport> paymentTransactions,
         ExportCollection<BillingPeriodExport> billingPeriods,
         ExportCollection<MaintenanceRequestExport> maintenanceRequests,
+        ExportCollection<TariffPlanExport> tariffPlans,
+        ExportCollection<AlertExport> alerts,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 6;
+    public static final int CURRENT_FORMAT_VERSION = 7;
 
     public record TenantExportSection(
             UUID id,
@@ -150,6 +152,17 @@ public record TenantDataExport(
             String issueType,
             String priority,
             String status) {}
+
+    public record TariffPlanExport(
+            UUID id, String code, String name, String status, Instant effectiveFrom) {}
+
+    public record AlertExport(
+            UUID id,
+            String alertType,
+            String severity,
+            String status,
+            String title,
+            String dedupeKey) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }

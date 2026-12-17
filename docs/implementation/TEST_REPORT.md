@@ -7,7 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
-| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export v6 + V063 audit RLS + KI-06 payment/billing/inventory RLS, **187 tests**) |
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export v7 + FR-TEN-005 near-limit setting + KI-06 ledger/tariff/support-history RLS, **191 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, KI-06 stored_files + stock_balances RLS, **182 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export v5 + KI-06 stock_movements/geographic_assets RLS, **180 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export v4 + KI-06 maintenance/inventory RLS, **178 tests**) |

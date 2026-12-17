@@ -177,4 +177,61 @@ class TenantWorkloadQuotaIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.resources[0].status").value("NEAR_LIMIT"))
                 .andExpect(jsonPath("$.resources[0].utilizationPercent").value(80.0));
     }
+
+    @Test
+    @WithMockUser(roles = "PLATFORM_OPERATOR")
+    void workloadNearLimitThresholdFollowsTenantGeneralSetting() throws Exception {
+        mockMvc.perform(patch("/api/v1/tenant/settings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "settings": {
+                                    "general": {
+                                      "workloadQuotaNearLimitPercent": 90
+                                    }
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/v1/platform/tenants/{id}/quotas", tenantId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "maxCustomers": 5,
+                                  "maxServiceConnections": null,
+                                  "maxDevices": null,
+                                  "maxTenantMemberships": null
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        for (int i = 1; i <= 4; i++) {
+            mockMvc.perform(post("/api/v1/customers")
+                            .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                            .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(
+                                    """
+                                    {
+                                      "customerNumber": "CUS-TH-%d",
+                                      "customerType": "INDIVIDUAL",
+                                      "fullName": "Threshold %d"
+                                    }
+                                    """
+                                            .formatted(i, i)))
+                    .andExpect(status().isCreated());
+        }
+
+        mockMvc.perform(get("/api/v1/platform/tenants/{id}/workload", tenantId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resources[0].resource").value("customers"))
+                .andExpect(jsonPath("$.resources[0].status").value("OK"))
+                .andExpect(jsonPath("$.resources[0].utilizationPercent").value(80.0));
+    }
 }

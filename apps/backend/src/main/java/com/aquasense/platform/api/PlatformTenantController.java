@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -97,32 +98,21 @@ public class PlatformTenantController {
     ResponseEntity<byte[]> export(@PathVariable UUID id) throws Exception {
         TenantEntity tenant = tenantManagementService.get(id);
         TenantDataExport payload = tenantDataExportService.export(id);
+        Map<String, Object> exportAudit = new LinkedHashMap<>();
+        exportAudit.put("formatVersion", payload.formatVersion());
+        exportAudit.put("customerCount", payload.customers().totalCount());
+        exportAudit.put("serviceConnectionCount", payload.serviceConnections().totalCount());
+        exportAudit.put("deviceCount", payload.devices().totalCount());
+        exportAudit.put("supportTicketCount", payload.supportTickets().totalCount());
+        exportAudit.put("invoiceCount", payload.invoices().totalCount());
+        exportAudit.put("workOrderCount", payload.workOrders().totalCount());
+        exportAudit.put("paymentTransactionCount", payload.paymentTransactions().totalCount());
+        exportAudit.put("billingPeriodCount", payload.billingPeriods().totalCount());
+        exportAudit.put("maintenanceRequestCount", payload.maintenanceRequests().totalCount());
+        exportAudit.put("tariffPlanCount", payload.tariffPlans().totalCount());
+        exportAudit.put("alertCount", payload.alerts().totalCount());
         auditRecordingApi.recordPlatformAction(
-                "TENANT_DATA_EXPORTED",
-                "TENANT",
-                id,
-                Map.of(),
-                Map.of(
-                        "formatVersion",
-                        payload.formatVersion(),
-                        "customerCount",
-                        payload.customers().totalCount(),
-                        "serviceConnectionCount",
-                        payload.serviceConnections().totalCount(),
-                        "deviceCount",
-                        payload.devices().totalCount(),
-                        "supportTicketCount",
-                        payload.supportTickets().totalCount(),
-                        "invoiceCount",
-                        payload.invoices().totalCount(),
-                        "workOrderCount",
-                        payload.workOrders().totalCount(),
-                        "paymentTransactionCount",
-                        payload.paymentTransactions().totalCount(),
-                        "billingPeriodCount",
-                        payload.billingPeriods().totalCount(),
-                        "maintenanceRequestCount",
-                        payload.maintenanceRequests().totalCount()));
+                "TENANT_DATA_EXPORTED", "TENANT", id, Map.of(), exportAudit);
         byte[] body = objectMapper.writeValueAsBytes(payload);
         String filename = "aquasense-tenant-" + tenant.getCode() + "-export.json";
         return ResponseEntity.ok()

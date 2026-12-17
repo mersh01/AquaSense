@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **6**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **7**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -21,6 +21,8 @@ Current **`formatVersion`** is **6**. Consumers should read this field before in
 | `paymentTransactions` | Verified manual / provider payment headers |
 | `billingPeriods` | Period name, dates, status |
 | `maintenanceRequests` | Request type, priority, status |
+| `tariffPlans` | Plan code, name, status, effective-from |
+| `alerts` | Alert type, severity, status, title, dedupe key |
 | `recordCounts` | Table row totals (may exceed exported item caps) |
 
 Object byte payloads (files) are **not** included. Offboarding deletion and retention rules remain blocked pending **OQ-06**.

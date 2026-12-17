@@ -36,4 +36,17 @@ class TenantSettingsQueryServiceTest {
         assertThat(TenantSettingsQueryService.parseVatRatePercent(Map.of("billingVatRatePercent", 150)))
                 .isEqualByComparingTo("100");
     }
+
+    @Test
+    void parsesAndClampsWorkloadNearLimitPercent() {
+        assertThat(TenantSettingsQueryService.parseWorkloadQuotaNearLimitPercent(
+                        Map.of("workloadQuotaNearLimitPercent", 90)))
+                .isEqualTo(90);
+        assertThat(TenantSettingsQueryService.parseWorkloadQuotaNearLimitPercent(
+                        Map.of("workloadQuotaNearLimitPercent", 40)))
+                .isEqualTo(TenantSettingsQueryApi.MIN_WORKLOAD_QUOTA_NEAR_LIMIT_PERCENT);
+        assertThat(TenantSettingsQueryService.parseWorkloadQuotaNearLimitPercent(
+                        Map.of("workloadQuotaNearLimitPercent", 100)))
+                .isEqualTo(TenantSettingsQueryApi.MAX_WORKLOAD_QUOTA_NEAR_LIMIT_PERCENT);
+    }
 }

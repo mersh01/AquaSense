@@ -46,4 +46,10 @@ public interface TenantSettingsQueryApi {
     BigDecimal resolveLeakMinFlowM3PerHour(UUID tenantId);
 
     boolean resolveManualReadingsRequireApproval(UUID tenantId);
+
+    int DEFAULT_WORKLOAD_QUOTA_NEAR_LIMIT_PERCENT = 80;
+    int MIN_WORKLOAD_QUOTA_NEAR_LIMIT_PERCENT = 50;
+    int MAX_WORKLOAD_QUOTA_NEAR_LIMIT_PERCENT = 99;
+
+    int resolveWorkloadQuotaNearLimitPercent(UUID tenantId);
 }

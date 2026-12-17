@@ -257,6 +257,34 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
                 .orElse(false);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public int resolveWorkloadQuotaNearLimitPercent(UUID tenantId) {
+        initializationService.initializeForTenant(tenantId);
+        return tenantSettingsRepository
+                .findByTenantIdAndSettingKey(tenantId, TenantSettingsDefaults.KEY_GENERAL)
+                .map(entity -> parseWorkloadQuotaNearLimitPercent(entity.getSettingValue()))
+                .orElse(TenantSettingsQueryApi.DEFAULT_WORKLOAD_QUOTA_NEAR_LIMIT_PERCENT);
+    }
+
+    static int parseWorkloadQuotaNearLimitPercent(Map<String, Object> generalSettings) {
+        if (generalSettings == null) {
+            return TenantSettingsQueryApi.DEFAULT_WORKLOAD_QUOTA_NEAR_LIMIT_PERCENT;
+        }
+        Object raw = generalSettings.get("workloadQuotaNearLimitPercent");
+        if (raw == null) {
+            return TenantSettingsQueryApi.DEFAULT_WORKLOAD_QUOTA_NEAR_LIMIT_PERCENT;
+        }
+        int parsed = switch (raw) {
+            case Number number -> number.intValue();
+            case String text -> Integer.parseInt(text.trim());
+            default -> TenantSettingsQueryApi.DEFAULT_WORKLOAD_QUOTA_NEAR_LIMIT_PERCENT;
+        };
+        return Math.min(
+                Math.max(parsed, TenantSettingsQueryApi.MIN_WORKLOAD_QUOTA_NEAR_LIMIT_PERCENT),
+                TenantSettingsQueryApi.MAX_WORKLOAD_QUOTA_NEAR_LIMIT_PERCENT);
+    }
+
     private static BigDecimal parsePositiveDecimal(
             Map<String, Object> generalSettings, String key, BigDecimal defaultValue) {
         if (generalSettings == null) {
