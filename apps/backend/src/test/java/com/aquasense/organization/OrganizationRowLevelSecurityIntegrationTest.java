@@ -168,6 +168,20 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void meterReadingsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        registerDevice(tenantA, "SN-MR-A", "mqtt/rls/mr/a");
+        registerDevice(tenantB, "SN-MR-B", "mqtt/rls/mr/b");
+        ingestReading(tenantA, "mqtt/rls/mr/a", "msg-rls-a", 1, Instant.parse("2026-06-01T10:00:00Z"));
+        ingestReading(tenantB, "mqtt/rls/mr/b", "msg-rls-b", 1, Instant.parse("2026-06-01T10:00:00Z"));
+
+        assertThat(countMeterReadingsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countMeterReadingsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countMeterReadingsAsAppUser(null)).isZero();
+        assertThat(listMeterReadingMessageIdsAsAppUser(tenantA)).containsExactly("msg-rls-a");
+        assertThat(listMeterReadingMessageIdsAsAppUser(tenantB)).containsExactly("msg-rls-b");
+    }
+
+    @Test
     void invoicesTableIsolatedUnderAquasenseAppRole() throws Exception {
         String invoiceA = issueInvoice(tenantA, tenantALevelId, "A");
         String invoiceB = issueInvoice(tenantB, tenantBLevelId, "B");
@@ -316,6 +330,31 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return serials;
+        }
+    }
+
+    private int countMeterReadingsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM meter_readings")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listMeterReadingMessageIdsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> messageIds = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT message_id FROM meter_readings ORDER BY message_id")) {
+                while (rs.next()) {
+                    messageIds.add(rs.getString(1));
+                }
+            }
+            return messageIds;
         }
     }
 
