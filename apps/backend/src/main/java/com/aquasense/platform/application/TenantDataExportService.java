@@ -80,6 +80,7 @@ public class TenantDataExportService {
                 loadGeographicAssetLocationHistory(limited),
                 loadStockCountSessions(limited),
                 loadStockCountLines(limited),
+                loadSupportTicketStatusHistory(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -914,6 +915,29 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.SupportTicketStatusHistoryExport>
+            loadSupportTicketStatusHistory(MapSqlParameterSource params) {
+        long total = countTable("support_ticket_status_history", params.getValue("tenantId"));
+        List<TenantDataExport.SupportTicketStatusHistoryExport> items = jdbc.query(
+                """
+                        SELECT id, ticket_id, from_status, to_status, changed_at, notes
+                        FROM support_ticket_status_history
+                        WHERE tenant_id = :tenantId
+                        ORDER BY changed_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.SupportTicketStatusHistoryExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("ticket_id", UUID.class),
+                                rs.getString("from_status"),
+                                rs.getString("to_status"),
+                                rs.getTimestamp("changed_at").toInstant(),
+                                rs.getString("notes")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -946,7 +970,8 @@ public class TenantDataExportService {
                         "meter_reading_corrections",
                         "geographic_asset_location_history",
                         "stock_count_sessions",
-                        "stock_count_lines")) {
+                        "stock_count_lines",
+                        "support_ticket_status_history")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;

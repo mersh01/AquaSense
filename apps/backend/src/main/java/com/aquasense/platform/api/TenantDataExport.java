@@ -49,9 +49,10 @@ public record TenantDataExport(
         ExportCollection<GeographicAssetLocationHistoryExport> geographicAssetLocationHistory,
         ExportCollection<StockCountSessionExport> stockCountSessions,
         ExportCollection<StockCountLineExport> stockCountLines,
+        ExportCollection<SupportTicketStatusHistoryExport> supportTicketStatusHistory,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 24;
+    public static final int CURRENT_FORMAT_VERSION = 25;
 
     public record TenantExportSection(
             UUID id,
@@ -336,6 +337,14 @@ public record TenantDataExport(
             UUID adjustmentMovementId,
             Instant approvedAt,
             String rejectionReason) {}
+
+    public record SupportTicketStatusHistoryExport(
+            UUID id,
+            UUID ticketId,
+            String fromStatus,
+            String toStatus,
+            Instant changedAt,
+            String notes) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }

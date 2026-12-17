@@ -220,6 +220,16 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .get("id")
                 .asText());
 
+        mockMvc.perform(patch("/api/v1/support/tickets/{id}/status", supportTicketId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status": "RESOLVED", "notes": "Export bundle ticket resolved"}
+                                """))
+                .andExpect(status().isOk());
+
         MvcResult device = mockMvc.perform(post("/api/v1/devices")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -722,6 +732,11 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .isEqualByComparingTo("9");
         assertThat(root.get("recordCounts").get("stock_count_sessions").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("stock_count_lines").asLong()).isEqualTo(1);
+        assertThat(root.get("supportTicketStatusHistory").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("supportTicketStatusHistory").get("items").get(0).get("toStatus").asText())
+                .isNotBlank();
+        assertThat(root.get("recordCounts").get("support_ticket_status_history").asLong())
+                .isGreaterThanOrEqualTo(1);
     }
 
     @Test
