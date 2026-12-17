@@ -72,6 +72,7 @@ public class TenantDataExportService {
                 loadCustomerUserLinks(limited),
                 loadPaymentRefunds(limited),
                 loadPaymentRefundAllocations(limited),
+                loadSupportTicketLinks(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -699,6 +700,27 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.SupportTicketLinkExport> loadSupportTicketLinks(
+            MapSqlParameterSource params) {
+        long total = countTable("support_ticket_links", params.getValue("tenantId"));
+        List<TenantDataExport.SupportTicketLinkExport> items = jdbc.query(
+                """
+                        SELECT id, ticket_id, link_type, linked_entity_id
+                        FROM support_ticket_links
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.SupportTicketLinkExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("ticket_id", UUID.class),
+                                rs.getString("link_type"),
+                                rs.getObject("linked_entity_id", UUID.class)));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -721,6 +743,7 @@ public class TenantDataExportService {
                         "tariff_plans",
                         "tariff_rules",
                         "support_tickets",
+                        "support_ticket_links",
                         "work_orders",
                         "meter_readings",
                         "alerts")) {

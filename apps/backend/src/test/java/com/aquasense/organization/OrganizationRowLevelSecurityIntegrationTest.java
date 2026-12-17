@@ -528,6 +528,26 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(countSupportTicketStatusHistoryAsAppUser(null)).isZero();
     }
 
+    @Test
+    void supportTicketLinksTableIsolatedUnderAquasenseAppRole() throws Exception {
+        CustomerConnectionIds idsA = createServiceConnectionReturningIds(tenantA, tenantALevelId, "LNK-A");
+        CustomerConnectionIds idsB = createServiceConnectionReturningIds(tenantB, tenantBLevelId, "LNK-B");
+        UUID deviceA = registerDeviceReturningId(tenantA, "SN-LNK-A", "mqtt/rls/lnk/a");
+        UUID deviceB = registerDeviceReturningId(tenantB, "SN-LNK-B", "mqtt/rls/lnk/b");
+        installDeviceReturningId(tenantA, deviceA, idsA.connectionId());
+        installDeviceReturningId(tenantB, deviceB, idsB.connectionId());
+        UUID ticketA = createSupportTicketReturningId(tenantA, idsA.customerId(), idsA.connectionId(), "Link A");
+        UUID ticketB = createSupportTicketReturningId(tenantB, idsB.customerId(), idsB.connectionId(), "Link B");
+        UUID linkA = createSupportTicketLinkReturningId(tenantA, ticketA, "DEVICE", deviceA);
+        UUID linkB = createSupportTicketLinkReturningId(tenantB, ticketB, "DEVICE", deviceB);
+
+        assertThat(countSupportTicketLinksAsAppUser(null)).isZero();
+        assertThat(countSupportTicketLinkByIdAsAppUser(tenantA, linkA)).isEqualTo(1);
+        assertThat(countSupportTicketLinkByIdAsAppUser(tenantB, linkB)).isEqualTo(1);
+        assertThat(countSupportTicketLinkByIdAsAppUser(tenantA, linkB)).isZero();
+        assertThat(countSupportTicketLinkByIdAsAppUser(tenantB, linkA)).isZero();
+    }
+
     private record CustomerConnectionIds(UUID customerId, UUID connectionId) {}
 
     private record IssuedInvoice(UUID id, UUID customerId, String invoiceNumber, String totalAmount) {}
@@ -1563,6 +1583,48 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                     .executeQuery("SELECT count(*) FROM support_ticket_status_history")) {
                 rs.next();
                 return rs.getInt(1);
+            }
+        }
+    }
+
+    private UUID createSupportTicketLinkReturningId(
+            UUID tenantId, UUID ticketId, String linkType, UUID linkedEntityId) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/support/tickets/{id}/links", ticketId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"linkType": "%s", "linkedEntityId": "%s"}
+                                """
+                                .formatted(linkType, linkedEntityId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private int countSupportTicketLinksAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT count(*) FROM support_ticket_links")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countSupportTicketLinkByIdAsAppUser(UUID tenantId, UUID linkId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps =
+                    connection.prepareStatement("SELECT count(*) FROM support_ticket_links WHERE id = ?")) {
+                ps.setObject(1, linkId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
             }
         }
     }

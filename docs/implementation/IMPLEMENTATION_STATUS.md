@@ -116,7 +116,7 @@
 - **Platform lifecycle reject (FR-TEN-002 partial)**: web reject action on pending requests at `/platform/tenants`.
 - **Support SLA visibility (FR-SUP-004 partial)**: web `SupportSlaPanel` on ticket detail; resolution due on overdue queue list.
 - **Platform tenant admin UI (FR-TEN-001 / FR-REP-004 partial)**: web `/platform/tenants` for platform operators (create tenant, list, suspend/activate, national reporting opt-in/out); API client `platform-tenants.ts`.
-- **Tenant data export (FR-TEN-004 partial)**: `TenantDataExportService`; `GET /api/v1/platform/tenants/{id}/export` (**format v17** adds **paymentRefundAllocations**; v16 payment refunds); `TENANT_DATA_EXPORT.md`; audited counts; `PlatformTenantDataExportIntegrationTest`; web Export JSON button.
+- **Tenant data export (FR-TEN-004 partial)**: `TenantDataExportService`; `GET /api/v1/platform/tenants/{id}/export` (**format v18** adds **supportTicketLinks**; v17 refund allocations); `TENANT_DATA_EXPORT.md`; audited counts; `PlatformTenantDataExportIntegrationTest`; web Export JSON button.
 - **Workload near-limit threshold (FR-TEN-005 partial)**: tenant `general.workloadQuotaNearLimitPercent` (default 80, clamp 50–99, `V064`); `TenantWorkloadQuotaService` reads via `TenantSettingsQueryApi`; `TenantWorkloadQuotaIntegrationTest`.
 - **Audit log RLS (FR-AUD-001 / KI-06 partial)**: `V063` tenant isolation on `audit_logs` rows with `tenant_id`; verified under `aquasense_app` in `OrganizationRowLevelSecurityIntegrationTest`.
 - **Tenant workload quotas (FR-TEN-005 partial)**: `TenantWorkloadQuotaService`; platform `PATCH/GET .../quotas` and `.../workload`; tenant `GET /api/v1/tenant/workload`; per-resource `resources[]` health (`OK` / `NEAR_LIMIT` at 80% / `AT_LIMIT`); enforcement on customers, connections, devices, memberships; tenant admins cannot patch `quotas` via settings (`TenantSettingsPolicyException`); web quota panel on `/platform/tenants` + tenant `/admin/workload` status badges; `TenantWorkloadQuotaIntegrationTest`.
@@ -128,7 +128,7 @@
 
 | Check | Result (2026-12-17) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (201 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (202 tests) |
 | Web `typecheck` | **Passed** (platform tenant quota panel) |
 
 - **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import`; row-level validation, tenant-scoped duplicate detection, optional connection per row; `CustomerImportIntegrationTest`; web batch JSON import on `/admin/customers`.

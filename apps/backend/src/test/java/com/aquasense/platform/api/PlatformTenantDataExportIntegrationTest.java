@@ -46,6 +46,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
     private UUID connectionId;
     private UUID deviceId;
     private UUID orgUnitId;
+    private UUID supportTicketId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -172,7 +173,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 .formatted(maintenanceRequestId)))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(post("/api/v1/support/tickets")
+        MvcResult ticket = mockMvc.perform(post("/api/v1/support/tickets")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -188,7 +189,12 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 }
                                 """
                                 .formatted(customerId, connectionId)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        supportTicketId = UUID.fromString(objectMapper
+                .readTree(ticket.getResponse().getContentAsString())
+                .get("id")
+                .asText());
 
         MvcResult device = mockMvc.perform(post("/api/v1/devices")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -405,6 +411,17 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 """
                                 .formatted(UUID.randomUUID())))
                 .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/support/tickets/{id}/links", supportTicketId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"linkType": "INVOICE", "linkedEntityId": "%s"}
+                                """
+                                .formatted(invoiceId)))
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -491,6 +508,9 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("paymentRefundAllocations").get("items").get(0).get("invoiceId").asText())
                 .isNotBlank();
         assertThat(root.get("recordCounts").get("payment_refund_allocations").asLong()).isEqualTo(1);
+        assertThat(root.get("supportTicketLinks").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("supportTicketLinks").get("items").get(0).get("linkType").asText()).isEqualTo("INVOICE");
+        assertThat(root.get("recordCounts").get("support_ticket_links").asLong()).isEqualTo(1);
     }
 
     @Test

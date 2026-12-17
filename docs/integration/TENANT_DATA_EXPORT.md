@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **17**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **18**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -19,6 +19,7 @@ Current **`formatVersion`** is **17**. Consumers should read this field before i
 | `devices` | Device registry fields (no secrets) |
 | `deviceInstallations` | Active/removed installs linked to connections (no credentials) |
 | `supportTickets` | Ticket header fields |
+| `supportTicketLinks` | Links to invoices, devices, or work orders (no user ids) |
 | `invoices` | Issued invoice headers and balances |
 | `invoiceItems` | Invoice line items (quantity, unit price, type) |
 | `invoiceAdjustments` | Credit/debit adjustments (type, amount, reason, status; no user ids) |
