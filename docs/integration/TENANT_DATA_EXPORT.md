@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **9**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **10**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -23,6 +23,7 @@ Current **`formatVersion`** is **9**. Consumers should read this field before in
 | `billingPeriods` | Period name, dates, status |
 | `maintenanceRequests` | Request type, priority, status |
 | `tariffPlans` | Plan code, name, status, effective-from |
+| `tariffRules` | Tier bounds, unit price, fixed charge, calculation type |
 | `alerts` | Alert type, severity, status, title, dedupe key |
 | `meterReadings` | Validated reading value, unit, measured time, validation status (no raw MQTT payload) |
 | `recordCounts` | Table row totals (may exceed exported item caps) |

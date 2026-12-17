@@ -200,6 +200,22 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void meterReadingCorrectionsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        registerDevice(tenantA, "SN-MC-A", "mqtt/rls/mc/a");
+        registerDevice(tenantB, "SN-MC-B", "mqtt/rls/mc/b");
+        UUID readingA = ingestReadingReturningId(tenantA, "mqtt/rls/mc/a", "msg-mc-a", 5, Instant.parse("2026-06-02T10:00:00Z"));
+        UUID readingB = ingestReadingReturningId(tenantB, "mqtt/rls/mc/b", "msg-mc-b", 6, Instant.parse("2026-06-02T10:00:00Z"));
+        correctMeterReading(tenantA, readingA, 5.5);
+        correctMeterReading(tenantB, readingB, 6.5);
+
+        assertThat(countMeterReadingCorrectionsAsAppUser(null)).isZero();
+        assertThat(countMeterReadingCorrectionsForReadingAsAppUser(tenantA, readingA)).isEqualTo(1);
+        assertThat(countMeterReadingCorrectionsForReadingAsAppUser(tenantB, readingB)).isEqualTo(1);
+        assertThat(countMeterReadingCorrectionsForReadingAsAppUser(tenantA, readingB)).isZero();
+        assertThat(countMeterReadingCorrectionsForReadingAsAppUser(tenantB, readingA)).isZero();
+    }
+
+    @Test
     void invoicesTableIsolatedUnderAquasenseAppRole() throws Exception {
         String invoiceA = issueInvoice(tenantA, tenantALevelId, "A").invoiceNumber();
         String invoiceB = issueInvoice(tenantB, tenantBLevelId, "B").invoiceNumber();
@@ -1604,7 +1620,13 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     private void ingestReading(
             UUID tenantId, String externalDeviceId, String messageId, double value, Instant measuredAt)
             throws Exception {
-        mockMvc.perform(post("/api/v1/telemetry/readings")
+        ingestReadingReturningId(tenantId, externalDeviceId, messageId, value, measuredAt);
+    }
+
+    private UUID ingestReadingReturningId(
+            UUID tenantId, String externalDeviceId, String messageId, double value, Instant measuredAt)
+            throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/telemetry/readings")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -1619,7 +1641,53 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                                 }
                                 """
                                 .formatted(externalDeviceId, messageId, value, measuredAt)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void correctMeterReading(UUID tenantId, UUID readingId, double correctedValue) throws Exception {
+        mockMvc.perform(post("/api/v1/telemetry/readings/{id}/correct", readingId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "correctedValue": %s,
+                                  "correctedUnit": "m3",
+                                  "reason": "RLS correction test"
+                                }
+                                """
+                                .formatted(correctedValue)))
+                .andExpect(status().isOk());
+    }
+
+    private int countMeterReadingCorrectionsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT count(*) FROM meter_reading_corrections")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countMeterReadingCorrectionsForReadingAsAppUser(UUID tenantId, UUID meterReadingId)
+            throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "SELECT count(*) FROM meter_reading_corrections WHERE meter_reading_id = ?")) {
+                ps.setObject(1, meterReadingId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
     }
 
     private UUID createRootLevel(UUID tenantId, String name, String code) throws Exception {

@@ -64,12 +64,12 @@
 | Organization level/unit APIs + move/hierarchy | Done | Manual + isolation tests |
 | Tenant context filter + DB `app.tenant_id` | Done | `TenantIsolationIntegrationTest` |
 | Tenant isolation negative tests (NFR-04 partial) | Done | Two-tenant cross-access denied |
-| KI-06 RLS under `aquasense_app` | In progress | `OrganizationRowLevelSecurityIntegrationTest` (+ `stored_files`, `stock_balances`, GIS, inventory movements) |
+| KI-06 RLS under `aquasense_app` | In progress | `OrganizationRowLevelSecurityIntegrationTest` (billing, tariffs, telemetry corrections, payments, inventory, GIS, audit, files) |
 | Web organization selector + read-only admin page | Done | `/admin/organization`, `OrganizationSelector` |
 | Web forms for level/unit CRUD | Done | `/admin/organization` |
 | Organization hierarchy integration tests | Done | `OrganizationHierarchyIntegrationTest` |
 | FR-TEN-002 suspend audit workflow | In progress | Audit; billing recovery while suspended; optional lifecycle maker-checker (`V062`) |
-| FR-TEN-004 tenant data export | In progress | Platform JSON export v9 (+ meter readings); `TENANT_DATA_EXPORT.md`; deletion/retention configure-later (OQ-06) |
+| FR-TEN-004 tenant data export | In progress | Platform JSON export v10 (+ tariff rules); `TENANT_DATA_EXPORT.md`; deletion/retention configure-later (OQ-06) |
 | FR-TEN-005 workload quotas | In progress | Near-limit % tenant setting (`V064`); platform caps + enforcement |
 | FR-TEN-005 tenant workload quotas | In progress | Platform caps; usage + NEAR_LIMIT/AT_LIMIT health on workload APIs; create-path enforcement |
 | Flyway validate in CI | Done | `flyway:validate` job |
@@ -84,7 +84,7 @@
 | Users + tenant memberships (`V005`) | Done | `TenantMembershipAccessIntegrationTest` |
 | `GET /api/v1/users/me` | Done | Profile linked to IdP subject |
 | Platform membership grant API | Done | `PlatformTenantMembershipControllerTest` |
-| Roles / permissions APIs | Not started | FR-IAM-003…005 |
+| Roles / permissions APIs | Done | `RoleController` CRUD + permission replace; `RolePermissionIntegrationTest`, `UserRoleAssignmentController` |
 
 ## Stakeholder approval required
 

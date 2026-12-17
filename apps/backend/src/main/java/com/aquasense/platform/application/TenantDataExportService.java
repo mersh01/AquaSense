@@ -63,6 +63,7 @@ public class TenantDataExportService {
                 loadAlerts(limited),
                 loadInvoiceItems(limited),
                 loadMeterReadings(limited),
+                loadTariffRules(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -478,6 +479,31 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.TariffRuleExport> loadTariffRules(
+            MapSqlParameterSource params) {
+        long total = countTable("tariff_rules", params.getValue("tenantId"));
+        List<TenantDataExport.TariffRuleExport> items = jdbc.query(
+                """
+                        SELECT id, tariff_plan_id, minimum_usage, maximum_usage,
+                               unit_price, fixed_charge, calculation_type
+                        FROM tariff_rules
+                        WHERE tenant_id = :tenantId
+                        ORDER BY tariff_plan_id, minimum_usage NULLS FIRST, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.TariffRuleExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("tariff_plan_id", UUID.class),
+                                rs.getBigDecimal("minimum_usage"),
+                                rs.getBigDecimal("maximum_usage"),
+                                rs.getBigDecimal("unit_price"),
+                                rs.getBigDecimal("fixed_charge"),
+                                rs.getString("calculation_type")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -489,6 +515,7 @@ public class TenantDataExportService {
                         "billing_periods",
                         "maintenance_requests",
                         "tariff_plans",
+                        "tariff_rules",
                         "support_tickets",
                         "work_orders",
                         "meter_readings",
