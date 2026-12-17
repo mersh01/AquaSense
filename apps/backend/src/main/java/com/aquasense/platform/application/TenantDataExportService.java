@@ -70,6 +70,7 @@ public class TenantDataExportService {
                 loadServiceConnectionStatusHistory(limited),
                 loadInvoiceAdjustments(limited),
                 loadCustomerUserLinks(limited),
+                loadPaymentRefunds(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -653,6 +654,29 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.PaymentRefundExport> loadPaymentRefunds(
+            MapSqlParameterSource params) {
+        long total = countTable("payment_refunds", params.getValue("tenantId"));
+        List<TenantDataExport.PaymentRefundExport> items = jdbc.query(
+                """
+                        SELECT id, payment_transaction_id, amount, reason, status, refunded_at
+                        FROM payment_refunds
+                        WHERE tenant_id = :tenantId
+                        ORDER BY refunded_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.PaymentRefundExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("payment_transaction_id", UUID.class),
+                                rs.getBigDecimal("amount"),
+                                rs.getString("reason"),
+                                rs.getString("status"),
+                                rs.getTimestamp("refunded_at").toInstant()));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -666,6 +690,7 @@ public class TenantDataExportService {
                         "invoice_adjustments",
                         "customer_user_links",
                         "payment_transactions",
+                        "payment_refunds",
                         "payment_allocations",
                         "financial_ledger_entries",
                         "billing_periods",

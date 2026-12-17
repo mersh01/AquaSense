@@ -272,6 +272,22 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void paymentRefundsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        IssuedInvoice invoiceA = issueInvoice(tenantA, tenantALevelId, "RFD-A");
+        IssuedInvoice invoiceB = issueInvoice(tenantB, tenantBLevelId, "RFD-B");
+        UUID paymentA = recordManualPaymentReturningId(tenantA, invoiceA, "RCPT-RFD-A", "idem-rfd-a");
+        UUID paymentB = recordManualPaymentReturningId(tenantB, invoiceB, "RCPT-RFD-B", "idem-rfd-b");
+        UUID refundA = createPaymentRefundReturningId(tenantA, paymentA, invoiceA.id(), "1.00", "idem-refund-a");
+        UUID refundB = createPaymentRefundReturningId(tenantB, paymentB, invoiceB.id(), "1.00", "idem-refund-b");
+
+        assertThat(countPaymentRefundsAsAppUser(null)).isZero();
+        assertThat(countPaymentRefundByIdAsAppUser(tenantA, refundA)).isEqualTo(1);
+        assertThat(countPaymentRefundByIdAsAppUser(tenantB, refundB)).isEqualTo(1);
+        assertThat(countPaymentRefundByIdAsAppUser(tenantA, refundB)).isZero();
+        assertThat(countPaymentRefundByIdAsAppUser(tenantB, refundA)).isZero();
+    }
+
+    @Test
     void workOrdersTableIsolatedUnderAquasenseAppRole() throws Exception {
         UUID workOrderA = createWorkOrder(tenantA, tenantALevelId, "WO-A");
         UUID workOrderB = createWorkOrder(tenantB, tenantBLevelId, "WO-B");
@@ -1695,9 +1711,10 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
      *
      * @return issued {@code invoice_number}
      */
-    private void recordManualPayment(UUID tenantId, IssuedInvoice invoice, String providerReference, String idempotencyKey)
+    private UUID recordManualPaymentReturningId(
+            UUID tenantId, IssuedInvoice invoice, String providerReference, String idempotencyKey)
             throws Exception {
-        mockMvc.perform(post("/api/v1/payments/manual")
+        MvcResult result = mockMvc.perform(post("/api/v1/payments/manual")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -1723,7 +1740,67 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                                         idempotencyKey,
                                         invoice.id(),
                                         invoice.totalAmount())))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void recordManualPayment(UUID tenantId, IssuedInvoice invoice, String providerReference, String idempotencyKey)
+            throws Exception {
+        recordManualPaymentReturningId(tenantId, invoice, providerReference, idempotencyKey);
+    }
+
+    private UUID createPaymentRefundReturningId(
+            UUID tenantId, UUID paymentId, UUID invoiceId, String amount, String idempotencyKey) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/payments/{id}/refunds", paymentId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": %s,
+                                  "reason": "RLS isolation test",
+                                  "idempotencyKey": "%s",
+                                  "allocations": [
+                                    {
+                                      "invoiceId": "%s",
+                                      "reversedAmount": %s
+                                    }
+                                  ]
+                                }
+                                """
+                                .formatted(amount, idempotencyKey, invoiceId, amount)))
+                .andExpect(status().isOk())
+                .andReturn();
+        var body = objectMapper.readTree(result.getResponse().getContentAsString());
+        return UUID.fromString(body.get("refunds").get(0).get("id").asText());
+    }
+
+    private int countPaymentRefundsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT count(*) FROM payment_refunds")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countPaymentRefundByIdAsAppUser(UUID tenantId, UUID refundId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps =
+                    connection.prepareStatement("SELECT count(*) FROM payment_refunds WHERE id = ?")) {
+                ps.setObject(1, refundId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
     }
 
     private IssuedInvoice issueInvoice(UUID tenantId, UUID levelId, String tag) throws Exception {

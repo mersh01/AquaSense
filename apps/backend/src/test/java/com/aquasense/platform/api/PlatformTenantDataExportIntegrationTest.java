@@ -333,7 +333,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         UUID invoiceId = UUID.fromString(invoice.get("id").asText());
         String totalAmount = invoice.get("totalAmount").asText();
 
-        mockMvc.perform(post("/api/v1/payments/manual")
+        MvcResult payment = mockMvc.perform(post("/api/v1/payments/manual")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -353,7 +353,33 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 }
                                 """
                                 .formatted(customerId, totalAmount, invoiceId, totalAmount)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID paymentId = UUID.fromString(objectMapper
+                .readTree(payment.getResponse().getContentAsString())
+                .get("id")
+                .asText());
+
+        mockMvc.perform(post("/api/v1/payments/{id}/refunds", paymentId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 1.00,
+                                  "reason": "Export bundle refund",
+                                  "idempotencyKey": "exp-refund-1",
+                                  "allocations": [
+                                    {
+                                      "invoiceId": "%s",
+                                      "reversedAmount": 1.00
+                                    }
+                                  ]
+                                }
+                                """
+                                .formatted(invoiceId)))
+                .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/v1/billing/invoices/{id}/adjustments", invoiceId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -457,6 +483,10 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("customerUserLinks").get("items").get(0).get("customerId").asText())
                 .isEqualTo(customerId.toString());
         assertThat(root.get("recordCounts").get("customer_user_links").asLong()).isEqualTo(1);
+        assertThat(root.get("paymentRefunds").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(new java.math.BigDecimal(root.get("paymentRefunds").get("items").get(0).get("amount").asText()))
+                .isEqualByComparingTo("1.00");
+        assertThat(root.get("recordCounts").get("payment_refunds").asLong()).isEqualTo(1);
     }
 
     @Test

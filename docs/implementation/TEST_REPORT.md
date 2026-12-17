@@ -7,6 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v16** payment refunds + KI-06 **payment_refunds** RLS, **200 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v15** customer user links + KI-06 **customer_user_links** RLS, **199 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v14** invoice adjustments + KI-06 **invoice_adjustments** RLS, **198 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v13** connection status history + KI-06 RLS, **197 tests**) |
@@ -101,8 +102,8 @@
 | `PlatformControllerWebMvcTest` | Public platform info |
 | `PlatformTenantControllerTest` | Platform tenant API auth + create |
 | `CustomerImportIntegrationTest` | FR-CUS-007 batch import partial success, duplicates, tenant isolation |
-| `PlatformTenantDataExportIntegrationTest` | FR-TEN-004 platform JSON export v15 (+ customer user links); tenant admin denied |
-| `OrganizationRowLevelSecurityIntegrationTest` | KI-06 `customer_user_links` + `invoice_adjustments` tenant isolation under `aquasense_app` (32 cases) |
+| `PlatformTenantDataExportIntegrationTest` | FR-TEN-004 platform JSON export v16 (+ payment refunds); tenant admin denied |
+| `OrganizationRowLevelSecurityIntegrationTest` | KI-06 `payment_refunds` + portal/billing link tables under `aquasense_app` (33 cases) |
 | `TenantWorkloadQuotaIntegrationTest` | FR-TEN-005 quota patch, workload snapshot, customer create 422 at cap |
 | `TenantWorkloadControllerIntegrationTest` | Tenant `GET /api/v1/tenant/workload`; header mismatch 403; missing context 400 |
 | `TenantSettingsControllerTest` | Tenant settings defaults, patch, isolation |
