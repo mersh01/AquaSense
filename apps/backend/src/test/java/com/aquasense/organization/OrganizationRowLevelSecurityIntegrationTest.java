@@ -373,6 +373,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void invoiceItemsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        IssuedInvoice invoiceA = issueInvoice(tenantA, tenantALevelId, "ITEM-A");
+        IssuedInvoice invoiceB = issueInvoice(tenantB, tenantBLevelId, "ITEM-B");
+
+        assertThat(countInvoiceItemsAsAppUser(null)).isZero();
+        assertThat(countInvoiceItemsForInvoiceAsAppUser(tenantA, invoiceA.id())).isEqualTo(2);
+        assertThat(countInvoiceItemsForInvoiceAsAppUser(tenantB, invoiceB.id())).isEqualTo(2);
+        assertThat(countInvoiceItemsForInvoiceAsAppUser(tenantA, invoiceB.id())).isZero();
+        assertThat(countInvoiceItemsForInvoiceAsAppUser(tenantB, invoiceA.id())).isZero();
+    }
+
+    @Test
     void financialLedgerEntriesTableIsolatedUnderAquasenseAppRole() throws Exception {
         issueInvoice(tenantA, tenantALevelId, "LED-A");
         issueInvoice(tenantB, tenantBLevelId, "LED-B");
@@ -1151,6 +1163,30 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                                 """
                                 .formatted(tag, tag)))
                 .andExpect(status().isCreated());
+    }
+
+    private int countInvoiceItemsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM invoice_items")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countInvoiceItemsForInvoiceAsAppUser(UUID tenantId, UUID invoiceId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps =
+                    connection.prepareStatement("SELECT count(*) FROM invoice_items WHERE invoice_id = ?")) {
+                ps.setObject(1, invoiceId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
     }
 
     private int countTariffPlansAsAppUser(UUID tenantId) throws Exception {

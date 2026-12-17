@@ -116,7 +116,7 @@
 - **Platform lifecycle reject (FR-TEN-002 partial)**: web reject action on pending requests at `/platform/tenants`.
 - **Support SLA visibility (FR-SUP-004 partial)**: web `SupportSlaPanel` on ticket detail; resolution due on overdue queue list.
 - **Platform tenant admin UI (FR-TEN-001 / FR-REP-004 partial)**: web `/platform/tenants` for platform operators (create tenant, list, suspend/activate, national reporting opt-in/out); API client `platform-tenants.ts`.
-- **Tenant data export (FR-TEN-004 partial)**: `TenantDataExportService`; `GET /api/v1/platform/tenants/{id}/export` (**format v7** adds **tariffPlans** and **alerts**); documented in `docs/integration/TENANT_DATA_EXPORT.md`; platform audit counts per collection; `PlatformTenantDataExportIntegrationTest`; web Export JSON button.
+- **Tenant data export (FR-TEN-004 partial)**: `TenantDataExportService`; `GET /api/v1/platform/tenants/{id}/export` (**format v8** adds capped **invoiceItems**); documented in `docs/integration/TENANT_DATA_EXPORT.md`; platform audit counts per collection; `PlatformTenantDataExportIntegrationTest`; web Export JSON button.
 - **Workload near-limit threshold (FR-TEN-005 partial)**: tenant `general.workloadQuotaNearLimitPercent` (default 80, clamp 50–99, `V064`); `TenantWorkloadQuotaService` reads via `TenantSettingsQueryApi`; `TenantWorkloadQuotaIntegrationTest`.
 - **Audit log RLS (FR-AUD-001 / KI-06 partial)**: `V063` tenant isolation on `audit_logs` rows with `tenant_id`; verified under `aquasense_app` in `OrganizationRowLevelSecurityIntegrationTest`.
 - **Tenant workload quotas (FR-TEN-005 partial)**: `TenantWorkloadQuotaService`; platform `PATCH/GET .../quotas` and `.../workload`; tenant `GET /api/v1/tenant/workload`; per-resource `resources[]` health (`OK` / `NEAR_LIMIT` at 80% / `AT_LIMIT`); enforcement on customers, connections, devices, memberships; tenant admins cannot patch `quotas` via settings (`TenantSettingsPolicyException`); web quota panel on `/platform/tenants` + tenant `/admin/workload` status badges; `TenantWorkloadQuotaIntegrationTest`.
@@ -131,9 +131,11 @@
 | Backend tests (`mvnw test`, JDK 21) | **Passed** (191 tests) |
 | Web `typecheck` | **Passed** (platform tenant quota panel) |
 
-## Next tasks
+## Next tasks (finishable in code; hardware/payment = configure later per OPEN_QUESTIONS)
 
-1. MQTT/EMQX bridge (blocked on OQ-02; use simulator until confirmed).
-2. Hardware-specific meter reset/rollover policies (OQ-01).
-3. Production payment provider integrations (FR-PAY-002 remainder, OQ-07); subsidies/penalties (FR-BIL-009 remainder, OQ-04).
-4. PostGIS-native geometry storage (KI-09); MQTT (OQ-02) and payment integrations (OQ-07) remain blocked.
+1. **IAM / web:** OIDC login path end-to-end (Auth.js + backend `oidc` profile); complete roles/ABAC coverage and tests.
+2. **Tenancy & data:** Extend tenant export (e.g. invoice line items, reading summaries); broaden KI-06 RLS; retention hooks without destructive delete until OQ-06.
+3. **Billing & ops:** Close PARTIAL/IN_PROGRESS RTM rows (imports, connection workflows, tariff customer class, bulk job hardening).
+4. **GIS:** PostGIS in Compose/CI (KI-09) while keeping lat/lon fallback in embedded tests.
+5. **NOT_STARTED (software-only):** NRW/distribution models, mobile app scaffold, portal payment UX shell (provider wired when OQ-07 closes).
+6. **Configure later:** OQ-01/OQ-02 device/MQTT, OQ-07 live payment keys (stakeholder supplies after dev complete).

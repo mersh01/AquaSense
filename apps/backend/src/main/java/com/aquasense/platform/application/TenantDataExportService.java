@@ -61,6 +61,7 @@ public class TenantDataExportService {
                 loadMaintenanceRequests(limited),
                 loadTariffPlans(limited),
                 loadAlerts(limited),
+                loadInvoiceItems(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -425,12 +426,39 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.InvoiceItemExport> loadInvoiceItems(
+            MapSqlParameterSource params) {
+        long total = countTable("invoice_items", params.getValue("tenantId"));
+        List<TenantDataExport.InvoiceItemExport> items = jdbc.query(
+                """
+                        SELECT id, invoice_id, line_number, description, quantity,
+                               unit_price, amount, item_type
+                        FROM invoice_items
+                        WHERE tenant_id = :tenantId
+                        ORDER BY invoice_id, line_number
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.InvoiceItemExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("invoice_id", UUID.class),
+                                rs.getInt("line_number"),
+                                rs.getString("description"),
+                                rs.getBigDecimal("quantity"),
+                                rs.getBigDecimal("unit_price"),
+                                rs.getBigDecimal("amount"),
+                                rs.getString("item_type")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
                 List.of(
                         "devices",
                         "invoices",
+                        "invoice_items",
                         "payment_transactions",
                         "billing_periods",
                         "maintenance_requests",
