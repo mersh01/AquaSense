@@ -511,6 +511,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void paymentStatementBatchesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        importPaymentStatementBatch(tenantA, "STMT-RLS-A");
+        importPaymentStatementBatch(tenantB, "STMT-RLS-B");
+
+        assertThat(countPaymentStatementBatchesAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countPaymentStatementBatchesAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countPaymentStatementBatchesAsAppUser(null)).isZero();
+        assertThat(listPaymentStatementReferencesAsAppUser(tenantA)).containsExactly("STMT-RLS-A");
+        assertThat(listPaymentStatementReferencesAsAppUser(tenantB)).containsExactly("STMT-RLS-B");
+    }
+
+    @Test
     void inventorySerialUnitsTableIsolatedUnderAquasenseAppRole() throws Exception {
         UUID orgA = createOrganizationUnit(tenantA, tenantALevelId, "Serial org A", "SRL-A");
         UUID orgB = createOrganizationUnit(tenantB, tenantBLevelId, "Serial org B", "SRL-B");
@@ -2741,6 +2753,59 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 rs.next();
                 return rs.getInt(1);
             }
+        }
+    }
+
+    private void importPaymentStatementBatch(UUID tenantId, String statementReference) throws Exception {
+        mockMvc.perform(post("/api/v1/payments/reconciliation/statements")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "provider": "MANUAL",
+                                  "statementReference": "%s",
+                                  "periodFrom": "2026-01-01",
+                                  "periodTo": "2026-01-31",
+                                  "lines": [
+                                    {
+                                      "providerReference": "LINE-%s",
+                                      "amount": 1.00,
+                                      "transactionAt": "2026-01-15T10:00:00Z"
+                                    }
+                                  ]
+                                }
+                                """
+                                .formatted(statementReference, statementReference)))
+                .andExpect(status().isCreated());
+    }
+
+    private int countPaymentStatementBatchesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM payment_statement_batches")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listPaymentStatementReferencesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> refs = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery(
+                            "SELECT statement_reference FROM payment_statement_batches ORDER BY statement_reference")) {
+                while (rs.next()) {
+                    refs.add(rs.getString(1));
+                }
+            }
+            return refs;
         }
     }
 

@@ -49,6 +49,7 @@ public class TenantDataExportService {
                 loadSettings(params),
                 loadOrganizationLevels(params),
                 loadOrganizationUnits(params),
+                loadOrganizationLevelRules(limited),
                 loadCustomers(limited),
                 loadCustomerAccounts(limited),
                 loadServiceConnections(limited),
@@ -72,6 +73,9 @@ public class TenantDataExportService {
                 loadCustomerUserLinks(limited),
                 loadPaymentRefunds(limited),
                 loadPaymentRefundAllocations(limited),
+                loadPaymentStatementBatches(limited),
+                loadPaymentStatementLines(limited),
+                loadPaymentReconciliations(limited),
                 loadSupportTicketLinks(limited),
                 loadWorkOrderStatusHistory(limited),
                 loadAlertHistory(limited),
@@ -163,6 +167,27 @@ public class TenantDataExportService {
                                 rs.getString("name"),
                                 rs.getString("code"),
                                 rs.getString("status")));
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.OrganizationLevelRuleExport>
+            loadOrganizationLevelRules(MapSqlParameterSource params) {
+        long total = countTable("organization_level_rules", params.getValue("tenantId"));
+        List<TenantDataExport.OrganizationLevelRuleExport> items = jdbc.query(
+                """
+                        SELECT id, parent_level_id, child_level_id, created_at
+                        FROM organization_level_rules
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.OrganizationLevelRuleExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("parent_level_id", UUID.class),
+                                rs.getObject("child_level_id", UUID.class),
+                                rs.getTimestamp("created_at").toInstant()));
+        return collection(total, items);
     }
 
     private TenantDataExport.ExportCollection<TenantDataExport.CustomerExport> loadCustomers(
@@ -717,6 +742,89 @@ public class TenantDataExportService {
                                 rs.getObject("payment_refund_id", UUID.class),
                                 rs.getObject("invoice_id", UUID.class),
                                 rs.getBigDecimal("reversed_amount")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.PaymentStatementBatchExport>
+            loadPaymentStatementBatches(MapSqlParameterSource params) {
+        long total = countTable("payment_statement_batches", params.getValue("tenantId"));
+        List<TenantDataExport.PaymentStatementBatchExport> items = jdbc.query(
+                """
+                        SELECT id, provider, statement_reference, period_from, period_to, status,
+                               imported_at, matched_at, created_at
+                        FROM payment_statement_batches
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.PaymentStatementBatchExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("provider"),
+                                rs.getString("statement_reference"),
+                                rs.getObject("period_from", LocalDate.class),
+                                rs.getObject("period_to", LocalDate.class),
+                                rs.getString("status"),
+                                rs.getTimestamp("imported_at").toInstant(),
+                                rs.getObject("matched_at") != null
+                                        ? rs.getTimestamp("matched_at").toInstant()
+                                        : null,
+                                rs.getTimestamp("created_at").toInstant()));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.PaymentStatementLineExport>
+            loadPaymentStatementLines(MapSqlParameterSource params) {
+        long total = countTable("payment_statement_lines", params.getValue("tenantId"));
+        List<TenantDataExport.PaymentStatementLineExport> items = jdbc.query(
+                """
+                        SELECT id, batch_id, line_number, provider_reference, amount, currency_code,
+                               transaction_at, match_status, discrepancy_type, matched_payment_id, created_at
+                        FROM payment_statement_lines
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.PaymentStatementLineExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("batch_id", UUID.class),
+                                rs.getInt("line_number"),
+                                rs.getString("provider_reference"),
+                                rs.getBigDecimal("amount"),
+                                rs.getString("currency_code"),
+                                rs.getTimestamp("transaction_at").toInstant(),
+                                rs.getString("match_status"),
+                                rs.getString("discrepancy_type"),
+                                rs.getObject("matched_payment_id", UUID.class),
+                                rs.getTimestamp("created_at").toInstant()));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.PaymentReconciliationExport>
+            loadPaymentReconciliations(MapSqlParameterSource params) {
+        long total = countTable("payment_reconciliations", params.getValue("tenantId"));
+        List<TenantDataExport.PaymentReconciliationExport> items = jdbc.query(
+                """
+                        SELECT id, payment_transaction_id, reconciliation_reference, status, notes,
+                               reconciled_at, created_at
+                        FROM payment_reconciliations
+                        WHERE tenant_id = :tenantId
+                        ORDER BY reconciled_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.PaymentReconciliationExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("payment_transaction_id", UUID.class),
+                                rs.getString("reconciliation_reference"),
+                                rs.getString("status"),
+                                rs.getString("notes"),
+                                rs.getTimestamp("reconciled_at").toInstant(),
+                                rs.getTimestamp("created_at").toInstant()));
         return collection(total, items);
     }
 
@@ -1314,6 +1422,9 @@ public class TenantDataExportService {
                         "payment_transactions",
                         "payment_refunds",
                         "payment_refund_allocations",
+                        "payment_statement_batches",
+                        "payment_statement_lines",
+                        "payment_reconciliations",
                         "payment_allocations",
                         "financial_ledger_entries",
                         "billing_periods",

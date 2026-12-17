@@ -1,6 +1,7 @@
 package com.aquasense.customer;
 
 import com.aquasense.authorization.application.AuthorizationService;
+import com.aquasense.customer.application.CustomerImportService;
 import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.platform.application.TenantManagementService;
@@ -218,6 +219,42 @@ class CustomerImportIntegrationTest extends PostgresIntegrationTest {
                         .with(csrf())
                         .contentType("text/csv")
                         .content("onlyOneColumn\nvalue"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsJsonImportExceedingMaxRows() throws Exception {
+        StringBuilder rows = new StringBuilder("[");
+        for (int i = 0; i < CustomerImportService.MAX_ROWS_PER_REQUEST + 1; i++) {
+            if (i > 0) {
+                rows.append(',');
+            }
+            rows.append("""
+                    {"customerNumber":"BULK-%d","customerType":"INDIVIDUAL","fullName":"Bulk %d"}
+                    """.formatted(i, i));
+        }
+        rows.append(']');
+        mockMvc.perform(post("/api/v1/customers/import")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rows\":" + rows + "}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsCsvImportExceedingMaxRows() throws Exception {
+        StringBuilder csv = new StringBuilder("customer_number,customer_type,full_name\n");
+        for (int i = 0; i <= CustomerImportService.MAX_ROWS_PER_REQUEST; i++) {
+            csv.append("CSV-BULK-").append(i).append(",INDIVIDUAL,Bulk ").append(i).append('\n');
+        }
+        mockMvc.perform(post("/api/v1/customers/import/csv")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType("text/csv")
+                        .content(csv.toString()))
                 .andExpect(status().isBadRequest());
     }
 }

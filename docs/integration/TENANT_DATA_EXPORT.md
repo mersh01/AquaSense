@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **36**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **38** (v37 was not released). Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -13,6 +13,7 @@ Current **`formatVersion`** is **36**. Consumers should read this field before i
 | `tenant` | Tenant header (id, code, status, timezone, currency, contacts, national reporting flag) |
 | `settings` | All `tenant_settings` rows |
 | `organizationLevels` / `organizationUnits` | Full hierarchy snapshot |
+| `organizationLevelRules` | Parent/child level depth rules (codes, min/max depth; no user ids) |
 | `customers` / `customerAccounts` / `serviceConnections` | CRM subset |
 | `customerUserLinks` | Portal user-to-customer links (user id + status; no profile fields) |
 | `serviceConnectionStatusHistory` | Connection lifecycle status transitions (no user ids) |
@@ -30,6 +31,9 @@ Current **`formatVersion`** is **36**. Consumers should read this field before i
 | `paymentRefunds` | Refund amount, reason, status (no user ids) |
 | `paymentRefundAllocations` | Reversed invoice amounts per refund |
 | `paymentAllocations` | Invoice allocation amounts per payment |
+| `paymentStatementBatches` | Provider statement imports (reference, period, provider; no importer user id) |
+| `paymentStatementLines` | Statement line amounts and provider references (match status; no matcher user id) |
+| `paymentReconciliations` | Linked payment ↔ statement reconciliation outcome (reference, discrepancy code; no operator user id) |
 | `financialLedgerEntries` | Signed ledger movements (receivables/collections/refunds) |
 | `billingPeriods` | Period name, dates, status |
 | `maintenanceRequests` | Request type, priority, status |
@@ -55,7 +59,7 @@ Current **`formatVersion`** is **36**. Consumers should read this field before i
 | `manualMeterReadingSubmissions` | Manual reading approval rows: device/meter reading ids, evidence URI/notes, approval status, review timestamps (no submitter/reviewer user ids) |
 | `platformTenantLifecycleRequests` | Platform suspend/activate approval queue rows: action, status, timestamps (no operator principals) |
 | `tenantAuditLogs` | Tenant-scoped audit rows: action, resource, redacted old/new values, timestamp (no actor user id, IP, or correlation id) |
-| `recordCounts` | Table row totals (may exceed exported item caps); v36+ includes CRM/org keys (`customers`, `customer_accounts`, `organization_levels`, `organization_units`, `organization_level_rules`, `tenant_settings`) |
+| `recordCounts` | Table row totals (may exceed exported item caps); includes CRM/org keys (`customers`, `customer_accounts`, `organization_levels`, `organization_units`, `organization_level_rules`, `tenant_settings`) and payment reconciliation tables (`payment_statement_batches`, `payment_statement_lines`, `payment_reconciliations`) |
 
 Object byte payloads are **not** embedded in the JSON bundle; `storedFiles` carries metadata only for offboarding reconciliation. Quarantine payloads on `telemetry_ingestion_failures` are omitted from export. Offboarding deletion and retention rules remain blocked pending **OQ-06**.
 

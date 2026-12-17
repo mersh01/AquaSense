@@ -123,6 +123,10 @@ public class PlatformTenantController {
         exportAudit.put("customerUserLinkCount", payload.customerUserLinks().totalCount());
         exportAudit.put("paymentRefundCount", payload.paymentRefunds().totalCount());
         exportAudit.put("paymentRefundAllocationCount", payload.paymentRefundAllocations().totalCount());
+        exportAudit.put("paymentStatementBatchCount", payload.paymentStatementBatches().totalCount());
+        exportAudit.put("paymentStatementLineCount", payload.paymentStatementLines().totalCount());
+        exportAudit.put("paymentReconciliationCount", payload.paymentReconciliations().totalCount());
+        exportAudit.put("organizationLevelRuleCount", payload.organizationLevelRules().totalCount());
         exportAudit.put("supportTicketLinkCount", payload.supportTicketLinks().totalCount());
         exportAudit.put("workOrderStatusHistoryCount", payload.workOrderStatusHistory().totalCount());
         exportAudit.put("alertHistoryCount", payload.alertHistory().totalCount());

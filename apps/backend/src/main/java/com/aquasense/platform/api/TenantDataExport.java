@@ -18,6 +18,7 @@ public record TenantDataExport(
         List<TenantSettingExport> settings,
         List<OrganizationLevelExport> organizationLevels,
         List<OrganizationUnitExport> organizationUnits,
+        ExportCollection<OrganizationLevelRuleExport> organizationLevelRules,
         ExportCollection<CustomerExport> customers,
         ExportCollection<CustomerAccountExport> customerAccounts,
         ExportCollection<ServiceConnectionExport> serviceConnections,
@@ -41,6 +42,9 @@ public record TenantDataExport(
         ExportCollection<CustomerUserLinkExport> customerUserLinks,
         ExportCollection<PaymentRefundExport> paymentRefunds,
         ExportCollection<PaymentRefundAllocationExport> paymentRefundAllocations,
+        ExportCollection<PaymentStatementBatchExport> paymentStatementBatches,
+        ExportCollection<PaymentStatementLineExport> paymentStatementLines,
+        ExportCollection<PaymentReconciliationExport> paymentReconciliations,
         ExportCollection<SupportTicketLinkExport> supportTicketLinks,
         ExportCollection<WorkOrderStatusHistoryExport> workOrderStatusHistory,
         ExportCollection<AlertHistoryExport> alertHistory,
@@ -64,7 +68,7 @@ public record TenantDataExport(
         ExportCollection<TenantAuditLogExport> tenantAuditLogs,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 36;
+    public static final int CURRENT_FORMAT_VERSION = 38;
 
     public record TenantExportSection(
             UUID id,
@@ -90,6 +94,9 @@ public record TenantDataExport(
             String code,
             String status
     ) {}
+
+    public record OrganizationLevelRuleExport(
+            UUID id, UUID parentLevelId, UUID childLevelId, Instant createdAt) {}
 
     public record CustomerExport(
             UUID id,
@@ -279,6 +286,39 @@ public record TenantDataExport(
 
     public record PaymentRefundAllocationExport(
             UUID id, UUID paymentRefundId, UUID invoiceId, BigDecimal reversedAmount) {}
+
+    public record PaymentStatementBatchExport(
+            UUID id,
+            String provider,
+            String statementReference,
+            LocalDate periodFrom,
+            LocalDate periodTo,
+            String status,
+            Instant importedAt,
+            Instant matchedAt,
+            Instant createdAt) {}
+
+    public record PaymentStatementLineExport(
+            UUID id,
+            UUID batchId,
+            int lineNumber,
+            String providerReference,
+            BigDecimal amount,
+            String currencyCode,
+            Instant transactionAt,
+            String matchStatus,
+            String discrepancyType,
+            UUID matchedPaymentId,
+            Instant createdAt) {}
+
+    public record PaymentReconciliationExport(
+            UUID id,
+            UUID paymentTransactionId,
+            String reconciliationReference,
+            String status,
+            String notes,
+            Instant reconciledAt,
+            Instant createdAt) {}
 
     public record SupportTicketLinkExport(
             UUID id, UUID ticketId, String linkType, UUID linkedEntityId) {}

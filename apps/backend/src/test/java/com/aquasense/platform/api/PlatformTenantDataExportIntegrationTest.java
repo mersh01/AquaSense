@@ -81,6 +81,22 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         UUID levelId = UUID.fromString(
                 objectMapper.readTree(level.getResponse().getContentAsString()).get("id").asText());
 
+        mockMvc.perform(post("/api/v1/organization-levels")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Woreda",
+                                  "code": "WORD",
+                                  "depth": 2,
+                                  "allowedParentLevelIds": ["%s"]
+                                }
+                                """
+                                .formatted(levelId)))
+                .andExpect(status().isCreated());
+
         MvcResult customer = mockMvc.perform(post("/api/v1/customers")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -693,6 +709,51 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .get("id")
                 .asText());
 
+        MvcResult statementBatch = mockMvc.perform(post("/api/v1/payments/reconciliation/statements")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "provider": "MANUAL",
+                                  "statementReference": "STMT-EXP-1",
+                                  "periodFrom": "2026-07-01",
+                                  "periodTo": "2026-07-31",
+                                  "lines": [
+                                    {
+                                      "providerReference": "RCPT-EXP-1",
+                                      "amount": %s,
+                                      "transactionAt": "2026-07-15T12:00:00Z"
+                                    }
+                                  ]
+                                }
+                                """
+                                .formatted(totalAmount)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID batchId = UUID.fromString(objectMapper
+                .readTree(statementBatch.getResponse().getContentAsString())
+                .get("id")
+                .asText());
+        mockMvc.perform(post("/api/v1/payments/reconciliation/batches/{id}/match", batchId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/payments/{id}/reconcile", paymentId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "reconciliationReference": "STMT-EXP-1",
+                                  "notes": "Export bundle reconciliation"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
         mockMvc.perform(post("/api/v1/payments/{id}/refunds", paymentId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -764,13 +825,15 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("tenant").get("id").asText()).isEqualTo(tenantId.toString());
         assertThat(root.get("recordCounts").get("customers").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("customer_accounts").asLong()).isGreaterThanOrEqualTo(1);
-        assertThat(root.get("recordCounts").get("organization_levels").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("recordCounts").get("organization_levels").asLong()).isEqualTo(2);
         assertThat(root.get("recordCounts").get("organization_units").asLong()).isEqualTo(1);
+        assertThat(root.get("recordCounts").get("organization_level_rules").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("tenant_settings").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("customers").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("customers").get("items").get(0).get("customerNumber").asText())
                 .isEqualTo("CUS-EXP");
-        assertThat(root.get("organizationLevels")).hasSizeGreaterThan(0);
+        assertThat(root.get("organizationLevels")).hasSize(2);
+        assertThat(root.get("organizationLevelRules").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("devices").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("devices").get("items").get(0).get("serialNumber").asText()).isEqualTo("SN-EXP-1");
         assertThat(root.get("supportTickets").get("totalCount").asInt()).isEqualTo(1);
@@ -842,6 +905,16 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("paymentRefundAllocations").get("items").get(0).get("invoiceId").asText())
                 .isNotBlank();
         assertThat(root.get("recordCounts").get("payment_refund_allocations").asLong()).isEqualTo(1);
+        assertThat(root.get("paymentStatementBatches").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("paymentStatementBatches").get("items").get(0).get("statementReference").asText())
+                .isEqualTo("STMT-EXP-1");
+        assertThat(root.get("paymentStatementLines").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("paymentStatementLines").get("items").get(0).get("providerReference").asText())
+                .isEqualTo("RCPT-EXP-1");
+        assertThat(root.get("paymentReconciliations").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("recordCounts").get("payment_statement_batches").asLong()).isEqualTo(1);
+        assertThat(root.get("recordCounts").get("payment_statement_lines").asLong()).isEqualTo(1);
+        assertThat(root.get("recordCounts").get("payment_reconciliations").asLong()).isEqualTo(1);
         assertThat(root.get("supportTicketLinks").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("supportTicketLinks").get("items").get(0).get("linkType").asText()).isEqualTo("INVOICE");
         assertThat(root.get("recordCounts").get("support_ticket_links").asLong()).isEqualTo(1);

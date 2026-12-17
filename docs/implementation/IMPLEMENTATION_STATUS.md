@@ -116,7 +116,7 @@
 - **Platform lifecycle reject (FR-TEN-002 partial)**: web reject action on pending requests at `/platform/tenants`.
 - **Support SLA visibility (FR-SUP-004 partial)**: web `SupportSlaPanel` on ticket detail; resolution due on overdue queue list.
 - **Platform tenant admin UI (FR-TEN-001 / FR-REP-004 partial)**: web `/platform/tenants` for platform operators (create tenant, list, suspend/activate, national reporting opt-in/out); API client `platform-tenants.ts`.
-- **Tenant data export (FR-TEN-004 partial)**: `TenantDataExportService`; `GET /api/v1/platform/tenants/{id}/export` (**format v36** expands **`recordCounts`** for CRM/org; **v35** `inventorySerialUnits`); `V065` lifecycle RLS; `TENANT_DATA_EXPORT.md`; audited counts; `PlatformTenantDataExportIntegrationTest`; web Export JSON button.
+- **Tenant data export (FR-TEN-004 partial)**: `TenantDataExportService`; `GET /api/v1/platform/tenants/{id}/export` (**format v38**: `organizationLevelRules`, payment statement/reconciliation collections + expanded **`recordCounts`**; v36 CRM/org parity); `V065` lifecycle RLS; `TENANT_DATA_EXPORT.md`; audited counts; `PlatformTenantDataExportIntegrationTest`; web Export JSON button.
 - **Workload near-limit threshold (FR-TEN-005 partial)**: tenant `general.workloadQuotaNearLimitPercent` (default 80, clamp 50–99, `V064`); `TenantWorkloadQuotaService` reads via `TenantSettingsQueryApi`; `TenantWorkloadQuotaIntegrationTest`.
 - **Audit log RLS (FR-AUD-001 / KI-06 partial)**: `V063` tenant isolation on `audit_logs` rows with `tenant_id`; verified under `aquasense_app` in `OrganizationRowLevelSecurityIntegrationTest`.
 - **Tenant workload quotas (FR-TEN-005 partial)**: `TenantWorkloadQuotaService`; platform `PATCH/GET .../quotas` and `.../workload`; tenant `GET /api/v1/tenant/workload`; per-resource `resources[]` health (`OK` / `NEAR_LIMIT` at 80% / `AT_LIMIT`); enforcement on customers, connections, devices, memberships; tenant admins cannot patch `quotas` via settings (`TenantSettingsPolicyException`); web quota panel on `/platform/tenants` + tenant `/admin/workload` status badges; `TenantWorkloadQuotaIntegrationTest`.
@@ -131,7 +131,7 @@
 | Backend tests (`mvnw test`, JDK 21) | **Passed** (203 tests) |
 | Web `typecheck` | **Passed** (platform tenant quota panel) |
 
-- **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import` + `POST /api/v1/customers/import/csv` (header row, quoted fields); row-level validation, tenant-scoped duplicate detection, optional connection per row; `CustomerImportIntegrationTest`, `CustomerCsvImportParserTest`; web JSON + CSV import and downloadable template on `/admin/customers`.
+- **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import` + `POST /api/v1/customers/import/csv` (header row, quoted fields); max **200 rows** per request; row-level validation, tenant-scoped duplicate detection, optional connection per row; `CustomerImportIntegrationTest`, `CustomerCsvImportParserTest`; web JSON + CSV import and downloadable template on `/admin/customers`.
 
 ## Next tasks (finishable in code; hardware/payment = configure later per OPEN_QUESTIONS)
 

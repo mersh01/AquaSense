@@ -7,6 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v38** payment/org rules + FR-CUS-007 row cap + KI-06 `payment_statement_batches` RLS, **222 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v36** recordCounts CRM/org + KI-06 RLS, **218 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v35** inventory serial units + KI-06 RLS, **216 tests**) |
 | Backend | `./mvnw test` | JDK 21 (Microsoft OpenJDK 21.0.13), Zonky embedded PostgreSQL | **PASS** (2026-12-17, FR-TEN-004 export **v34** tenant audit logs, **215 tests**) |
@@ -124,8 +125,8 @@
 | `ModulithArchitectureTests` | Module boundary verification |
 | `PlatformControllerWebMvcTest` | Public platform info |
 | `PlatformTenantControllerTest` | Platform tenant API auth + create |
-| `CustomerImportIntegrationTest` | FR-CUS-007 batch import partial success, duplicates, tenant isolation |
-| `PlatformTenantDataExportIntegrationTest` | FR-TEN-004 platform JSON export v19 (+ work order status history); tenant admin denied |
+| `CustomerImportIntegrationTest` | FR-CUS-007 batch import partial success, duplicates, tenant isolation, 200-row cap (JSON + CSV) |
+| `PlatformTenantDataExportIntegrationTest` | FR-TEN-004 platform JSON export v38 (org rules + payment reconciliation); tenant admin denied |
 | `OrganizationRowLevelSecurityIntegrationTest` | KI-06 `work_order_status_history` + maintenance/payments under `aquasense_app` (36 cases) |
 | `TenantWorkloadQuotaIntegrationTest` | FR-TEN-005 quota patch, workload snapshot, customer create 422 at cap |
 | `TenantWorkloadControllerIntegrationTest` | Tenant `GET /api/v1/tenant/workload`; header mismatch 403; missing context 400 |
