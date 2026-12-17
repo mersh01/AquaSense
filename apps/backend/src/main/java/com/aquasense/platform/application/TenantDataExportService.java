@@ -57,6 +57,8 @@ public class TenantDataExportService {
                 loadInvoices(limited),
                 loadWorkOrders(limited),
                 loadPaymentTransactions(limited),
+                loadBillingPeriods(limited),
+                loadMaintenanceRequests(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -332,6 +334,50 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.BillingPeriodExport> loadBillingPeriods(
+            MapSqlParameterSource params) {
+        long total = countTable("billing_periods", params.getValue("tenantId"));
+        List<TenantDataExport.BillingPeriodExport> items = jdbc.query(
+                """
+                        SELECT id, name, start_date, end_date, status
+                        FROM billing_periods
+                        WHERE tenant_id = :tenantId
+                        ORDER BY start_date DESC, name
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.BillingPeriodExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("name"),
+                                rs.getObject("start_date", LocalDate.class),
+                                rs.getObject("end_date", LocalDate.class),
+                                rs.getString("status")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.MaintenanceRequestExport> loadMaintenanceRequests(
+            MapSqlParameterSource params) {
+        long total = countTable("maintenance_requests", params.getValue("tenantId"));
+        List<TenantDataExport.MaintenanceRequestExport> items = jdbc.query(
+                """
+                        SELECT id, service_connection_id, issue_type, priority, status
+                        FROM maintenance_requests
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC NULLS LAST, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.MaintenanceRequestExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("service_connection_id", UUID.class),
+                                rs.getString("issue_type"),
+                                rs.getString("priority"),
+                                rs.getString("status")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -339,6 +385,8 @@ public class TenantDataExportService {
                         "devices",
                         "invoices",
                         "payment_transactions",
+                        "billing_periods",
+                        "maintenance_requests",
                         "support_tickets",
                         "work_orders",
                         "meter_readings",

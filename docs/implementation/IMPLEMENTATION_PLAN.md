@@ -69,7 +69,7 @@
 | Web forms for level/unit CRUD | Done | `/admin/organization` |
 | Organization hierarchy integration tests | Done | `OrganizationHierarchyIntegrationTest` |
 | FR-TEN-002 suspend audit workflow | In progress | Audit; billing recovery while suspended; optional lifecycle maker-checker (`V062`) |
-| FR-TEN-004 tenant data export | In progress | Platform JSON export v5 (+ payment transactions) + audit; invoice/payment seeded in export IT; deletion/retention blocked on OQ-06 |
+| FR-TEN-004 tenant data export | In progress | Platform JSON export v6 (+ billing periods, maintenance requests); `TENANT_DATA_EXPORT.md`; deletion/retention blocked on OQ-06 |
 | FR-TEN-005 tenant workload quotas | In progress | Platform caps; usage + NEAR_LIMIT/AT_LIMIT health on workload APIs; create-path enforcement |
 | Flyway validate in CI | Done | `flyway:validate` job |
 

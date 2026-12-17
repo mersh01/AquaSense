@@ -12,6 +12,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -305,6 +306,57 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(countStockBalancesAsAppUser(null)).isZero();
         assertThat(listStockBalanceQuantitiesAsAppUser(tenantA)).containsExactly("10.0000");
         assertThat(listStockBalanceQuantitiesAsAppUser(tenantB)).containsExactly("10.0000");
+    }
+
+    @Test
+    void paymentAllocationsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        IssuedInvoice invoiceA = issueInvoice(tenantA, tenantALevelId, "ALLOC-A");
+        IssuedInvoice invoiceB = issueInvoice(tenantB, tenantBLevelId, "ALLOC-B");
+        recordManualPayment(tenantA, invoiceA, "RCPT-ALLOC-A", "idem-alloc-a");
+        recordManualPayment(tenantB, invoiceB, "RCPT-ALLOC-B", "idem-alloc-b");
+
+        assertThat(countPaymentAllocationsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countPaymentAllocationsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countPaymentAllocationsAsAppUser(null)).isZero();
+    }
+
+    @Test
+    void billingPeriodsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        String periodNameA = createBillingPeriod(tenantA, "RLS Period A");
+        String periodNameB = createBillingPeriod(tenantB, "RLS Period B");
+
+        assertThat(countBillingPeriodsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countBillingPeriodsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countBillingPeriodsAsAppUser(null)).isZero();
+        assertThat(listBillingPeriodNamesAsAppUser(tenantA)).containsExactly(periodNameA);
+        assertThat(listBillingPeriodNamesAsAppUser(tenantB)).containsExactly(periodNameB);
+    }
+
+    @Test
+    @WithMockUser(username = "platform", roles = "PLATFORM_OPERATOR")
+    void auditLogsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        recordTenantAuditEvent(tenantA);
+        recordTenantAuditEvent(tenantB);
+
+        assertThat(countTenantScopedAuditLogsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countTenantScopedAuditLogsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countTenantScopedAuditLogsAsAppUser(null)).isZero();
+        assertThat(listTenantAuditActionsAsAppUser(tenantA)).containsExactly("TENANT_SUSPENDED");
+        assertThat(listTenantAuditActionsAsAppUser(tenantB)).containsExactly("TENANT_SUSPENDED");
+    }
+
+    @Test
+    void stockLocationsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID orgA = createOrganizationUnit(tenantA, tenantALevelId, "Loc Unit A", "LOC-UNIT-A");
+        UUID orgB = createOrganizationUnit(tenantB, tenantBLevelId, "Loc Unit B", "LOC-UNIT-B");
+        createStockLocation(tenantA, orgA, "LOC-RLS-A", "Warehouse A");
+        createStockLocation(tenantB, orgB, "LOC-RLS-B", "Warehouse B");
+
+        assertThat(countStockLocationsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countStockLocationsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countStockLocationsAsAppUser(null)).isZero();
+        assertThat(listStockLocationCodesAsAppUser(tenantA)).containsExactly("LOC-RLS-A");
+        assertThat(listStockLocationCodesAsAppUser(tenantB)).containsExactly("LOC-RLS-B");
     }
 
     private record CustomerConnectionIds(UUID customerId, UUID connectionId) {}
@@ -794,6 +846,117 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return quantities;
+        }
+    }
+
+    private String createBillingPeriod(UUID tenantId, String name) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/billing-periods")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "%s",
+                                  "startDate": "2026-08-01",
+                                  "endDate": "2026-08-31"
+                                }
+                                """
+                                .formatted(name)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("name").asText();
+    }
+
+    private int countBillingPeriodsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM billing_periods")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listBillingPeriodNamesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> names = new ArrayList<>();
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT name FROM billing_periods ORDER BY name")) {
+                while (rs.next()) {
+                    names.add(rs.getString(1));
+                }
+            }
+            return names;
+        }
+    }
+
+    private int countPaymentAllocationsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT count(*) FROM payment_allocations")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private void recordTenantAuditEvent(UUID tenantId) throws Exception {
+        mockMvc.perform(post("/api/v1/platform/tenants/{id}/suspend", tenantId).with(csrf()))
+                .andExpect(status().isOk());
+    }
+
+    private int countTenantScopedAuditLogsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM audit_logs WHERE tenant_id IS NOT NULL")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listTenantAuditActionsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> actions = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery(
+                            "SELECT action FROM audit_logs WHERE tenant_id IS NOT NULL ORDER BY action, created_at")) {
+                while (rs.next()) {
+                    actions.add(rs.getString(1));
+                }
+            }
+            return actions;
+        }
+    }
+
+    private int countStockLocationsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM stock_locations")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listStockLocationCodesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> codes = new ArrayList<>();
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT code FROM stock_locations ORDER BY code")) {
+                while (rs.next()) {
+                    codes.add(rs.getString(1));
+                }
+            }
+            return codes;
         }
     }
 

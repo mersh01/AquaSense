@@ -110,13 +110,14 @@
 - **Service-connection-to-map sync (FR-GIS-002 / FR-CUS-003 partial)**: `V061` connection service coordinates + `linked_service_connection_id`; `PATCH /api/v1/service-connections/{id}/service-location`; `POST /api/v1/gis/sync/service-connections/{id}` via `customer :: api`; web `/admin/connections/[id]` location + sync; `GisServiceConnectionMapSyncIntegrationTest`.
 - **GIS location auto-sync (FR-GIS-002 partial)**: `GeographicMapLinkLocationSavedEvent` on device/work-order/service-connection location save; `GisLocationAutoSyncListener` syncs when principal has `gis.asset.manage`; `GisLocationAutoSyncPermissionIntegrationTest`; manual sync endpoints retained.
 - **Platform tenant lifecycle maker-checker (FR-TEN-002 / FR-IAM-009 partial)**: `V062` lifecycle requests; `aquasense.platform.tenant-lifecycle.requires-approval`; `GET/POST /api/v1/platform/tenant-lifecycle-requests` approve/reject; self-approval blocked; `PlatformTenantLifecycleApprovalIntegrationTest`; web pending approvals on `/platform/tenants`.
-- **PostgreSQL RLS verification (KI-06 partial)**: `OrganizationRowLevelSecurityIntegrationTest` connects as `aquasense_app` and asserts tenant isolation on org/customer/device/support/alert/telemetry/billing/payment/file/maintenance/inventory/GIS tables including `stored_files`, `stock_balances`, `stock_movements`, and `geographic_assets`.
+- **PostgreSQL RLS verification (KI-06 partial)**: `OrganizationRowLevelSecurityIntegrationTest` connects as `aquasense_app` and asserts tenant isolation across org/customer/device/support/alert/telemetry/billing/payment (`payment_allocations`), audit (`audit_logs`), file, maintenance, inventory (locations, movements, balances), and GIS tables.
 - **Tenant workload read UI (FR-TEN-005 partial)**: web `/admin/workload` usage vs caps (`tenant.settings.read`); `TenantWorkloadControllerIntegrationTest` for tenant workload API isolation.
 - **Platform info lifecycle flag (FR-TEN-002 partial)**: `GET /api/v1/platform/info` exposes `tenantLifecycleRequiresApproval` for operator UX.
 - **Platform lifecycle reject (FR-TEN-002 partial)**: web reject action on pending requests at `/platform/tenants`.
 - **Support SLA visibility (FR-SUP-004 partial)**: web `SupportSlaPanel` on ticket detail; resolution due on overdue queue list.
 - **Platform tenant admin UI (FR-TEN-001 / FR-REP-004 partial)**: web `/platform/tenants` for platform operators (create tenant, list, suspend/activate, national reporting opt-in/out); API client `platform-tenants.ts`.
-- **Tenant data export (FR-TEN-004 partial)**: `TenantDataExportService`; `GET /api/v1/platform/tenants/{id}/export` (platform operator only, tenant-scoped JDBC reads, 1000-row caps per collection; **format v5** adds capped **paymentTransactions** to v4 `invoices`/`workOrders` and v3 `devices`/`supportTickets`); platform audit includes `paymentTransactionCount`; `PlatformTenantDataExportIntegrationTest` seeds issued invoice + manual payment; web Export JSON button.
+- **Tenant data export (FR-TEN-004 partial)**: `TenantDataExportService`; `GET /api/v1/platform/tenants/{id}/export` (**format v6** adds **billingPeriods** and **maintenanceRequests** to v5 **paymentTransactions** and prior collections); documented in `docs/integration/TENANT_DATA_EXPORT.md`; platform audit counts per collection; `PlatformTenantDataExportIntegrationTest`; web Export JSON button.
+- **Audit log RLS (FR-AUD-001 / KI-06 partial)**: `V063` tenant isolation on `audit_logs` rows with `tenant_id`; verified under `aquasense_app` in `OrganizationRowLevelSecurityIntegrationTest`.
 - **Tenant workload quotas (FR-TEN-005 partial)**: `TenantWorkloadQuotaService`; platform `PATCH/GET .../quotas` and `.../workload`; tenant `GET /api/v1/tenant/workload`; per-resource `resources[]` health (`OK` / `NEAR_LIMIT` at 80% / `AT_LIMIT`); enforcement on customers, connections, devices, memberships; tenant admins cannot patch `quotas` via settings (`TenantSettingsPolicyException`); web quota panel on `/platform/tenants` + tenant `/admin/workload` status badges; `TenantWorkloadQuotaIntegrationTest`.
 - **Tenant suspension billing recovery (FR-TEN-002 partial)**: `SuspendedTenantRecoveryAccess` + `TenantContextFilter` path rules; suspended tenants may read billing/payments and record manual payments/allocations; other tenant APIs remain blocked until activate; `TenantSuspensionBillingRecoveryIntegrationTest`.
 - **National reporting aggregates (FR-REP-004 partial)**: `V059` participating tenants + `report.national.read`; platform + tenant national indicator APIs; `PATCH /api/v1/platform/tenants/{id}/national-reporting` opt-out with audit; bootstrapped `NATIONAL_REPORT_VIEWER` role; `NationalReportingIntegrationTest`, `NationalReportingParticipantIntegrationTest`; web `/admin/national-reports` (permission-gated).
@@ -126,7 +127,7 @@
 
 | Check | Result (2026-12-17) |
 |---|---|
-| Backend tests (`mvnw test`, JDK 21) | **Passed** (182 tests) |
+| Backend tests (`mvnw test`, JDK 21) | **Passed** (187 tests) |
 | Web `typecheck` | **Passed** (platform tenant quota panel) |
 
 ## Next tasks

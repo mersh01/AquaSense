@@ -1,0 +1,30 @@
+# Tenant data export bundle (FR-TEN-004)
+
+Platform operators download a JSON attachment from `GET /api/v1/platform/tenants/{id}/export`.
+
+## Format version
+
+Current **`formatVersion`** is **6**. Consumers should read this field before interpreting collections.
+
+## Collections (capped at 1,000 items each)
+
+| Key | Description |
+|-----|-------------|
+| `tenant` | Tenant header (id, code, status, timezone, currency, contacts, national reporting flag) |
+| `settings` | All `tenant_settings` rows |
+| `organizationLevels` / `organizationUnits` | Full hierarchy snapshot |
+| `customers` / `customerAccounts` / `serviceConnections` | CRM subset |
+| `devices` | Device registry fields (no secrets) |
+| `supportTickets` | Ticket header fields |
+| `invoices` | Issued invoice headers and balances |
+| `workOrders` | Work order summary |
+| `paymentTransactions` | Verified manual / provider payment headers |
+| `billingPeriods` | Period name, dates, status |
+| `maintenanceRequests` | Request type, priority, status |
+| `recordCounts` | Table row totals (may exceed exported item caps) |
+
+Object byte payloads (files) are **not** included. Offboarding deletion and retention rules remain blocked pending **OQ-06**.
+
+## Audit
+
+Each export records platform audit action `TENANT_DATA_EXPORTED` with collection counts.

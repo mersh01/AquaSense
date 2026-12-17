@@ -26,9 +26,11 @@ public record TenantDataExport(
         ExportCollection<InvoiceExport> invoices,
         ExportCollection<WorkOrderExport> workOrders,
         ExportCollection<PaymentTransactionExport> paymentTransactions,
+        ExportCollection<BillingPeriodExport> billingPeriods,
+        ExportCollection<MaintenanceRequestExport> maintenanceRequests,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 5;
+    public static final int CURRENT_FORMAT_VERSION = 6;
 
     public record TenantExportSection(
             UUID id,
@@ -138,6 +140,16 @@ public record TenantDataExport(
             String status,
             Instant receivedAt
     ) {}
+
+    public record BillingPeriodExport(
+            UUID id, String name, LocalDate startDate, LocalDate endDate, String status) {}
+
+    public record MaintenanceRequestExport(
+            UUID id,
+            UUID serviceConnectionId,
+            String issueType,
+            String priority,
+            String status) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }
