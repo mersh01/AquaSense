@@ -748,6 +748,17 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("stockMovements").get("items").get(0).get("referenceNumber").asText())
                 .isEqualTo("EXP-RECEIPT-1");
         assertThat(root.get("recordCounts").get("stock_movements").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("inventoryItems").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("inventoryItems").get("items").get(0).get("itemCode").asText()).isEqualTo("EXP-ITEM-1");
+        assertThat(root.get("stockLocations").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("stockLocations").get("items").get(0).get("code").asText()).isEqualTo("EXP-WH");
+        assertThat(root.get("stockBalances").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(new java.math.BigDecimal(
+                        root.get("stockBalances").get("items").get(0).get("quantityOnHand").asText()))
+                .isEqualByComparingTo("10");
+        assertThat(root.get("recordCounts").get("inventory_items").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("recordCounts").get("stock_locations").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("recordCounts").get("stock_balances").asLong()).isGreaterThanOrEqualTo(1);
     }
 
     @Test

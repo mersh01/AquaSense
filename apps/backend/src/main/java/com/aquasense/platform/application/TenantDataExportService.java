@@ -83,6 +83,9 @@ public class TenantDataExportService {
                 loadSupportTicketStatusHistory(limited),
                 loadGeographicAssets(limited),
                 loadStockMovements(limited),
+                loadInventoryItems(limited),
+                loadStockLocations(limited),
+                loadStockBalances(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -1000,6 +1003,79 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.InventoryItemExport> loadInventoryItems(
+            MapSqlParameterSource params) {
+        long total = countTable("inventory_items", params.getValue("tenantId"));
+        List<TenantDataExport.InventoryItemExport> items = jdbc.query(
+                """
+                        SELECT id, item_code, name, category, unit_of_measure, tracks_serial, minimum_stock,
+                               status, created_at, updated_at
+                        FROM inventory_items
+                        WHERE tenant_id = :tenantId
+                        ORDER BY item_code, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.InventoryItemExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("item_code"),
+                                rs.getString("name"),
+                                rs.getString("category"),
+                                rs.getString("unit_of_measure"),
+                                rs.getBoolean("tracks_serial"),
+                                rs.getBigDecimal("minimum_stock"),
+                                rs.getString("status"),
+                                rs.getTimestamp("created_at").toInstant(),
+                                rs.getTimestamp("updated_at").toInstant()));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.StockLocationExport> loadStockLocations(
+            MapSqlParameterSource params) {
+        long total = countTable("stock_locations", params.getValue("tenantId"));
+        List<TenantDataExport.StockLocationExport> items = jdbc.query(
+                """
+                        SELECT id, organization_unit_id, name, code, status, created_at, updated_at
+                        FROM stock_locations
+                        WHERE tenant_id = :tenantId
+                        ORDER BY code, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.StockLocationExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("organization_unit_id", UUID.class),
+                                rs.getString("name"),
+                                rs.getString("code"),
+                                rs.getString("status"),
+                                rs.getTimestamp("created_at").toInstant(),
+                                rs.getTimestamp("updated_at").toInstant()));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.StockBalanceExport> loadStockBalances(
+            MapSqlParameterSource params) {
+        long total = countTable("stock_balances", params.getValue("tenantId"));
+        List<TenantDataExport.StockBalanceExport> items = jdbc.query(
+                """
+                        SELECT inventory_item_id, stock_location_id, quantity_on_hand, updated_at
+                        FROM stock_balances
+                        WHERE tenant_id = :tenantId
+                        ORDER BY updated_at DESC, inventory_item_id, stock_location_id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.StockBalanceExport(
+                                rs.getObject("inventory_item_id", UUID.class),
+                                rs.getObject("stock_location_id", UUID.class),
+                                rs.getBigDecimal("quantity_on_hand"),
+                                rs.getTimestamp("updated_at").toInstant()));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -1035,7 +1111,10 @@ public class TenantDataExportService {
                         "stock_count_lines",
                         "support_ticket_status_history",
                         "geographic_assets",
-                        "stock_movements")) {
+                        "stock_movements",
+                        "inventory_items",
+                        "stock_locations",
+                        "stock_balances")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;

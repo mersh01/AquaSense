@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **27**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **28**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -45,6 +45,9 @@ Current **`formatVersion`** is **27**. Consumers should read this field before i
 | `stockCountSessions` | Physical inventory session status and location (no creator user id) |
 | `stockCountLines` | Count lines, variances, approval outcome (no approver user id) |
 | `stockMovements` | Receipts, issues, transfers, adjustments (quantity, reference; no performer user id) |
+| `inventoryItems` | Item catalog code, name, category, UoM, serial flag, minimum stock, status |
+| `stockLocations` | Warehouse/store locations tied to org units |
+| `stockBalances` | On-hand quantity per item and location |
 | `recordCounts` | Table row totals (may exceed exported item caps) |
 
 Object byte payloads (files) are **not** included. Offboarding deletion and retention rules remain blocked pending **OQ-06**.

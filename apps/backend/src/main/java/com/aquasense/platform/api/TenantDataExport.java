@@ -52,9 +52,12 @@ public record TenantDataExport(
         ExportCollection<SupportTicketStatusHistoryExport> supportTicketStatusHistory,
         ExportCollection<GeographicAssetExport> geographicAssets,
         ExportCollection<StockMovementExport> stockMovements,
+        ExportCollection<InventoryItemExport> inventoryItems,
+        ExportCollection<StockLocationExport> stockLocations,
+        ExportCollection<StockBalanceExport> stockBalances,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 27;
+    public static final int CURRENT_FORMAT_VERSION = 28;
 
     public record TenantExportSection(
             UUID id,
@@ -374,6 +377,33 @@ public record TenantDataExport(
             UUID relatedMovementId,
             String notes,
             Instant createdAt) {}
+
+    public record InventoryItemExport(
+            UUID id,
+            String itemCode,
+            String name,
+            String category,
+            String unitOfMeasure,
+            boolean tracksSerial,
+            BigDecimal minimumStock,
+            String status,
+            Instant createdAt,
+            Instant updatedAt) {}
+
+    public record StockLocationExport(
+            UUID id,
+            UUID organizationUnitId,
+            String name,
+            String code,
+            String status,
+            Instant createdAt,
+            Instant updatedAt) {}
+
+    public record StockBalanceExport(
+            UUID inventoryItemId,
+            UUID stockLocationId,
+            BigDecimal quantityOnHand,
+            Instant updatedAt) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }
