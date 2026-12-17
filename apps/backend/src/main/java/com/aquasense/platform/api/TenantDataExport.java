@@ -47,9 +47,11 @@ public record TenantDataExport(
         ExportCollection<PreventiveMaintenanceScheduleExport> preventiveMaintenanceSchedules,
         ExportCollection<MeterReadingCorrectionExport> meterReadingCorrections,
         ExportCollection<GeographicAssetLocationHistoryExport> geographicAssetLocationHistory,
+        ExportCollection<StockCountSessionExport> stockCountSessions,
+        ExportCollection<StockCountLineExport> stockCountLines,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 23;
+    public static final int CURRENT_FORMAT_VERSION = 24;
 
     public record TenantExportSection(
             UUID id,
@@ -319,6 +321,21 @@ public record TenantDataExport(
             String locationSource,
             BigDecimal accuracyMeters,
             String notes) {}
+
+    public record StockCountSessionExport(
+            UUID id, UUID stockLocationId, String status, Instant submittedAt, Instant createdAt) {}
+
+    public record StockCountLineExport(
+            UUID id,
+            UUID sessionId,
+            UUID inventoryItemId,
+            BigDecimal systemQuantityOnHand,
+            BigDecimal countedQuantity,
+            BigDecimal varianceQuantity,
+            String lineStatus,
+            UUID adjustmentMovementId,
+            Instant approvedAt,
+            String rejectionReason) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }

@@ -78,6 +78,8 @@ public class TenantDataExportService {
                 loadPreventiveMaintenanceSchedules(limited),
                 loadMeterReadingCorrections(limited),
                 loadGeographicAssetLocationHistory(limited),
+                loadStockCountSessions(limited),
+                loadStockCountLines(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -858,6 +860,60 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.StockCountSessionExport> loadStockCountSessions(
+            MapSqlParameterSource params) {
+        long total = countTable("stock_count_sessions", params.getValue("tenantId"));
+        List<TenantDataExport.StockCountSessionExport> items = jdbc.query(
+                """
+                        SELECT id, stock_location_id, status, submitted_at, created_at
+                        FROM stock_count_sessions
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.StockCountSessionExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("stock_location_id", UUID.class),
+                                rs.getString("status"),
+                                rs.getTimestamp("submitted_at") != null
+                                        ? rs.getTimestamp("submitted_at").toInstant()
+                                        : null,
+                                rs.getTimestamp("created_at").toInstant()));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.StockCountLineExport> loadStockCountLines(
+            MapSqlParameterSource params) {
+        long total = countTable("stock_count_lines", params.getValue("tenantId"));
+        List<TenantDataExport.StockCountLineExport> items = jdbc.query(
+                """
+                        SELECT id, session_id, inventory_item_id, system_quantity_on_hand, counted_quantity,
+                               variance_quantity, line_status, adjustment_movement_id, approved_at, rejection_reason
+                        FROM stock_count_lines
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.StockCountLineExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("session_id", UUID.class),
+                                rs.getObject("inventory_item_id", UUID.class),
+                                rs.getBigDecimal("system_quantity_on_hand"),
+                                rs.getBigDecimal("counted_quantity"),
+                                rs.getBigDecimal("variance_quantity"),
+                                rs.getString("line_status"),
+                                rs.getObject("adjustment_movement_id", UUID.class),
+                                rs.getTimestamp("approved_at") != null
+                                        ? rs.getTimestamp("approved_at").toInstant()
+                                        : null,
+                                rs.getString("rejection_reason")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -888,7 +944,9 @@ public class TenantDataExportService {
                         "alert_history",
                         "preventive_maintenance_schedules",
                         "meter_reading_corrections",
-                        "geographic_asset_location_history")) {
+                        "geographic_asset_location_history",
+                        "stock_count_sessions",
+                        "stock_count_lines")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;

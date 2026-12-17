@@ -323,7 +323,92 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                         .content("{\"notes\":\"Export bundle acknowledge\"}"))
                 .andExpect(status().isOk());
 
+        seedStockCountForExport();
         seedInvoiceAndPaymentForExport();
+    }
+
+    private void seedStockCountForExport() throws Exception {
+        MvcResult item = mockMvc.perform(post("/api/v1/inventory/items")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "itemCode": "EXP-ITEM-1",
+                                  "name": "Export count item",
+                                  "category": "METER",
+                                  "unitOfMeasure": "EACH",
+                                  "tracksSerial": false,
+                                  "minimumStock": 0
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID itemId = UUID.fromString(
+                objectMapper.readTree(item.getResponse().getContentAsString()).get("id").asText());
+
+        MvcResult location = mockMvc.perform(post("/api/v1/inventory/locations")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "organizationUnitId": "%s",
+                                  "name": "Export warehouse",
+                                  "code": "EXP-WH"
+                                }
+                                """
+                                .formatted(orgUnitId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID locationId = UUID.fromString(
+                objectMapper.readTree(location.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(post("/api/v1/inventory/movements/receipt")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "inventoryItemId": "%s",
+                                  "stockLocationId": "%s",
+                                  "quantity": 10,
+                                  "referenceNumber": "EXP-RECEIPT-1"
+                                }
+                                """
+                                .formatted(itemId, locationId)))
+                .andExpect(status().isCreated());
+
+        MvcResult session = mockMvc.perform(post("/api/v1/inventory/stock-counts")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"stockLocationId": "%s"}
+                                """
+                                .formatted(locationId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID sessionId = UUID.fromString(
+                objectMapper.readTree(session.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(post("/api/v1/inventory/stock-counts/{id}/lines", sessionId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "inventoryItemId": "%s",
+                                  "countedQuantity": 9
+                                }
+                                """
+                                .formatted(itemId)))
+                .andExpect(status().isCreated());
     }
 
     private void seedInvoiceAndPaymentForExport() throws Exception {
@@ -629,6 +714,14 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .isNotBlank();
         assertThat(root.get("recordCounts").get("geographic_asset_location_history").asLong())
                 .isGreaterThanOrEqualTo(2);
+        assertThat(root.get("stockCountSessions").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("stockCountSessions").get("items").get(0).get("status").asText()).isEqualTo("OPEN");
+        assertThat(root.get("stockCountLines").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(new java.math.BigDecimal(
+                        root.get("stockCountLines").get("items").get(0).get("countedQuantity").asText()))
+                .isEqualByComparingTo("9");
+        assertThat(root.get("recordCounts").get("stock_count_sessions").asLong()).isEqualTo(1);
+        assertThat(root.get("recordCounts").get("stock_count_lines").asLong()).isEqualTo(1);
     }
 
     @Test

@@ -444,6 +444,21 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void stockCountSessionsAndLinesIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID sessionA = createStockCountSessionWithLine(tenantA, tenantALevelId, "CNT-A");
+        UUID sessionB = createStockCountSessionWithLine(tenantB, tenantBLevelId, "CNT-B");
+
+        assertThat(countStockCountSessionsAsAppUser(null)).isZero();
+        assertThat(countStockCountSessionsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countStockCountSessionsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countStockCountLinesForSessionAsAppUser(null, sessionA)).isZero();
+        assertThat(countStockCountLinesForSessionAsAppUser(tenantA, sessionA)).isEqualTo(1);
+        assertThat(countStockCountLinesForSessionAsAppUser(tenantB, sessionB)).isEqualTo(1);
+        assertThat(countStockCountLinesForSessionAsAppUser(tenantA, sessionB)).isZero();
+        assertThat(countStockCountLinesForSessionAsAppUser(tenantB, sessionA)).isZero();
+    }
+
+    @Test
     void paymentAllocationsTableIsolatedUnderAquasenseAppRole() throws Exception {
         IssuedInvoice invoiceA = issueInvoice(tenantA, tenantALevelId, "ALLOC-A");
         IssuedInvoice invoiceB = issueInvoice(tenantB, tenantBLevelId, "ALLOC-B");
@@ -980,6 +995,80 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 .andReturn();
         return UUID.fromString(
                 objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private UUID createStockCountSessionWithLine(UUID tenantId, UUID levelId, String tag) throws Exception {
+        UUID orgUnitId = createOrganizationUnit(tenantId, levelId, "Count store " + tag, "STORE-" + tag);
+        UUID locationId = createStockLocation(tenantId, orgUnitId, "LOC-" + tag, "Loc " + tag);
+        UUID itemId = registerInventoryItemReturningId(tenantId, "ITEM-" + tag);
+        mockMvc.perform(post("/api/v1/inventory/movements/receipt")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "inventoryItemId": "%s",
+                                  "stockLocationId": "%s",
+                                  "quantity": 10,
+                                  "referenceNumber": "REF-%s"
+                                }
+                                """
+                                .formatted(itemId, locationId, tag)))
+                .andExpect(status().isCreated());
+
+        MvcResult session = mockMvc.perform(post("/api/v1/inventory/stock-counts")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"stockLocationId": "%s"}
+                                """
+                                .formatted(locationId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID sessionId = UUID.fromString(
+                objectMapper.readTree(session.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(post("/api/v1/inventory/stock-counts/{id}/lines", sessionId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "inventoryItemId": "%s",
+                                  "countedQuantity": 9
+                                }
+                                """
+                                .formatted(itemId)))
+                .andExpect(status().isCreated());
+        return sessionId;
+    }
+
+    private int countStockCountSessionsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM stock_count_sessions")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countStockCountLinesForSessionAsAppUser(UUID tenantId, UUID sessionId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "SELECT count(*) FROM stock_count_lines WHERE session_id = ?")) {
+                ps.setObject(1, sessionId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
     }
 
     private void recordStockReceipt(
