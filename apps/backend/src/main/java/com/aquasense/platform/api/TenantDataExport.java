@@ -44,9 +44,10 @@ public record TenantDataExport(
         ExportCollection<SupportTicketLinkExport> supportTicketLinks,
         ExportCollection<WorkOrderStatusHistoryExport> workOrderStatusHistory,
         ExportCollection<AlertHistoryExport> alertHistory,
+        ExportCollection<PreventiveMaintenanceScheduleExport> preventiveMaintenanceSchedules,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 20;
+    public static final int CURRENT_FORMAT_VERSION = 21;
 
     public record TenantExportSection(
             UUID id,
@@ -281,6 +282,19 @@ public record TenantDataExport(
             String toStatus,
             Instant createdAt,
             String notes) {}
+
+    public record PreventiveMaintenanceScheduleExport(
+            UUID id,
+            UUID organizationUnitId,
+            UUID deviceId,
+            UUID serviceConnectionId,
+            String title,
+            String description,
+            int intervalDays,
+            Instant nextDueAt,
+            Instant lastCompletedAt,
+            UUID openWorkOrderId,
+            String status) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }

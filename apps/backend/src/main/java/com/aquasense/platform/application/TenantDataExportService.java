@@ -75,6 +75,7 @@ public class TenantDataExportService {
                 loadSupportTicketLinks(limited),
                 loadWorkOrderStatusHistory(limited),
                 loadAlertHistory(limited),
+                loadPreventiveMaintenanceSchedules(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -770,6 +771,37 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.PreventiveMaintenanceScheduleExport>
+            loadPreventiveMaintenanceSchedules(MapSqlParameterSource params) {
+        long total = countTable("preventive_maintenance_schedules", params.getValue("tenantId"));
+        List<TenantDataExport.PreventiveMaintenanceScheduleExport> items = jdbc.query(
+                """
+                        SELECT id, organization_unit_id, device_id, service_connection_id, title, description,
+                               interval_days, next_due_at, last_completed_at, open_work_order_id, status
+                        FROM preventive_maintenance_schedules
+                        WHERE tenant_id = :tenantId
+                        ORDER BY next_due_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.PreventiveMaintenanceScheduleExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("organization_unit_id", UUID.class),
+                                rs.getObject("device_id", UUID.class),
+                                rs.getObject("service_connection_id", UUID.class),
+                                rs.getString("title"),
+                                rs.getString("description"),
+                                rs.getInt("interval_days"),
+                                rs.getTimestamp("next_due_at").toInstant(),
+                                rs.getTimestamp("last_completed_at") != null
+                                        ? rs.getTimestamp("last_completed_at").toInstant()
+                                        : null,
+                                rs.getObject("open_work_order_id", UUID.class),
+                                rs.getString("status")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -797,7 +829,8 @@ public class TenantDataExportService {
                         "work_order_status_history",
                         "meter_readings",
                         "alerts",
-                        "alert_history")) {
+                        "alert_history",
+                        "preventive_maintenance_schedules")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;

@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **20**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **21**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -32,6 +32,7 @@ Current **`formatVersion`** is **20**. Consumers should read this field before i
 | `financialLedgerEntries` | Signed ledger movements (receivables/collections/refunds) |
 | `billingPeriods` | Period name, dates, status |
 | `maintenanceRequests` | Request type, priority, status |
+| `preventiveMaintenanceSchedules` | Preventive schedule title, interval, due dates, status (no credentials) |
 | `tariffPlans` | Plan code, name, status, effective-from |
 | `tariffRules` | Tier bounds, unit price, fixed charge, calculation type |
 | `alerts` | Alert type, severity, status, title, dedupe key |

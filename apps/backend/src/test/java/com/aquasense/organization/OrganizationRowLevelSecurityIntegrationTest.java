@@ -356,6 +356,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void preventiveMaintenanceSchedulesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID scheduleA = createPreventiveMaintenanceSchedule(tenantA, tenantALevelId, "PREV-A");
+        UUID scheduleB = createPreventiveMaintenanceSchedule(tenantB, tenantBLevelId, "PREV-B");
+
+        assertThat(countPreventiveMaintenanceSchedulesAsAppUser(null)).isZero();
+        assertThat(countPreventiveMaintenanceSchedulesAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countPreventiveMaintenanceSchedulesAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(listPreventiveMaintenanceScheduleIdsAsAppUser(tenantA)).containsExactly(scheduleA);
+        assertThat(listPreventiveMaintenanceScheduleIdsAsAppUser(tenantB)).containsExactly(scheduleB);
+    }
+
+    @Test
     void inventoryItemsTableIsolatedUnderAquasenseAppRole() throws Exception {
         registerInventoryItem(tenantA, "ITEM-RLS-A");
         registerInventoryItem(tenantB, "ITEM-RLS-B");
@@ -883,6 +895,35 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         }
     }
 
+    private UUID createPreventiveMaintenanceSchedule(UUID tenantId, UUID levelId, String title)
+            throws Exception {
+        CustomerConnectionIds connectionIds = createServiceConnectionReturningIds(tenantId, levelId, title);
+        UUID orgUnitId = createOrganizationUnit(tenantId, levelId, "Prev org " + title, "PREV-ORG-" + title);
+        MvcResult result = mockMvc.perform(post("/api/v1/maintenance/preventive-schedules")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "serviceConnectionId": "%s",
+                                  "organizationUnitId": "%s",
+                                  "title": "%s",
+                                  "intervalDays": 30,
+                                  "firstDueAt": "%s"
+                                }
+                                """
+                                .formatted(
+                                        connectionIds.connectionId(),
+                                        orgUnitId,
+                                        title,
+                                        java.time.Instant.now().plus(30, java.time.temporal.ChronoUnit.DAYS))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
     private UUID createMaintenanceRequest(UUID tenantId, UUID levelId, String tag) throws Exception {
         CustomerConnectionIds connectionIds = createServiceConnectionReturningIds(tenantId, levelId, "MR-" + tag);
         MvcResult result = mockMvc.perform(post("/api/v1/maintenance/requests")
@@ -1317,6 +1358,33 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
             List<UUID> ids = new ArrayList<>();
             try (ResultSet rs =
                     connection.createStatement().executeQuery("SELECT id FROM maintenance_requests ORDER BY id")) {
+                while (rs.next()) {
+                    ids.add(rs.getObject("id", UUID.class));
+                }
+            }
+            return ids;
+        }
+    }
+
+    private int countPreventiveMaintenanceSchedulesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM preventive_maintenance_schedules")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<UUID> listPreventiveMaintenanceScheduleIdsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<UUID> ids = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT id FROM preventive_maintenance_schedules ORDER BY id")) {
                 while (rs.next()) {
                     ids.add(rs.getObject("id", UUID.class));
                 }

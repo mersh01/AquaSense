@@ -16,6 +16,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -137,6 +139,26 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .andReturn();
         connectionId = UUID.fromString(
                 objectMapper.readTree(connection.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(post("/api/v1/maintenance/preventive-schedules")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "serviceConnectionId": "%s",
+                                  "organizationUnitId": "%s",
+                                  "title": "Export preventive schedule",
+                                  "intervalDays": 90,
+                                  "firstDueAt": "%s"
+                                }
+                                """
+                                .formatted(
+                                        connectionId,
+                                        orgUnitId,
+                                        Instant.now().plus(90, ChronoUnit.DAYS).toString())))
+                .andExpect(status().isCreated());
 
         MvcResult maintenanceRequest = mockMvc.perform(post("/api/v1/maintenance/requests")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -530,6 +552,10 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("alertHistory").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("alertHistory").get("items").get(0).get("action").asText()).isNotBlank();
         assertThat(root.get("recordCounts").get("alert_history").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("preventiveMaintenanceSchedules").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("preventiveMaintenanceSchedules").get("items").get(0).get("title").asText())
+                .isEqualTo("Export preventive schedule");
+        assertThat(root.get("recordCounts").get("preventive_maintenance_schedules").asLong()).isEqualTo(1);
     }
 
     @Test
