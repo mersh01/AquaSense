@@ -24,7 +24,7 @@ This is a **real implementation in progress**, not a specification-only repo. Th
 
 | Area | Status (summary) |
 | --- | --- |
-| Platform & tenancy | **Partial** — tenants, org hierarchy, quotas, workload, platform export (**format v19**), suspension |
+| Platform & tenancy | **Partial** — tenants, org hierarchy, quotas, workload, platform export (**format v20**), suspension |
 | Identity & authorization | **Partial** — memberships, dynamic roles/permissions, org scope; web OIDC + Keycloak **in progress** |
 | Customers & connections | **Partial** — CRUD, status history, batch JSON import |
 | Devices & telemetry | **Partial** — registry, install, HTTP ingest + simulator, validation, replay; **MQTT bridge deferred** (OQ-01/OQ-02) |

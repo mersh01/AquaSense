@@ -74,6 +74,7 @@ public class TenantDataExportService {
                 loadPaymentRefundAllocations(limited),
                 loadSupportTicketLinks(limited),
                 loadWorkOrderStatusHistory(limited),
+                loadAlertHistory(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -745,6 +746,30 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.AlertHistoryExport> loadAlertHistory(
+            MapSqlParameterSource params) {
+        long total = countTable("alert_history", params.getValue("tenantId"));
+        List<TenantDataExport.AlertHistoryExport> items = jdbc.query(
+                """
+                        SELECT id, alert_id, action, from_status, to_status, created_at, notes
+                        FROM alert_history
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.AlertHistoryExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("alert_id", UUID.class),
+                                rs.getString("action"),
+                                rs.getString("from_status"),
+                                rs.getString("to_status"),
+                                rs.getTimestamp("created_at").toInstant(),
+                                rs.getString("notes")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -771,7 +796,8 @@ public class TenantDataExportService {
                         "work_orders",
                         "work_order_status_history",
                         "meter_readings",
-                        "alerts")) {
+                        "alerts",
+                        "alert_history")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;

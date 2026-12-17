@@ -216,6 +216,22 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void alertHistoryTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID unitA = createOrganizationUnit(tenantA, tenantALevelId, "Alert Hist A", "AH-A");
+        UUID unitB = createOrganizationUnit(tenantB, tenantBLevelId, "Alert Hist B", "AH-B");
+        UUID alertA = createAlertReturningId(tenantA, unitA, "rls-alert-hist-a");
+        UUID alertB = createAlertReturningId(tenantB, unitB, "rls-alert-hist-b");
+        acknowledgeAlert(tenantA, alertA);
+        acknowledgeAlert(tenantB, alertB);
+
+        assertThat(countAlertHistoryForAlertAsAppUser(null, alertA)).isZero();
+        assertThat(countAlertHistoryForAlertAsAppUser(tenantA, alertA)).isGreaterThanOrEqualTo(1);
+        assertThat(countAlertHistoryForAlertAsAppUser(tenantB, alertB)).isGreaterThanOrEqualTo(1);
+        assertThat(countAlertHistoryForAlertAsAppUser(tenantA, alertB)).isZero();
+        assertThat(countAlertHistoryForAlertAsAppUser(tenantB, alertA)).isZero();
+    }
+
+    @Test
     void meterReadingsTableIsolatedUnderAquasenseAppRole() throws Exception {
         registerDevice(tenantA, "SN-MR-A", "mqtt/rls/mr/a");
         registerDevice(tenantB, "SN-MR-B", "mqtt/rls/mr/b");
@@ -1334,8 +1350,9 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         }
     }
 
-    private void createAlert(UUID tenantId, UUID organizationUnitId, String dedupeKey) throws Exception {
-        mockMvc.perform(post("/api/v1/alerts")
+    private UUID createAlertReturningId(UUID tenantId, UUID organizationUnitId, String dedupeKey)
+            throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/alerts")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -1351,7 +1368,38 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                                 }
                                 """
                                 .formatted(organizationUnitId, dedupeKey, dedupeKey)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void createAlert(UUID tenantId, UUID organizationUnitId, String dedupeKey) throws Exception {
+        createAlertReturningId(tenantId, organizationUnitId, dedupeKey);
+    }
+
+    private void acknowledgeAlert(UUID tenantId, UUID alertId) throws Exception {
+        mockMvc.perform(post("/api/v1/alerts/{id}/acknowledge", alertId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"notes\":\"RLS isolation test\"}"))
+                .andExpect(status().isOk());
+    }
+
+    private int countAlertHistoryForAlertAsAppUser(UUID tenantId, UUID alertId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps =
+                    connection.prepareStatement("SELECT count(*) FROM alert_history WHERE alert_id = ?")) {
+                ps.setObject(1, alertId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
     }
 
     private int countAlertsAsAppUser(UUID tenantId) throws Exception {

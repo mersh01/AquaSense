@@ -228,7 +228,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 .formatted(deviceId, connectionId)))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(post("/api/v1/alerts")
+        MvcResult alert = mockMvc.perform(post("/api/v1/alerts")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -244,7 +244,19 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 }
                                 """
                                 .formatted(orgUnitId)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID exportAlertId = UUID.fromString(objectMapper
+                .readTree(alert.getResponse().getContentAsString())
+                .get("id")
+                .asText());
+        mockMvc.perform(post("/api/v1/alerts/{id}/acknowledge", exportAlertId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"notes\":\"Export bundle acknowledge\"}"))
+                .andExpect(status().isOk());
 
         seedInvoiceAndPaymentForExport();
     }
@@ -515,6 +527,9 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("workOrderStatusHistory").get("items").get(0).get("toStatus").asText())
                 .isEqualTo("SCHEDULED");
         assertThat(root.get("recordCounts").get("work_order_status_history").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("alertHistory").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("alertHistory").get("items").get(0).get("action").asText()).isNotBlank();
+        assertThat(root.get("recordCounts").get("alert_history").asLong()).isGreaterThanOrEqualTo(1);
     }
 
     @Test
