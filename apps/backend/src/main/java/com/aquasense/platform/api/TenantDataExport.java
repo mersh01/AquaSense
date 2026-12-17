@@ -58,9 +58,10 @@ public record TenantDataExport(
         ExportCollection<ServiceBoundaryExport> serviceBoundaries,
         ExportCollection<StoredFileExport> storedFiles,
         ExportCollection<TelemetryIngestionFailureExport> telemetryIngestionFailures,
+        ExportCollection<ManualMeterReadingSubmissionExport> manualMeterReadingSubmissions,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 31;
+    public static final int CURRENT_FORMAT_VERSION = 32;
 
     public record TenantExportSection(
             UUID id,
@@ -438,6 +439,17 @@ public record TenantDataExport(
             Instant replayedAt,
             UUID replayReadingId,
             Instant discardedAt) {}
+
+    public record ManualMeterReadingSubmissionExport(
+            UUID id,
+            UUID deviceId,
+            UUID meterReadingId,
+            String evidenceStorageUri,
+            String evidenceNotes,
+            String approvalStatus,
+            Instant submittedAt,
+            Instant reviewedAt,
+            String reviewNotes) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }

@@ -89,6 +89,7 @@ public class TenantDataExportService {
                 loadServiceBoundaries(limited),
                 loadStoredFiles(limited),
                 loadTelemetryIngestionFailures(limited),
+                loadManualMeterReadingSubmissions(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -1169,6 +1170,35 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.ManualMeterReadingSubmissionExport>
+            loadManualMeterReadingSubmissions(MapSqlParameterSource params) {
+        long total = countTable("manual_meter_reading_submissions", params.getValue("tenantId"));
+        List<TenantDataExport.ManualMeterReadingSubmissionExport> items = jdbc.query(
+                """
+                        SELECT id, device_id, meter_reading_id, evidence_storage_uri, evidence_notes,
+                               approval_status, submitted_at, reviewed_at, review_notes
+                        FROM manual_meter_reading_submissions
+                        WHERE tenant_id = :tenantId
+                        ORDER BY submitted_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.ManualMeterReadingSubmissionExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("device_id", UUID.class),
+                                rs.getObject("meter_reading_id", UUID.class),
+                                rs.getString("evidence_storage_uri"),
+                                rs.getString("evidence_notes"),
+                                rs.getString("approval_status"),
+                                rs.getTimestamp("submitted_at").toInstant(),
+                                rs.getObject("reviewed_at") != null
+                                        ? rs.getTimestamp("reviewed_at").toInstant()
+                                        : null,
+                                rs.getString("review_notes")));
+        return collection(total, items);
+    }
+
     private Map<String, Long> loadRecordCounts(UUID tenantId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String table :
@@ -1210,7 +1240,8 @@ public class TenantDataExportService {
                         "stock_balances",
                         "service_boundaries",
                         "stored_files",
-                        "telemetry_ingestion_failures")) {
+                        "telemetry_ingestion_failures",
+                        "manual_meter_reading_submissions")) {
             counts.put(table, countTable(table, tenantId));
         }
         return counts;

@@ -354,22 +354,45 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk());
 
         seedStockCountForExport();
-        seedStoredFileForExport();
+        String exportEvidenceUri = seedStoredFileForExport();
         seedInvoiceAndPaymentForExport();
+        seedManualMeterReadingForExport(exportEvidenceUri);
     }
 
-    private void seedStoredFileForExport() throws Exception {
+    private String seedStoredFileForExport() throws Exception {
         byte[] jpeg = new byte[16];
         jpeg[0] = (byte) 0xff;
         jpeg[1] = (byte) 0xd8;
         jpeg[2] = (byte) 0xff;
         jpeg[3] = (byte) 0xdb;
         MockMultipartFile file = new MockMultipartFile("file", "export-evidence.jpg", "image/jpeg", jpeg);
-        mockMvc.perform(multipart("/api/v1/files")
+        MvcResult upload = mockMvc.perform(multipart("/api/v1/files")
                         .file(file)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(upload.getResponse().getContentAsString()).get("storageUri").asText();
+    }
+
+    private void seedManualMeterReadingForExport(String evidenceUri) throws Exception {
+        mockMvc.perform(post("/api/v1/telemetry/manual-readings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceId": "%s",
+                                  "readingValue": 11.0,
+                                  "readingUnit": "m3",
+                                  "measuredAt": "2026-07-25T10:00:00Z",
+                                  "evidenceStorageUri": "%s",
+                                  "evidenceNotes": "Export bundle manual reading"
+                                }
+                                """
+                                .formatted(deviceId, evidenceUri)))
                 .andExpect(status().isCreated());
     }
 
@@ -713,9 +736,11 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("invoiceItems").get("totalCount").asInt()).isGreaterThanOrEqualTo(2);
         assertThat(root.get("invoiceItems").get("items").get(0).get("itemType").asText()).isNotBlank();
         assertThat(root.get("recordCounts").get("invoice_items").asLong()).isGreaterThanOrEqualTo(2);
-        assertThat(root.get("meterReadings").get("totalCount").asInt()).isEqualTo(2);
-        assertThat(root.get("meterReadings").get("items").get(0).get("messageId").asText()).startsWith("exp-read");
-        assertThat(root.get("recordCounts").get("meter_readings").asLong()).isEqualTo(2);
+        assertThat(root.get("meterReadings").get("totalCount").asInt()).isEqualTo(3);
+        assertThat(root.get("meterReadings").get("items"))
+                .anySatisfy(
+                        item -> assertThat(item.get("messageId").asText()).startsWith("exp-read"));
+        assertThat(root.get("recordCounts").get("meter_readings").asLong()).isEqualTo(3);
         assertThat(root.get("tariffRules").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("tariffRules").get("items").get(0).get("calculationType").asText()).isNotBlank();
         assertThat(root.get("recordCounts").get("tariff_rules").asLong()).isEqualTo(1);
@@ -828,6 +853,12 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("telemetryIngestionFailures").get("items").get(0).get("messageId").asText())
                 .isEqualTo("exp-fail-1");
         assertThat(root.get("recordCounts").get("telemetry_ingestion_failures").asLong()).isEqualTo(1);
+        assertThat(root.get("manualMeterReadingSubmissions").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("manualMeterReadingSubmissions").get("items").get(0).get("approvalStatus").asText())
+                .isEqualTo("APPROVED");
+        assertThat(root.get("manualMeterReadingSubmissions").get("items").get(0).get("evidenceNotes").asText())
+                .isEqualTo("Export bundle manual reading");
+        assertThat(root.get("recordCounts").get("manual_meter_reading_submissions").asLong()).isEqualTo(1);
     }
 
     @Test

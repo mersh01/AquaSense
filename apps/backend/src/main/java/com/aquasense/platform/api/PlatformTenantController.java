@@ -144,6 +144,8 @@ public class PlatformTenantController {
         exportAudit.put("storedFileCount", payload.storedFiles().totalCount());
         exportAudit.put(
                 "telemetryIngestionFailureCount", payload.telemetryIngestionFailures().totalCount());
+        exportAudit.put(
+                "manualMeterReadingSubmissionCount", payload.manualMeterReadingSubmissions().totalCount());
         auditRecordingApi.recordPlatformAction(
                 "TENANT_DATA_EXPORTED", "TENANT", id, Map.of(), exportAudit);
         byte[] body = objectMapper.writeValueAsBytes(payload);

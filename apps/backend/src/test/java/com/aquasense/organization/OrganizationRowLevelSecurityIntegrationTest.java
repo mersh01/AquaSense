@@ -446,6 +446,24 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void manualMeterReadingSubmissionsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID deviceA = registerDeviceReturningId(tenantA, "SN-MMR-A", "mqtt/rls/mmr/a");
+        UUID deviceB = registerDeviceReturningId(tenantB, "SN-MMR-B", "mqtt/rls/mmr/b");
+        ingestReading(tenantA, "mqtt/rls/mmr/a", "mmr-base-a", 1.0, Instant.parse("2026-01-01T08:00:00Z"));
+        ingestReading(tenantB, "mqtt/rls/mmr/b", "mmr-base-b", 1.0, Instant.parse("2026-01-01T08:00:00Z"));
+        String uriA = uploadStoredFileReturningUri(tenantA, "mmr-ev-a.jpg");
+        String uriB = uploadStoredFileReturningUri(tenantB, "mmr-ev-b.jpg");
+        submitManualMeterReading(tenantA, deviceA, uriA, "RLS manual A");
+        submitManualMeterReading(tenantB, deviceB, uriB, "RLS manual B");
+
+        assertThat(countManualMeterReadingSubmissionsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countManualMeterReadingSubmissionsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countManualMeterReadingSubmissionsAsAppUser(null)).isZero();
+        assertThat(listManualMeterReadingEvidenceNotesAsAppUser(tenantA)).containsExactly("RLS manual A");
+        assertThat(listManualMeterReadingEvidenceNotesAsAppUser(tenantB)).containsExactly("RLS manual B");
+    }
+
+    @Test
     void telemetryIngestionFailuresTableIsolatedUnderAquasenseAppRole() throws Exception {
         registerDevice(tenantA, "SN-TIF-A", "mqtt/rls/tif/a");
         registerDevice(tenantB, "SN-TIF-B", "mqtt/rls/tif/b");
@@ -1327,18 +1345,73 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     private void uploadStoredFile(UUID tenantId, String filename) throws Exception {
+        uploadStoredFileReturningUri(tenantId, filename);
+    }
+
+    private String uploadStoredFileReturningUri(UUID tenantId, String filename) throws Exception {
         byte[] jpeg = new byte[16];
         jpeg[0] = (byte) 0xff;
         jpeg[1] = (byte) 0xd8;
         jpeg[2] = (byte) 0xff;
         jpeg[3] = (byte) 0xdb;
         MockMultipartFile file = new MockMultipartFile("file", filename, "image/jpeg", jpeg);
-        mockMvc.perform(multipart("/api/v1/files")
+        MvcResult result = mockMvc.perform(multipart("/api/v1/files")
                         .file(file)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("storageUri").asText();
+    }
+
+    private void submitManualMeterReading(UUID tenantId, UUID deviceId, String evidenceUri, String evidenceNotes)
+            throws Exception {
+        mockMvc.perform(post("/api/v1/telemetry/manual-readings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceId": "%s",
+                                  "readingValue": 2.0,
+                                  "readingUnit": "m3",
+                                  "measuredAt": "2026-01-02T10:00:00Z",
+                                  "evidenceStorageUri": "%s",
+                                  "evidenceNotes": "%s"
+                                }
+                                """
+                                .formatted(deviceId, evidenceUri, evidenceNotes)))
                 .andExpect(status().isCreated());
+    }
+
+    private int countManualMeterReadingSubmissionsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM manual_meter_reading_submissions")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listManualMeterReadingEvidenceNotesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> notes = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery(
+                            "SELECT evidence_notes FROM manual_meter_reading_submissions ORDER BY evidence_notes")) {
+                while (rs.next()) {
+                    notes.add(rs.getString(1));
+                }
+            }
+            return notes;
+        }
     }
 
     private void recordTelemetryIngestionFailure(UUID tenantId, String externalDeviceId, String messageId)
