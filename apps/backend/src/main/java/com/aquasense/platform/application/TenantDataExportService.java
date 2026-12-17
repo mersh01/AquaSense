@@ -62,6 +62,7 @@ public class TenantDataExportService {
                 loadTariffPlans(limited),
                 loadAlerts(limited),
                 loadInvoiceItems(limited),
+                loadMeterReadings(limited),
                 loadRecordCounts(tenantId));
     }
 
@@ -449,6 +450,31 @@ public class TenantDataExportService {
                                 rs.getBigDecimal("unit_price"),
                                 rs.getBigDecimal("amount"),
                                 rs.getString("item_type")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.MeterReadingExport> loadMeterReadings(
+            MapSqlParameterSource params) {
+        long total = countTable("meter_readings", params.getValue("tenantId"));
+        List<TenantDataExport.MeterReadingExport> items = jdbc.query(
+                """
+                        SELECT id, device_id, message_id, reading_value, reading_unit,
+                               measured_at, validation_status
+                        FROM meter_readings
+                        WHERE tenant_id = :tenantId
+                        ORDER BY measured_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.MeterReadingExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("device_id", UUID.class),
+                                rs.getString("message_id"),
+                                rs.getBigDecimal("reading_value"),
+                                rs.getString("reading_unit"),
+                                rs.getTimestamp("measured_at").toInstant(),
+                                rs.getString("validation_status")));
         return collection(total, items);
     }
 

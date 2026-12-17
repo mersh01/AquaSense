@@ -373,6 +373,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void tariffRulesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID planA = createTariffPlanReturningId(tenantA, "RULE-A");
+        UUID planB = createTariffPlanReturningId(tenantB, "RULE-B");
+
+        assertThat(countTariffRulesForPlanAsAppUser(null, planA)).isZero();
+        assertThat(countTariffRulesForPlanAsAppUser(tenantA, planA)).isEqualTo(1);
+        assertThat(countTariffRulesForPlanAsAppUser(tenantB, planB)).isEqualTo(1);
+        assertThat(countTariffRulesForPlanAsAppUser(tenantA, planB)).isZero();
+        assertThat(countTariffRulesForPlanAsAppUser(tenantB, planA)).isZero();
+    }
+
+    @Test
     void invoiceItemsTableIsolatedUnderAquasenseAppRole() throws Exception {
         IssuedInvoice invoiceA = issueInvoice(tenantA, tenantALevelId, "ITEM-A");
         IssuedInvoice invoiceB = issueInvoice(tenantB, tenantBLevelId, "ITEM-B");
@@ -1147,7 +1159,11 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     private void createTariffPlan(UUID tenantId, String tag) throws Exception {
-        mockMvc.perform(post("/api/v1/tariff-plans")
+        createTariffPlanReturningId(tenantId, tag);
+    }
+
+    private UUID createTariffPlanReturningId(UUID tenantId, String tag) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/tariff-plans")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
@@ -1162,7 +1178,27 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                                 }
                                 """
                                 .formatted(tag, tag)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(objectMapper
+                .readTree(result.getResponse().getContentAsString())
+                .get("plan")
+                .get("id")
+                .asText());
+    }
+
+    private int countTariffRulesForPlanAsAppUser(UUID tenantId, UUID tariffPlanId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "SELECT count(*) FROM tariff_rules WHERE tariff_plan_id = ?")) {
+                ps.setObject(1, tariffPlanId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
     }
 
     private int countInvoiceItemsAsAppUser(UUID tenantId) throws Exception {

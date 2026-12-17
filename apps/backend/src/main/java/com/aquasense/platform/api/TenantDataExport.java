@@ -31,9 +31,10 @@ public record TenantDataExport(
         ExportCollection<TariffPlanExport> tariffPlans,
         ExportCollection<AlertExport> alerts,
         ExportCollection<InvoiceItemExport> invoiceItems,
+        ExportCollection<MeterReadingExport> meterReadings,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 8;
+    public static final int CURRENT_FORMAT_VERSION = 9;
 
     public record TenantExportSection(
             UUID id,
@@ -174,6 +175,15 @@ public record TenantDataExport(
             BigDecimal unitPrice,
             BigDecimal amount,
             String itemType) {}
+
+    public record MeterReadingExport(
+            UUID id,
+            UUID deviceId,
+            String messageId,
+            BigDecimal readingValue,
+            String readingUnit,
+            Instant measuredAt,
+            String validationStatus) {}
 
     public record ExportCollection<T>(int totalCount, int exportedCount, boolean truncated, List<T> items) {}
 }
