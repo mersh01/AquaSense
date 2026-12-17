@@ -2,7 +2,8 @@
 
 ### Smart Water Management ERP & IoT Platform
 
-![Status](https://img.shields.io/badge/Status-Foundation%20In%20Progress-yellow)
+![Status](https://img.shields.io/badge/Status-Active%20Development-orange)
+![Tests](https://img.shields.io/badge/Backend%20tests-200%20passing-brightgreen)
 ![Architecture](https://img.shields.io/badge/Architecture-Modular%20Monolith-blue)
 ![Deployment](https://img.shields.io/badge/Deployment-Multi--Tenant%20SaaS-teal)
 ![Target](https://img.shields.io/badge/Target-National%20Scale-green)
@@ -17,9 +18,36 @@ AquaSense is designed for national-scale deployment, supporting independent wate
 
 ## Project Status
 
-**Current phase: Phase 0 (discovery) completing — Phase 1 (project foundation) in progress.**
+**Current focus: Phases 5–9 — partial vertical slices across the modular monolith (not production-complete).**
 
-The repository contains authoritative specifications plus an initial monorepo foundation (Spring Boot backend, Next.js web shell, Docker Compose for PostgreSQL/Redis, CI). Business modules, Keycloak integration, and IoT hardware adapters are not yet implemented. Physical meter protocol remains unverified — see `docs/integration/IOT_PROTOCOL.md`.
+This is a **real implementation in progress**, not a specification-only repo. The monorepo ships a Spring Modulith backend (Flyway migrations, tenant RLS, REST APIs), a Next.js admin/portal web app, Docker Compose (PostgreSQL, Redis, optional MinIO), and GitHub Actions CI.
+
+| Area | Status (summary) |
+| --- | --- |
+| Platform & tenancy | **Partial** — tenants, org hierarchy, quotas, workload, platform export (**format v16**), suspension |
+| Identity & authorization | **Partial** — memberships, dynamic roles/permissions, org scope; web OIDC + Keycloak **in progress** |
+| Customers & connections | **Partial** — CRUD, status history, batch JSON import |
+| Devices & telemetry | **Partial** — registry, install, HTTP ingest + simulator, validation, replay; **MQTT bridge deferred** (OQ-01/OQ-02) |
+| Billing & payments | **Partial** — periods, tariffs (linear/tiered), invoices, adjustments, bulk issue, manual payments, refunds, ledger, reconciliation; live gateways **configure later** (OQ-07) |
+| Inventory & maintenance | **Partial** — stock, serials, work orders, evidence, preventive schedules |
+| GIS, support, portal | **Partial** — map assets/sync, tickets/SLA, customer portal self-service |
+| Reporting & audit | **Partial** — operational indicators, national reporting opt-in, immutable audit + CSV export |
+| NRW / distribution / Flutter mobile | **Not started** (software-only backlog) |
+
+**Verification (2026-12-17):** `./mvnw test` in `apps/backend` — **200** tests (JDK 21). Web `npm run typecheck` passes.
+
+Authoritative tracking: [`docs/implementation/IMPLEMENTATION_STATUS.md`](docs/implementation/IMPLEMENTATION_STATUS.md), [`REQUIREMENTS_TRACEABILITY.md`](docs/implementation/REQUIREMENTS_TRACEABILITY.md), [`TEST_REPORT.md`](docs/implementation/TEST_REPORT.md). Open hardware/payment/legal items: [`OPEN_QUESTIONS.md`](docs/implementation/OPEN_QUESTIONS.md). IoT HTTP path and simulator: [`docs/integration/IOT_PROTOCOL.md`](docs/integration/IOT_PROTOCOL.md).
+
+## For collaborators
+
+1. Read [**AGENTS.md**](AGENTS.md) before changing code (mandatory for humans and AI tools).
+2. Review [**dev-guide.md**](dev-guide.md) and [**IMPLEMENTATION_ROADMAP.md**](IMPLEMENTATION_ROADMAP.md) for scope and phases.
+3. Check **implementation status** and RTM before picking work — avoid duplicating existing APIs or UI.
+4. Run **backend tests** after backend changes; run **web typecheck** after frontend changes.
+5. Enforce **tenant isolation** and **backend authorization** in every feature; do not trust UI-only permission checks.
+6. Do not commit secrets, `.env`, or production credentials. Use `.env.example` as a template.
+
+Questions that need product/hardware/legal input are listed in **OPEN_QUESTIONS**; they defer **configuration**, not finishing testable code in-repo.
 
 ## Project Objectives
 
@@ -32,27 +60,29 @@ The repository contains authoritative specifications plus an initial monorepo fo
 - Provide actionable analytics and authorized national-level reporting.
 - Establish a secure, scalable and maintainable SaaS platform.
 
-## Planned Modules
+## Module roadmap vs repository
 
-| Domain | Planned capabilities |
-| --- | --- |
-| Platform administration | Tenant onboarding, configuration and administration |
-| Organization management | Configurable hierarchy, utilities and service areas |
-| Identity and authorization | User management, dynamic roles, permissions and scoped access |
-| Customer management | Customer profiles, accounts and service connections |
-| Device management | Meter registration, provisioning, installation and lifecycle history |
-| IoT and metering | Telemetry ingestion, validation, deduplication and device monitoring |
-| Consumption management | Usage calculations, trends and abnormal consumption alerts |
-| Water distribution | Network monitoring and distribution operations |
-| Non-Revenue Water | Water balance, loss analysis and reporting |
-| Billing | Tariff versions, billing periods, invoices and adjustments |
-| Payments and finance | Payment verification, allocations, reconciliation and financial records |
-| Inventory | Stock locations, movements and equipment tracking |
-| Maintenance | Technician assignments, work orders and maintenance history |
-| GIS | Geographic assets, meter locations and service boundaries |
-| Customer service | Support tickets, notifications and customer self-service |
-| Analytics and reporting | Dashboards, operational KPIs, exports and authorized aggregate reporting |
-| Audit and workflow | Approval workflows, activity history and accountability |
+Capabilities below match the SRS; **implementation depth varies**. See RTM for requirement-level status (`VERIFIED`, `PARTIAL`, `IN_PROGRESS`, `NOT_STARTED`).
+
+| Domain | In repo today | Gap / next |
+| --- | --- | --- |
+| Platform administration | Tenant CRUD, quotas, export, lifecycle approvals | Offboarding deletion/retention (OQ-06) |
+| Organization management | Configurable levels/units, scope in APIs | Deeper transfer/workflow |
+| Identity and authorization | Roles, permissions, memberships, ABAC helpers | Full OIDC E2E on web |
+| Customer management | Customers, accounts, connections, import API/UI | CSV import, approval workflows |
+| Device management | Models, registry, install, credentials | Field command MQTT path (OQ-01) |
+| IoT and metering | HTTP ingest, simulator, failures, replay | EMQX production bridge (OQ-02) |
+| Consumption management | Intervals, anomalies, manual readings, corrections | Full estimation catalog |
+| Water distribution | — | **Not started** |
+| Non-Revenue Water | — | **Not started** |
+| Billing | Periods, tariffs, issue/cancel/rebill, adjustments, bulk jobs | Customer class tariffs, subsidies (OQ-04) |
+| Payments and finance | Manual, sandbox callback, refunds, ledger, statements | Live providers (OQ-07) |
+| Inventory | Items, locations, movements, serials, stock counts | Full procurement |
+| Maintenance | Requests, WOs, assignment, evidence, preventive | Flutter technician app |
+| GIS | Assets, boundaries, map features, location sync | PostGIS in Compose/CI (KI-09) |
+| Customer service | Tickets, SLA, links; portal tickets | Notifications breadth |
+| Analytics and reporting | Tenant indicators, national aggregates (opt-in) | NRW/advanced analytics |
+| Audit and workflow | Immutable audit, exports, maker-checker on sensitive ops | Workflow engine breadth |
 
 ## Proposed System Architecture
 
@@ -77,7 +107,7 @@ flowchart TD
     I --> O
 ```
 
-The diagram represents the target architecture, not deployed infrastructure. MQTT and broker selection depend on the existing meter protocol; distributed streaming and orchestration will be introduced according to measured requirements.
+The diagram represents the **target** production topology. **Today:** the ERP modular monolith and HTTP telemetry path run in development and CI; Kafka/EMQX are provisioned in compose where needed but field MQTT depends on OQ-01/OQ-02.
 
 ## Proposed Technology Stack
 
@@ -101,7 +131,7 @@ The diagram represents the target architecture, not deployed infrastructure. MQT
 | Observability | Prometheus, Grafana, OpenTelemetry |
 | Testing | JUnit, Testcontainers, Playwright, k6 |
 
-Technology versions and integration choices must be validated before implementation.
+Baseline versions are pinned in `apps/backend/pom.xml` and `apps/web/package.json` (see **ADR-0002** for Spring Boot line). Validate upgrades against Modulith tests before bumping majors.
 
 ## Multi-Tenancy and Security
 
@@ -132,6 +162,7 @@ The repository is documentation-first. Read the specifications before implementi
 | [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | Implementation phases, dependencies and exit criteria |
 | [dev-guide.md](dev-guide.md) | Development conventions, testing and engineering practices |
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding agents and repository workflows |
+| [docs/implementation/](docs/implementation/) | Live status, RTM, test reports, known issues, open questions |
 
 ## Current Repository Structure
 
@@ -144,7 +175,7 @@ AquaSense/
 ├── docs/
 │   ├── adr/                     # Architecture decision records
 │   ├── implementation/        # Status, RTM, test reports
-│   ├── integration/             # IoT protocol (pending hardware)
+│   ├── integration/             # IoT HTTP/simulator; tenant export contract
 │   └── operations/              # Local development guide
 ├── scripts/                     # RTM generator
 ├── compose.yaml
@@ -163,13 +194,14 @@ git clone https://github.com/mersh01/AquaSense.git
 cd AquaSense
 ```
 
-Start by reviewing `srs.md`, `ARCHITECTURE.md`, `SECURITY.md`, `dev-guide.md` and `IMPLEMENTATION_ROADMAP.md`. AI coding agents must also follow `AGENTS.md`.
+Start by reviewing `srs.md`, `ARCHITECTURE.md`, `SECURITY.md`, `dev-guide.md`, `IMPLEMENTATION_ROADMAP.md`, and [`docs/implementation/IMPLEMENTATION_STATUS.md`](docs/implementation/IMPLEMENTATION_STATUS.md). AI coding agents must follow `AGENTS.md`.
 
-**Backend:** `cd apps/backend && ./mvnw test` (Java 21)  
-**Web:** `cd apps/web && npm run build`  
-**Infrastructure:** `docker compose up -d postgres redis`
+**Backend tests (required for API changes):** `cd apps/backend && ./mvnw test` (Java 21)  
+**Backend run:** `./mvnw spring-boot:run`  
+**Web:** `cd apps/web && npm install && npm run dev` — `npm run typecheck` for TS checks  
+**Infrastructure:** `docker compose up -d postgres redis` (see `.env.example`)
 
-Full steps: `docs/operations/LOCAL_DEVELOPMENT.md`.
+Full steps: [`docs/operations/LOCAL_DEVELOPMENT.md`](docs/operations/LOCAL_DEVELOPMENT.md).
 
 ## Implementation Roadmap
 
@@ -209,7 +241,11 @@ See [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) for detailed delivera
 
 ## Contributing
 
-Contributors should review the project documentation, discuss significant design changes before implementation, and submit focused changes with appropriate tests and documentation updates. Do not commit credentials, private customer information or production configuration secrets.
+Open a branch from `main`, keep changes focused, and match existing module boundaries (Spring Modulith). Update `docs/implementation/` when you complete or materially advance a requirement (status, RTM, tests). Discuss architectural changes before large refactors.
+
+Pull requests should include: what requirement IDs you address, tests you ran (**with results**), and any new migrations or API contracts. Do not commit credentials, customer data, or production secrets.
+
+Use **issues or discussions** on GitHub to coordinate parallel work if you are unsure what is already in progress.
 
 ## License
 
