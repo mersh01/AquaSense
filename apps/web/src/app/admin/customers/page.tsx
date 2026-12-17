@@ -3,6 +3,7 @@
 import {
   createCustomer,
   importCustomers,
+  downloadCustomerImportCsvTemplate,
   importCustomersCsv,
   listCustomers,
   type Customer,
@@ -226,8 +227,18 @@ export default function CustomersAdminPage() {
               customerNumber, customerType, fullName, phone, email, address, connectionNumber,
               organizationUnitId, serviceType, serviceAddress
             </code>{" "}
-            (snake_case aliases accepted). Max 200 rows.
+            (snake_case aliases accepted). Max 200 rows. Replace the sample{" "}
+            <code className="text-xs">organizationUnitId</code> with a real org unit id from
+            Organization admin.
           </p>
+          <button
+            type="button"
+            className="rounded border border-slate-300 px-3 py-1 text-xs text-slate-800"
+            disabled={importBusy}
+            onClick={() => downloadCustomerImportCsvTemplate()}
+          >
+            Download CSV template
+          </button>
           <input
             type="file"
             accept=".csv,text/csv,text/plain"

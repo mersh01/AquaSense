@@ -148,6 +148,21 @@ export async function importCustomers(
   return response.json() as Promise<CustomerImportResult>;
 }
 
+export const CUSTOMER_IMPORT_CSV_TEMPLATE = `customerNumber,customerType,fullName,phone,email,address,connectionNumber,organizationUnitId,serviceType,serviceAddress
+CUS-001,INDIVIDUAL,Jane Doe,+251911000000,jane@example.com,123 Main St,SC-001,00000000-0000-0000-0000-000000000000,POTABLE_WATER,Meter box 1
+CUS-002,BUSINESS,Acme Water Co,,,456 Industrial Ave,,,,
+`;
+
+export function downloadCustomerImportCsvTemplate(): void {
+  const blob = new Blob([CUSTOMER_IMPORT_CSV_TEMPLATE], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "aquasense-customer-import-template.csv";
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
 export async function importCustomersCsv(
   tenantId: string,
   csvText: string,
