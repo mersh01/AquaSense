@@ -1,0 +1,103 @@
+"use client";
+
+import { useState } from "react";
+
+export type ConfirmationDialogProps = {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  requireReason?: boolean;
+  reasonLabel?: string;
+  reasonPlaceholder?: string;
+  busy?: boolean;
+  onCancel: () => void;
+  onConfirm: (reason?: string) => void;
+};
+
+export function ConfirmationDialog({
+  open,
+  title,
+  description,
+  confirmLabel = "Confirm",
+  cancelLabel = "Cancel",
+  destructive = false,
+  requireReason = false,
+  reasonLabel = "Reason / notes",
+  reasonPlaceholder = "Enter reason...",
+  busy = false,
+  onCancel,
+  onConfirm,
+}: ConfirmationDialogProps) {
+  const [reason, setReason] = useState("");
+
+  if (!open) return null;
+
+  const canConfirm = !busy && (!requireReason || reason.trim().length > 0);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
+      >
+        <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+        <p className="mt-1.5 text-sm text-slate-600">{description}</p>
+        {requireReason ? (
+          <div className="mt-3">
+            <label className="block text-xs font-medium text-slate-700">{reasonLabel}</label>
+            <textarea
+              rows={3}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={reasonPlaceholder}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+            />
+          </div>
+        ) : null}
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onCancel}
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            disabled={!canConfirm}
+            onClick={() => onConfirm(requireReason ? reason.trim() : undefined)}
+            className={
+              destructive
+                ? "rounded-md bg-rose-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                : "rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+            }
+          >
+            {busy ? "Processing..." : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ApprovalDialog(
+  props: Omit<ConfirmationDialogProps, "confirmLabel" | "reasonLabel"> & {
+    actionType?: "approve" | "reject";
+  },
+) {
+  const isReject = props.actionType === "reject";
+  return (
+    <ConfirmationDialog
+      {...props}
+      destructive={isReject}
+      requireReason={isReject || props.requireReason}
+      confirmLabel={isReject ? "Reject" : "Approve"}
+      reasonLabel={isReject ? "Rejection reason (required)" : "Approval notes (optional)"}
+    />
+  );
+}

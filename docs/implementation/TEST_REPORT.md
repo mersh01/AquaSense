@@ -7,6 +7,8 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest,OrganizationRowLevelSecurityIntegrationTest#deviceCredentialsTableIsolatedUnderAquasenseAppRole,OrganizationRowLevelSecurityIntegrationTest#paymentStatementLinesTableIsolatedUnderAquasenseAppRole` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-TEN-004 export **v44** device credential metadata; KI-06 `device_credentials` + `payment_statement_lines` RLS) |
+| Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest,OrganizationRowLevelSecurityIntegrationTest#billingBulkIssuanceJobResultsTableIsolatedUnderAquasenseAppRole` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-TEN-004 export **v43** device install + work order site GIS; KI-06 `billing_bulk_issuance_job_results` RLS) |
 | Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-TEN-004 export **v42** service connection coordinates + FR-GIS-002) |
 | Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest,SupportTicketLifecycleIntegrationTest` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-TEN-004 export **v41** + FR-SUP-002/004 ticket fields) |
 | Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest,BillingBulkIssuanceJobIntegrationTest,OrganizationRowLevelSecurityIntegrationTest#billingBulkIssuanceJobsTableIsolatedUnderAquasenseAppRole` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-TEN-004 export **v40** + FR-BIL-008 bulk job + KI-06 RLS) |
@@ -131,7 +133,7 @@
 | `PlatformControllerWebMvcTest` | Public platform info |
 | `PlatformTenantControllerTest` | Platform tenant API auth + create |
 | `CustomerImportIntegrationTest` | FR-CUS-007 batch import partial success, duplicates, tenant isolation, 200-row cap (JSON + CSV) |
-| `PlatformTenantDataExportIntegrationTest` | FR-TEN-004 platform JSON export v42 (connection GIS + ticket/bulk evidence); tenant admin denied |
+| `PlatformTenantDataExportIntegrationTest` | FR-TEN-004 platform JSON export v44 (credential metadata + GIS link ids); tenant admin denied |
 | `OrganizationRowLevelSecurityIntegrationTest` | KI-06 `work_order_status_history` + maintenance/payments under `aquasense_app` (36 cases) |
 | `TenantWorkloadQuotaIntegrationTest` | FR-TEN-005 quota patch, workload snapshot, customer create 422 at cap |
 | `TenantWorkloadControllerIntegrationTest` | Tenant `GET /api/v1/tenant/workload`; header mismatch 403; missing context 400 |

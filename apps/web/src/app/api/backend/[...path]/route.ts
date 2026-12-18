@@ -29,6 +29,10 @@ async function proxy(request: NextRequest, pathSegments: string[]) {
   if (contentType) {
     headers.set("Content-Type", contentType);
   }
+  const accept = request.headers.get("accept");
+  if (accept) {
+    headers.set("Accept", accept);
+  }
 
   const init: RequestInit = {
     method: request.method,
@@ -37,17 +41,31 @@ async function proxy(request: NextRequest, pathSegments: string[]) {
   };
 
   if (request.method !== "GET" && request.method !== "HEAD") {
-    init.body = await request.text();
+    const bodyBuffer = await request.arrayBuffer();
+    if (bodyBuffer.byteLength > 0) {
+      init.body = bodyBuffer;
+    }
   }
 
   const backendResponse = await fetch(url, init);
-  const body = await backendResponse.text();
+  const responseHeaders = new Headers();
+  const resContentType = backendResponse.headers.get("content-type");
+  if (resContentType) {
+    responseHeaders.set("Content-Type", resContentType);
+  }
+  const disposition = backendResponse.headers.get("content-disposition");
+  if (disposition) {
+    responseHeaders.set("Content-Disposition", disposition);
+  }
+
+  if (backendResponse.status === 204) {
+    return new NextResponse(null, { status: 204, headers: responseHeaders });
+  }
+
+  const body = await backendResponse.arrayBuffer();
   return new NextResponse(body, {
     status: backendResponse.status,
-    headers: {
-      "Content-Type":
-        backendResponse.headers.get("content-type") ?? "application/json",
-    },
+    headers: responseHeaders,
   });
 }
 
@@ -63,7 +81,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
   return proxy(request, path);
 }
 
+export async function PUT(request: NextRequest, context: RouteContext) {
+  const { path } = await context.params;
+  return proxy(request, path);
+}
+
 export async function PATCH(request: NextRequest, context: RouteContext) {
+  const { path } = await context.params;
+  return proxy(request, path);
+}
+
+export async function DELETE(request: NextRequest, context: RouteContext) {
   const { path } = await context.params;
   return proxy(request, path);
 }

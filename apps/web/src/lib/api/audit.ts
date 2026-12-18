@@ -32,7 +32,7 @@ export type PagedAuditLogs = {
 
 export async function listAuditLogs(
   tenantId: string,
-  filters?: { action?: string; resourceType?: string },
+  filters?: { action?: string; resourceType?: string; from?: string; to?: string },
   page = 0,
   size = 20,
 ): Promise<PagedAuditLogs> {
@@ -42,6 +42,8 @@ export async function listAuditLogs(
   });
   if (filters?.action) params.set("action", filters.action);
   if (filters?.resourceType) params.set("resourceType", filters.resourceType);
+  if (filters?.from) params.set("from", filters.from);
+  if (filters?.to) params.set("to", filters.to);
   const res = await tenantFetch(tenantId, `audit-logs?${params.toString()}`);
   if (!res.ok) {
     throw new Error(`Failed to load audit logs (${res.status})`);
@@ -51,11 +53,13 @@ export async function listAuditLogs(
 
 export async function exportAuditLogsCsv(
   tenantId: string,
-  filters?: { action?: string; resourceType?: string },
+  filters?: { action?: string; resourceType?: string; from?: string; to?: string },
 ): Promise<string> {
   const params = new URLSearchParams();
   if (filters?.action) params.set("action", filters.action);
   if (filters?.resourceType) params.set("resourceType", filters.resourceType);
+  if (filters?.from) params.set("from", filters.from);
+  if (filters?.to) params.set("to", filters.to);
   const qs = params.toString();
   const res = await tenantFetch(tenantId, `audit-logs/export${qs ? `?${qs}` : ""}`);
   if (!res.ok) {

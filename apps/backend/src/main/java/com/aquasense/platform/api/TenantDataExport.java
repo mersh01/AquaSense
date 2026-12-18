@@ -37,6 +37,7 @@ public record TenantDataExport(
         ExportCollection<MeterReadingExport> meterReadings,
         ExportCollection<TariffRuleExport> tariffRules,
         ExportCollection<DeviceInstallationExport> deviceInstallations,
+        ExportCollection<DeviceCredentialExport> deviceCredentials,
         ExportCollection<PaymentAllocationExport> paymentAllocations,
         ExportCollection<FinancialLedgerEntryExport> financialLedgerEntries,
         ExportCollection<ServiceConnectionStatusHistoryExport> serviceConnectionStatusHistory,
@@ -73,7 +74,7 @@ public record TenantDataExport(
         ExportCollection<TenantAuditLogExport> tenantAuditLogs,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 42;
+    public static final int CURRENT_FORMAT_VERSION = 44;
 
     public record TenantExportSection(
             UUID id,
@@ -142,8 +143,11 @@ public record TenantDataExport(
             String externalDeviceId,
             String status,
             String firmwareVersion,
-            Instant lastSeenAt
-    ) {}
+            Instant lastSeenAt,
+            BigDecimal installLatitude,
+            BigDecimal installLongitude,
+            String installLocationSource,
+            BigDecimal installLocationAccuracyMeters) {}
 
     public record SupportTicketExport(
             UUID id,
@@ -182,8 +186,11 @@ public record TenantDataExport(
             UUID maintenanceRequestId,
             UUID organizationUnitId,
             String status,
-            Instant scheduledAt
-    ) {}
+            Instant scheduledAt,
+            BigDecimal siteLatitude,
+            BigDecimal siteLongitude,
+            String siteLocationSource,
+            BigDecimal siteLocationAccuracyMeters) {}
 
     public record PaymentTransactionExport(
             UUID id,
@@ -278,6 +285,14 @@ public record TenantDataExport(
             Instant installedAt,
             Instant removedAt,
             String installationStatus) {}
+
+    /** Credential registry metadata only (no secret material or secret store references). */
+    public record DeviceCredentialExport(
+            UUID id,
+            UUID deviceId,
+            String credentialType,
+            Instant createdAt,
+            Instant revokedAt) {}
 
     public record PaymentAllocationExport(
             UUID id,

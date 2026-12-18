@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **42**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **44**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -17,15 +17,16 @@ Current **`formatVersion`** is **42**. Consumers should read this field before i
 | `customers` / `customerAccounts` / `serviceConnections` | CRM subset (`serviceConnections` includes service-site coordinates and accuracy from V061) |
 | `customerUserLinks` | Portal user-to-customer links (user id + status; no profile fields) |
 | `serviceConnectionStatusHistory` | Connection lifecycle status transitions (no user ids) |
-| `devices` | Device registry fields (no secrets) |
+| `devices` | Device registry fields including install-site coordinates (V058; no secrets) |
 | `deviceInstallations` | Active/removed installs linked to connections (no credentials) |
+| `deviceCredentials` | Per-device credential registry metadata (type, created/revoked times; **no** secrets or secret-store references) |
 | `supportTickets` | Ticket header fields including assignee user id, created/resolved/closed timestamps, SLA due times (no reporter user id) |
 | `supportTicketLinks` | Links to invoices, devices, or work orders (no user ids) |
 | `supportTicketStatusHistory` | Ticket status transitions (no changer user id) |
 | `invoices` | Issued invoice headers and balances |
 | `invoiceItems` | Invoice line items (quantity, unit price, type) |
 | `invoiceAdjustments` | Credit/debit adjustments (type, amount, reason, status; no user ids) |
-| `workOrders` | Work order summary |
+| `workOrders` | Work order summary including site coordinates (V060) |
 | `workOrderStatusHistory` | Work order status transitions (no user ids) |
 | `workOrderFieldEvidence` | Field inspection/installation notes and timestamps (no recorder user id) |
 | `workOrderEvidencePhotos` | Photo storage URI and caption per evidence row |

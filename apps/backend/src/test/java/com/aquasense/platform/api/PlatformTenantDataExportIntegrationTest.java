@@ -257,6 +257,21 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .get("id")
                 .asText());
 
+        mockMvc.perform(patch("/api/v1/maintenance/work-orders/{id}/site-location", workOrderId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "latitude": 9.030,
+                                  "longitude": 38.744,
+                                  "locationSource": "FIELD_SURVEY",
+                                  "accuracyMeters": 5.0
+                                }
+                                """))
+                .andExpect(status().isOk());
+
         MvcResult ticket = mockMvc.perform(post("/api/v1/support/tickets")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -331,6 +346,27 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 }
                                 """
                                 .formatted(deviceId, connectionId)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(patch("/api/v1/devices/{id}/install-location", deviceId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "latitude": 9.031,
+                                  "longitude": 38.745,
+                                  "locationSource": "FIELD_SURVEY",
+                                  "accuracyMeters": 4.0
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/devices/{id}/credentials", deviceId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()))
                 .andExpect(status().isCreated());
 
         MvcResult gisAsset = mockMvc.perform(post("/api/v1/gis/assets")
@@ -941,6 +977,11 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("organizationLevelRules").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("devices").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("devices").get("items").get(0).get("serialNumber").asText()).isEqualTo("SN-EXP-1");
+        assertThat(new java.math.BigDecimal(
+                        root.get("devices").get("items").get(0).get("installLatitude").asText()))
+                .isEqualByComparingTo("9.031");
+        assertThat(root.get("devices").get("items").get(0).get("installLocationSource").asText())
+                .isEqualTo("FIELD_SURVEY");
         assertThat(root.get("supportTickets").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("supportTickets").get("items").get(0).get("subject").asText())
                 .isEqualTo("Export ticket");
@@ -949,12 +990,24 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .isEqualTo(supportTicketAssigneeId.toString());
         assertThat(root.get("supportTickets").get("items").get(0).get("resolvedAt")).isNotNull();
         assertThat(root.get("supportTickets").get("items").get(0).get("slaResolutionDueAt")).isNotNull();
+        assertThat(root.get("deviceCredentials").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("deviceCredentials").get("items").get(0).get("deviceId").asText())
+                .isEqualTo(deviceId.toString());
+        assertThat(root.get("deviceCredentials").get("items").get(0).get("credentialType").asText())
+                .isEqualTo("MQTT_PASSWORD");
+        assertThat(root.get("deviceCredentials").get("items").get(0).get("revokedAt").isNull()).isTrue();
+        assertThat(root.get("recordCounts").get("device_credentials").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("devices").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("support_tickets").asLong()).isEqualTo(1);
         assertThat(root.get("invoices").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("invoices").get("items").get(0).get("paidAmount").asText()).isNotEqualTo("0");
         assertThat(root.get("workOrders").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("workOrders").get("items").get(0).get("status").asText()).isEqualTo("SCHEDULED");
+        assertThat(new java.math.BigDecimal(
+                        root.get("workOrders").get("items").get(0).get("siteLatitude").asText()))
+                .isEqualByComparingTo("9.030");
+        assertThat(root.get("workOrders").get("items").get(0).get("siteLocationSource").asText())
+                .isEqualTo("FIELD_SURVEY");
         assertThat(root.get("paymentTransactions").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("paymentTransactions").get("items").get(0).get("providerReference").asText())
                 .isEqualTo("RCPT-EXP-1");
@@ -1090,7 +1143,13 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .anySatisfy(item -> {
                     assertThat(item.get("name").asText()).isEqualTo("Export GIS asset");
                     assertThat(item.get("geometryType").asText()).isEqualTo("POINT");
-                });
+                })
+                .anySatisfy(item -> assertThat(item.get("linkedDeviceId").asText())
+                        .isEqualTo(deviceId.toString()))
+                .anySatisfy(item -> assertThat(item.get("linkedWorkOrderId").asText())
+                        .isEqualTo(workOrderId.toString()))
+                .anySatisfy(item -> assertThat(item.get("linkedServiceConnectionId").asText())
+                        .isEqualTo(connectionId.toString()));
         assertThat(root.get("recordCounts").get("geographic_assets").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("stockMovements").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("stockMovements").get("items"))

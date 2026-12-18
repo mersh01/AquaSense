@@ -68,6 +68,7 @@ public class TenantDataExportService {
                 loadMeterReadings(limited),
                 loadTariffRules(limited),
                 loadDeviceInstallations(limited),
+                loadDeviceCredentials(limited),
                 loadPaymentAllocations(limited),
                 loadFinancialLedgerEntries(limited),
                 loadServiceConnectionStatusHistory(limited),
@@ -278,7 +279,8 @@ public class TenantDataExportService {
         List<TenantDataExport.DeviceExport> items = jdbc.query(
                 """
                         SELECT id, device_model_id, serial_number, external_device_id, status,
-                               firmware_version, last_seen_at
+                               firmware_version, last_seen_at, install_latitude, install_longitude,
+                               install_location_source, install_location_accuracy_meters
                         FROM devices
                         WHERE tenant_id = :tenantId
                         ORDER BY serial_number
@@ -295,7 +297,11 @@ public class TenantDataExportService {
                                 rs.getString("firmware_version"),
                                 rs.getTimestamp("last_seen_at") != null
                                         ? rs.getTimestamp("last_seen_at").toInstant()
-                                        : null));
+                                        : null,
+                                rs.getBigDecimal("install_latitude"),
+                                rs.getBigDecimal("install_longitude"),
+                                rs.getString("install_location_source"),
+                                rs.getBigDecimal("install_location_accuracy_meters")));
         return collection(total, items);
     }
 
@@ -378,7 +384,9 @@ public class TenantDataExportService {
         long total = countTable("work_orders", params.getValue("tenantId"));
         List<TenantDataExport.WorkOrderExport> items = jdbc.query(
                 """
-                        SELECT id, maintenance_request_id, organization_unit_id, status, scheduled_at
+                        SELECT id, maintenance_request_id, organization_unit_id, status, scheduled_at,
+                               site_latitude, site_longitude, site_location_source,
+                               site_location_accuracy_meters
                         FROM work_orders
                         WHERE tenant_id = :tenantId
                         ORDER BY created_at NULLS LAST, id
@@ -393,7 +401,11 @@ public class TenantDataExportService {
                                 rs.getString("status"),
                                 rs.getTimestamp("scheduled_at") != null
                                         ? rs.getTimestamp("scheduled_at").toInstant()
-                                        : null));
+                                        : null,
+                                rs.getBigDecimal("site_latitude"),
+                                rs.getBigDecimal("site_longitude"),
+                                rs.getString("site_location_source"),
+                                rs.getBigDecimal("site_location_accuracy_meters")));
         return collection(total, items);
     }
 
@@ -674,6 +686,30 @@ public class TenantDataExportService {
                                         ? rs.getTimestamp("removed_at").toInstant()
                                         : null,
                                 rs.getString("installation_status")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.DeviceCredentialExport> loadDeviceCredentials(
+            MapSqlParameterSource params) {
+        long total = countTable("device_credentials", params.getValue("tenantId"));
+        List<TenantDataExport.DeviceCredentialExport> items = jdbc.query(
+                """
+                        SELECT id, device_id, credential_type, created_at, revoked_at
+                        FROM device_credentials
+                        WHERE tenant_id = :tenantId
+                        ORDER BY created_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.DeviceCredentialExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("device_id", UUID.class),
+                                rs.getString("credential_type"),
+                                rs.getTimestamp("created_at").toInstant(),
+                                rs.getTimestamp("revoked_at") != null
+                                        ? rs.getTimestamp("revoked_at").toInstant()
+                                        : null));
         return collection(total, items);
     }
 
@@ -1575,6 +1611,7 @@ public class TenantDataExportService {
                         "tenant_settings",
                         "devices",
                         "device_installations",
+                        "device_credentials",
                         "service_connections",
                         "service_connection_status_history",
                         "invoices",

@@ -1,0 +1,193 @@
+"use client";
+
+import { SearchableSelect, type SelectOption } from "@/components/shared/searchable-select";
+import { cn } from "@/lib/utils";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Controller, useForm, type DefaultValues, type FieldValues, type Path, type Resolver } from "react-hook-form";
+import type { z } from "zod";
+
+export type DynamicFieldType =
+  | "text"
+  | "number"
+  | "textarea"
+  | "select"
+  | "searchable-select"
+  | "checkbox"
+  | "date"
+  | "datetime";
+
+export type DynamicFieldConfig<TName extends string = string> = {
+  name: TName;
+  label: string;
+  type: DynamicFieldType;
+  placeholder?: string;
+  description?: string;
+  options?: SelectOption[];
+  step?: string;
+  min?: number;
+  max?: number;
+  rows?: number;
+  colSpan?: 1 | 2;
+  disabled?: boolean;
+};
+
+export type DynamicFormProps<TValues extends FieldValues> = {
+  schema: z.ZodType<TValues>;
+  fields: DynamicFieldConfig<Extract<keyof TValues, string>>[];
+  defaultValues?: DefaultValues<TValues>;
+  onSubmit: (values: TValues) => Promise<void> | void;
+  submitLabel?: string;
+  busy?: boolean;
+  error?: string | null;
+  columns?: 1 | 2;
+  className?: string;
+};
+
+export function DynamicForm<TValues extends FieldValues>({
+  schema,
+  fields,
+  defaultValues,
+  onSubmit,
+  submitLabel = "Save",
+  busy = false,
+  error = null,
+  columns = 2,
+  className,
+}: DynamicFormProps<TValues>) {
+  const {
+    register,
+    control,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<TValues>({
+    resolver: zodResolver(schema as Parameters<typeof zodResolver>[0]) as unknown as Resolver<TValues>,
+    defaultValues,
+  });
+
+  const submitting = busy || isSubmitting;
+
+  return (
+    <form
+      onSubmit={(e) => void handleSubmit(onSubmit)(e)}
+      className={cn("space-y-4", className)}
+    >
+      <div
+        className={cn(
+          "grid gap-3",
+          columns === 2 ? "sm:grid-cols-2" : "grid-cols-1",
+        )}
+      >
+        {fields.map((field) => {
+          const fieldError = errors[field.name]?.message as string | undefined;
+          const spanClass = field.colSpan === 2 && columns === 2 ? "sm:col-span-2" : "";
+          const fieldPath = field.name as unknown as Path<TValues>;
+
+          if (field.type === "checkbox") {
+            return (
+              <div key={field.name} className={cn("flex items-start gap-2 pt-1", spanClass)}>
+                <input
+                  id={field.name}
+                  type="checkbox"
+                  disabled={field.disabled || submitting}
+                  {...register(fieldPath)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-sky-700 focus:ring-sky-500"
+                />
+                <div>
+                  <label htmlFor={field.name} className="text-sm font-medium text-slate-800">
+                    {field.label}
+                  </label>
+                  {field.description ? (
+                    <p className="text-xs text-slate-500">{field.description}</p>
+                  ) : null}
+                  {fieldError ? <p className="text-xs text-rose-600">{fieldError}</p> : null}
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div key={field.name} className={spanClass}>
+              <label htmlFor={field.name} className="block text-xs font-medium text-slate-700">
+                {field.label}
+              </label>
+              {field.type === "textarea" ? (
+                <textarea
+                  id={field.name}
+                  rows={field.rows ?? 3}
+                  disabled={field.disabled || submitting}
+                  placeholder={field.placeholder}
+                  {...register(fieldPath)}
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:bg-slate-100"
+                />
+              ) : field.type === "select" ? (
+                <select
+                  id={field.name}
+                  disabled={field.disabled || submitting}
+                  {...register(fieldPath)}
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:bg-slate-100"
+                >
+                  <option value="">{field.placeholder ?? "— Select —"}</option>
+                  {(field.options ?? []).map((opt) => (
+                    <option key={opt.value} value={opt.value} disabled={opt.disabled}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              ) : field.type === "searchable-select" ? (
+                <div className="mt-1">
+                  <Controller
+                    control={control}
+                    name={fieldPath}
+                    render={({ field: ctrl }) => (
+                      <SearchableSelect
+                        options={field.options ?? []}
+                        value={(ctrl.value as string | null) ?? null}
+                        onChange={(val) => ctrl.onChange(val ?? "")}
+                        placeholder={field.placeholder}
+                        disabled={field.disabled || submitting}
+                      />
+                    )}
+                  />
+                </div>
+              ) : (
+                <input
+                  id={field.name}
+                  type={field.type === "datetime" ? "datetime-local" : field.type}
+                  step={field.step}
+                  min={field.min}
+                  max={field.max}
+                  disabled={field.disabled || submitting}
+                  placeholder={field.placeholder}
+                  {...register(fieldPath, {
+                    valueAsNumber: field.type === "number",
+                  })}
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:bg-slate-100"
+                />
+              )}
+              {field.description ? (
+                <p className="mt-1 text-xs text-slate-500">{field.description}</p>
+              ) : null}
+              {fieldError ? <p className="mt-1 text-xs text-rose-600">{fieldError}</p> : null}
+            </div>
+          );
+        })}
+      </div>
+
+      {error ? (
+        <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={submitting}
+          className="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-800 disabled:opacity-50"
+        >
+          {submitting ? "Saving..." : submitLabel}
+        </button>
+      </div>
+    </form>
+  );
+}

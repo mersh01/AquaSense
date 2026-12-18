@@ -54,8 +54,13 @@ export async function listAlerts(
   tenantId: string,
   status?: string,
   severity?: string,
+  page = 0,
+  size = 20,
 ): Promise<PagedAlerts> {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({
+    page: String(page),
+    size: String(size),
+  });
   if (status) params.set("status", status);
   if (severity) params.set("severity", severity);
   const qs = params.toString();

@@ -193,6 +193,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void deviceCredentialsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID deviceA = registerDeviceReturningId(tenantA, "SN-CRED-A", "mqtt/rls/cred/a");
+        UUID deviceB = registerDeviceReturningId(tenantB, "SN-CRED-B", "mqtt/rls/cred/b");
+        provisionDeviceCredential(tenantA, deviceA);
+        provisionDeviceCredential(tenantB, deviceB);
+
+        assertThat(countDeviceCredentialsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countDeviceCredentialsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countDeviceCredentialsAsAppUser(null)).isZero();
+    }
+
+    @Test
     void deviceInstallationsTableIsolatedUnderAquasenseAppRole() throws Exception {
         CustomerConnectionIds idsA = createServiceConnectionReturningIds(tenantA, tenantALevelId, "INST-A");
         CustomerConnectionIds idsB = createServiceConnectionReturningIds(tenantB, tenantBLevelId, "INST-B");
@@ -537,6 +549,16 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void paymentStatementLinesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        importPaymentStatementBatch(tenantA, "STMT-LN-A");
+        importPaymentStatementBatch(tenantB, "STMT-LN-B");
+
+        assertThat(countPaymentStatementLinesAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countPaymentStatementLinesAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countPaymentStatementLinesAsAppUser(null)).isZero();
+    }
+
+    @Test
     void inventorySerialUnitsTableIsolatedUnderAquasenseAppRole() throws Exception {
         UUID orgA = createOrganizationUnit(tenantA, tenantALevelId, "Serial org A", "SRL-A");
         UUID orgB = createOrganizationUnit(tenantB, tenantBLevelId, "Serial org B", "SRL-B");
@@ -597,6 +619,16 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(countBillingBulkIssuanceJobsAsAppUser(tenantA)).isEqualTo(1);
         assertThat(countBillingBulkIssuanceJobsAsAppUser(tenantB)).isEqualTo(1);
         assertThat(countBillingBulkIssuanceJobsAsAppUser(null)).isZero();
+    }
+
+    @Test
+    void billingBulkIssuanceJobResultsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        createBulkIssuanceJobWithResults(tenantA, tenantALevelId, "BJR-A");
+        createBulkIssuanceJobWithResults(tenantB, tenantBLevelId, "BJR-B");
+
+        assertThat(countBillingBulkIssuanceJobResultsAsAppUser(tenantA)).isGreaterThanOrEqualTo(1);
+        assertThat(countBillingBulkIssuanceJobResultsAsAppUser(tenantB)).isGreaterThanOrEqualTo(1);
+        assertThat(countBillingBulkIssuanceJobResultsAsAppUser(null)).isZero();
     }
 
     @Test
@@ -886,6 +918,24 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 .andReturn();
         return UUID.fromString(
                 objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void provisionDeviceCredential(UUID tenantId, UUID deviceId) throws Exception {
+        mockMvc.perform(post("/api/v1/devices/{deviceId}/credentials", deviceId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+    }
+
+    private int countDeviceCredentialsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM device_credentials")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
     }
 
     private UUID installDeviceReturningId(UUID tenantId, UUID deviceId, UUID serviceConnectionId) throws Exception {
@@ -1743,6 +1793,93 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 return rs.getInt(1);
             }
         }
+    }
+
+    private int countBillingBulkIssuanceJobResultsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM billing_bulk_issuance_job_results")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private void createBulkIssuanceJobWithResults(UUID tenantId, UUID levelId, String tag) throws Exception {
+        CustomerConnectionIds connectionIds = createServiceConnectionReturningIds(tenantId, levelId, "BULK-" + tag);
+        String externalDeviceId = "mqtt/rls/bulk/" + tag.toLowerCase();
+        MvcResult device = mockMvc.perform(post("/api/v1/devices")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceModelId": "%s",
+                                  "serialNumber": "SN-BULK-%s",
+                                  "externalDeviceId": "%s"
+                                }
+                                """
+                                .formatted(SEED_DEVICE_MODEL_ID, tag, externalDeviceId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID deviceId = UUID.fromString(
+                objectMapper.readTree(device.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(post("/api/v1/device-installations")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceId": "%s",
+                                  "serviceConnectionId": "%s"
+                                }
+                                """
+                                .formatted(deviceId, connectionIds.connectionId())))
+                .andExpect(status().isCreated());
+
+        MvcResult period = mockMvc.perform(post("/api/v1/billing-periods")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Bulk RLS Period %s",
+                                  "startDate": "2026-11-01",
+                                  "endDate": "2026-11-30"
+                                }
+                                """
+                                .formatted(tag)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID billingPeriodId = UUID.fromString(
+                objectMapper.readTree(period.getResponse().getContentAsString()).get("id").asText());
+
+        UUID tariffPlanId = createTariffPlanReturningId(tenantId, "BULK-" + tag);
+
+        ingestReading(tenantId, externalDeviceId, "bulk-" + tag + "-1", 3, Instant.parse("2026-11-01T10:00:00Z"));
+        ingestReading(tenantId, externalDeviceId, "bulk-" + tag + "-2", 7, Instant.parse("2026-11-20T10:00:00Z"));
+
+        mockMvc.perform(post("/api/v1/billing/bulk-issuance-jobs")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "tariffPlanId": "%s",
+                                  "billingPeriodId": "%s",
+                                  "pageSize": 50,
+                                  "maxConnections": 100
+                                }
+                                """
+                                .formatted(tariffPlanId, billingPeriodId)))
+                .andExpect(status().isCreated());
     }
 
     private String createBillingPeriod(UUID tenantId, String name) throws Exception {
@@ -2904,6 +3041,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
             try (ResultSet rs = connection
                     .createStatement()
                     .executeQuery("SELECT count(*) FROM payment_statement_batches")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countPaymentStatementLinesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM payment_statement_lines")) {
                 rs.next();
                 return rs.getInt(1);
             }

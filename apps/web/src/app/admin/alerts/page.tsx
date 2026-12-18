@@ -1,6 +1,17 @@
 "use client";
 
 import {
+  AuditTimeline,
+  ConfirmationDialog,
+  DataTable,
+  DetailDrawer,
+  DynamicForm,
+  StatisticsCard,
+  StatusBadge,
+  type DynamicFieldConfig,
+  type TimelineEvent,
+} from "@/components/shared";
+import {
   acknowledgeAlert,
   escalateAlert,
   getAlertHistory,
@@ -10,327 +21,351 @@ import {
   type AlertHistoryEntry,
   type OperationalAlert,
 } from "@/lib/api/alerts";
-import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
-import { hasPermission, Permission } from "@/lib/permissions";
-import { useCallback, useEffect, useState } from "react";
+import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
+import { Permission } from "@/lib/permissions";
+import { formatDateTime } from "@/lib/utils";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
+import { BellRing, Plus } from "lucide-react";
+import { useState } from "react";
+import { z } from "zod";
+
+const raiseAlertSchema = z.object({
+  alertType: z.enum(["POTENTIAL_LEAK", "HIGH_CONSUMPTION", "DEVICE_OFFLINE", "LOW_STOCK", "OPERATIONAL"]),
+  severity: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
+  title: z.string().trim().min(2, "Title is required").max(200),
+  dedupeKey: z.string().max(150).optional(),
+  description: z.string().max(1000).optional(),
+});
 
 export default function AlertsAdminPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
-  const [visible, setVisible] = useState(true);
-  const [canCreate, setCanCreate] = useState(false);
-  const [canManage, setCanManage] = useState(false);
-  const [alerts, setAlerts] = useState<OperationalAlert[]>([]);
+  const tenantId = useActiveTenantId();
+  const { can } = useTenantPermissions(tenantId);
+  const queryClient = useQueryClient();
+
   const [statusFilter, setStatusFilter] = useState("");
   const [severityFilter, setSeverityFilter] = useState("");
-  const [selectedHistory, setSelectedHistory] = useState<{
+  const [createOpen, setCreateOpen] = useState(false);
+  const [resolveTarget, setResolveTarget] = useState<OperationalAlert | null>(null);
+  const [historyDrawer, setHistoryDrawer] = useState<{
     alert: OperationalAlert;
     entries: AlertHistoryEntry[];
   } | null>(null);
-
-  const [alertType, setAlertType] = useState("POTENTIAL_LEAK");
-  const [severity, setSeverity] = useState("HIGH");
-  const [dedupeKey, setDedupeKey] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(
-    async (activeTenantId: string) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const permissions = await fetchCurrentUserPermissions(activeTenantId).catch(() => null);
-        const canRead =
-          permissions === null || hasPermission(permissions.permissionCodes, Permission.alertRead);
-        setVisible(canRead);
-        setCanCreate(
-          permissions === null || hasPermission(permissions.permissionCodes, Permission.alertCreate),
-        );
-        setCanManage(
-          permissions === null || hasPermission(permissions.permissionCodes, Permission.alertManage),
-        );
-        if (!canRead) return;
-        const page = await listAlerts(activeTenantId, statusFilter, severityFilter);
-        setAlerts(page.content);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Failed to load alerts");
-      } finally {
-        setLoading(false);
-      }
+  const canRead = !tenantId || can(Permission.alertRead);
+  const canCreate = can(Permission.alertCreate);
+  const canManage = can(Permission.alertManage);
+
+  const alertsQuery = useQuery({
+    queryKey: ["alerts", tenantId, statusFilter, severityFilter],
+    queryFn: () => listAlerts(tenantId!, statusFilter, severityFilter, 0, 100),
+    enabled: Boolean(tenantId) && canRead,
+  });
+
+  const alerts = alertsQuery.data?.content ?? [];
+
+  const raiseMutation = useMutation({
+    mutationFn: (values: z.infer<typeof raiseAlertSchema>) =>
+      raiseAlert(tenantId!, {
+        alertType: values.alertType,
+        severity: values.severity,
+        title: values.title,
+        dedupeKey: values.dedupeKey?.trim() || undefined,
+        description: values.description?.trim() || undefined,
+      }),
+    onSuccess: async () => {
+      setCreateOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["alerts", tenantId] });
+      await queryClient.invalidateQueries({ queryKey: ["open-alerts-bell", tenantId] });
     },
-    [statusFilter, severityFilter],
-  );
+  });
 
-  useEffect(() => {
-    const sync = () => {
-      const current = getDevTenantId();
-      setTenantId(current);
-      if (current) {
-        void load(current);
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load]);
+  const ackMutation = useMutation({
+    mutationFn: (id: string) => acknowledgeAlert(tenantId!, id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["alerts", tenantId] });
+      await queryClient.invalidateQueries({ queryKey: ["open-alerts-bell", tenantId] });
+    },
+  });
 
-  async function handleRaise(e: React.FormEvent) {
-    e.preventDefault();
-    if (!tenantId || !title.trim()) return;
-    setError(null);
-    try {
-      await raiseAlert(tenantId, {
-        alertType,
-        severity,
-        dedupeKey: dedupeKey.trim() || undefined,
-        title: title.trim(),
-        description: description.trim() || undefined,
-      });
-      setTitle("");
-      setDescription("");
-      setDedupeKey("");
-      await load(tenantId);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to raise alert");
-    }
-  }
+  const escalateMutation = useMutation({
+    mutationFn: (id: string) => escalateAlert(tenantId!, id, "Escalated by operator"),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["alerts", tenantId] });
+    },
+  });
 
-  async function handleAction(
-    alertId: string,
-    action: "acknowledge" | "escalate" | "resolve",
-  ) {
-    if (!tenantId) return;
-    setError(null);
-    try {
-      if (action === "acknowledge") {
-        await acknowledgeAlert(tenantId, alertId, "Acknowledged from console");
-      } else if (action === "escalate") {
-        await escalateAlert(tenantId, alertId, "Escalated from console");
-      } else {
-        await resolveAlert(tenantId, alertId, "Resolved from console");
-      }
-      await load(tenantId);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Action failed");
-    }
-  }
+  const resolveMutation = useMutation({
+    mutationFn: ({ id, notes }: { id: string; notes: string }) => resolveAlert(tenantId!, id, notes),
+    onSuccess: async () => {
+      setResolveTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ["alerts", tenantId] });
+      await queryClient.invalidateQueries({ queryKey: ["open-alerts-bell", tenantId] });
+    },
+  });
 
-  async function handleViewHistory(alert: OperationalAlert) {
+  async function openHistory(alert: OperationalAlert) {
     if (!tenantId) return;
     try {
       const entries = await getAlertHistory(tenantId, alert.id);
-      setSelectedHistory({ alert, entries });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load history");
+      setHistoryDrawer({ alert, entries });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load alert history");
     }
   }
 
-  if (!visible) {
-    return <p className="text-sm text-slate-600">You do not have permission to view alerts.</p>;
-  }
+  const columns: ColumnDef<OperationalAlert, unknown>[] = [
+    {
+      accessorKey: "title",
+      header: "Alert",
+      cell: ({ row }) => (
+        <div>
+          <p className="font-medium text-slate-900">{row.original.title}</p>
+          <p className="font-mono text-[11px] text-slate-500">
+            {row.original.alertType} · ×{row.original.occurrenceCount}
+          </p>
+        </div>
+      ),
+    },
+    {
+      accessorKey: "severity",
+      header: "Severity",
+      cell: ({ row }) => <StatusBadge status={row.original.severity} />,
+    },
+    {
+      accessorKey: "status",
+      header: "Status",
+      cell: ({ row }) => <StatusBadge status={row.original.status} />,
+    },
+    {
+      accessorKey: "lastOccurredAt",
+      header: "Last Seen",
+      cell: ({ row }) => (
+        <span className="text-xs text-slate-600">{formatDateTime(row.original.lastOccurredAt)}</span>
+      ),
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      enableSorting: false,
+      cell: ({ row }) => {
+        const alert = row.original;
+        return (
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => void openHistory(alert)}
+              className="text-sky-700 hover:underline"
+            >
+              History
+            </button>
+            {canManage && alert.status !== "RESOLVED" ? (
+              <>
+                {alert.status === "OPEN" ? (
+                  <button
+                    type="button"
+                    onClick={() => ackMutation.mutate(alert.id)}
+                    className="text-amber-700 hover:underline"
+                  >
+                    Acknowledge
+                  </button>
+                ) : null}
+                {alert.status !== "ESCALATED" ? (
+                  <button
+                    type="button"
+                    onClick={() => escalateMutation.mutate(alert.id)}
+                    className="text-rose-700 hover:underline"
+                  >
+                    Escalate
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setResolveTarget(alert)}
+                  className="text-emerald-700 hover:underline"
+                >
+                  Resolve
+                </button>
+              </>
+            ) : null}
+          </div>
+        );
+      },
+    },
+  ];
+
+  const raiseFields: DynamicFieldConfig<keyof z.infer<typeof raiseAlertSchema>>[] = [
+    {
+      name: "alertType",
+      label: "Alert Type",
+      type: "select",
+      options: [
+        { value: "POTENTIAL_LEAK", label: "Potential Leak" },
+        { value: "HIGH_CONSUMPTION", label: "High Consumption" },
+        { value: "DEVICE_OFFLINE", label: "Device Offline" },
+        { value: "LOW_STOCK", label: "Low Stock" },
+        { value: "OPERATIONAL", label: "Operational" },
+      ],
+    },
+    {
+      name: "severity",
+      label: "Severity",
+      type: "select",
+      options: [
+        { value: "LOW", label: "LOW" },
+        { value: "MEDIUM", label: "MEDIUM" },
+        { value: "HIGH", label: "HIGH" },
+        { value: "CRITICAL", label: "CRITICAL" },
+      ],
+    },
+    { name: "title", label: "Title", type: "text", colSpan: 2, placeholder: "Brief summary" },
+    {
+      name: "dedupeKey",
+      label: "Dedupe Key (optional)",
+      type: "text",
+      colSpan: 2,
+      placeholder: "e.g. leak:device-uuid",
+    },
+    { name: "description", label: "Description", type: "textarea", colSpan: 2 },
+  ];
+
+  const timelineEvents: TimelineEvent[] = (historyDrawer?.entries ?? []).map((entry) => ({
+    id: entry.id,
+    timestamp: entry.createdAt,
+    title: entry.action,
+    status: entry.toStatus,
+    detail: entry.notes,
+  }));
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Operational Alerts</h1>
-        <p className="text-sm text-slate-600">
-          Monitor, deduplicate, acknowledge, escalate, and resolve telemetry and operational exceptions.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Operational Alerts
+          </h1>
+          <p className="text-sm text-slate-600">
+            Deduplicated telemetry, leak, and operational exceptions with full lifecycle history.
+          </p>
+        </div>
+        {tenantId && canCreate ? (
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800"
+          >
+            <Plus className="h-4 w-4" />
+            Raise Alert
+          </button>
+        ) : null}
       </div>
 
-      {error && (
-        <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-          {error}
-        </div>
-      )}
+      {!tenantId ? (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Select a tenant in the header to view operational alerts.
+        </p>
+      ) : null}
 
-      {canCreate && tenantId && (
-        <form
-          onSubmit={(e) => void handleRaise(e)}
-          className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-3"
-        >
-          <h2 className="text-base font-medium text-slate-900">Raise Alert</h2>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <select
-              value={alertType}
-              onChange={(e) => setAlertType(e.target.value)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            >
-              <option value="POTENTIAL_LEAK">POTENTIAL_LEAK</option>
-              <option value="HIGH_CONSUMPTION">HIGH_CONSUMPTION</option>
-              <option value="DEVICE_OFFLINE">DEVICE_OFFLINE</option>
-              <option value="INGESTION_FAILURE">INGESTION_FAILURE</option>
-              <option value="LOW_STOCK">LOW_STOCK</option>
-              <option value="OPERATIONAL">OPERATIONAL</option>
-            </select>
-            <select
-              value={severity}
-              onChange={(e) => setSeverity(e.target.value)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            >
-              <option value="LOW">LOW</option>
-              <option value="MEDIUM">MEDIUM</option>
-              <option value="HIGH">HIGH</option>
-              <option value="CRITICAL">CRITICAL</option>
-            </select>
-            <input
-              type="text"
-              value={dedupeKey}
-              onChange={(e) => setDedupeKey(e.target.value)}
-              placeholder="Dedupe key (optional)"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+      {error ? <p className="text-sm text-rose-700">{error}</p> : null}
+
+      {tenantId && canRead ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <StatisticsCard
+              label="Total Shown"
+              value={alerts.length}
+              icon={<BellRing className="h-4 w-4" />}
             />
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Alert title"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            <StatisticsCard
+              label="Open"
+              value={alerts.filter((a) => a.status === "OPEN").length}
+              tone="amber"
+            />
+            <StatisticsCard
+              label="Critical / High"
+              value={alerts.filter((a) => a.severity === "CRITICAL" || a.severity === "HIGH").length}
+              tone="rose"
             />
           </div>
-          <div className="flex gap-3">
-            <input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Description (optional)"
-              className="flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <button
-              type="submit"
-              className="rounded-md bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
-            >
-              Raise Alert
-            </button>
-          </div>
-        </form>
-      )}
 
-      <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-medium text-slate-900">Alerts</h2>
-          <div className="flex gap-2">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-md border border-slate-300 px-2.5 py-1 text-sm"
-            >
-              <option value="">All statuses</option>
-              <option value="OPEN">OPEN</option>
-              <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
-              <option value="ESCALATED">ESCALATED</option>
-              <option value="RESOLVED">RESOLVED</option>
-            </select>
-            <select
-              value={severityFilter}
-              onChange={(e) => setSeverityFilter(e.target.value)}
-              className="rounded-md border border-slate-300 px-2.5 py-1 text-sm"
-            >
-              <option value="">All severities</option>
-              <option value="LOW">LOW</option>
-              <option value="MEDIUM">MEDIUM</option>
-              <option value="HIGH">HIGH</option>
-              <option value="CRITICAL">CRITICAL</option>
-            </select>
-          </div>
-        </div>
+          <DataTable
+            data={alerts}
+            columns={columns}
+            loading={alertsQuery.isLoading}
+            searchPlaceholder="Filter alerts..."
+            toolbarExtra={
+              <>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                >
+                  <option value="">All statuses</option>
+                  <option value="OPEN">OPEN</option>
+                  <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
+                  <option value="ESCALATED">ESCALATED</option>
+                  <option value="RESOLVED">RESOLVED</option>
+                </select>
+                <select
+                  value={severityFilter}
+                  onChange={(e) => setSeverityFilter(e.target.value)}
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                >
+                  <option value="">All severities</option>
+                  <option value="CRITICAL">CRITICAL</option>
+                  <option value="HIGH">HIGH</option>
+                  <option value="MEDIUM">MEDIUM</option>
+                  <option value="LOW">LOW</option>
+                </select>
+              </>
+            }
+          />
+        </>
+      ) : null}
 
-        {loading ? (
-          <p className="text-sm text-slate-500">Loading alerts...</p>
-        ) : alerts.length === 0 ? (
-          <p className="text-sm text-slate-500">No alerts match the current filter.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead>
-                <tr className="text-left text-slate-500">
-                  <th className="py-2 pr-4">Title</th>
-                  <th className="py-2 pr-4">Type</th>
-                  <th className="py-2 pr-4">Severity</th>
-                  <th className="py-2 pr-4">Status</th>
-                  <th className="py-2 pr-4">Count</th>
-                  <th className="py-2">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {alerts.map((a) => (
-                  <tr key={a.id}>
-                    <td className="py-2 pr-4 font-medium text-slate-900">{a.title}</td>
-                    <td className="py-2 pr-4">{a.alertType}</td>
-                    <td className="py-2 pr-4">{a.severity}</td>
-                    <td className="py-2 pr-4">{a.status}</td>
-                    <td className="py-2 pr-4">{a.occurrenceCount}</td>
-                    <td className="py-2 flex flex-wrap gap-2">
-                      {canManage && a.status === "OPEN" && (
-                        <button
-                          type="button"
-                          onClick={() => void handleAction(a.id, "acknowledge")}
-                          className="text-sky-700 hover:underline"
-                        >
-                          Acknowledge
-                        </button>
-                      )}
-                      {canManage && a.status !== "RESOLVED" && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => void handleAction(a.id, "escalate")}
-                            className="text-amber-700 hover:underline"
-                          >
-                            Escalate
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleAction(a.id, "resolve")}
-                            className="text-emerald-700 hover:underline"
-                          >
-                            Resolve
-                          </button>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => void handleViewHistory(a)}
-                        className="text-slate-600 hover:underline"
-                      >
-                        History
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <DetailDrawer
+        open={createOpen}
+        title="Raise Operational Alert"
+        onClose={() => setCreateOpen(false)}
+      >
+        <DynamicForm
+          schema={raiseAlertSchema}
+          fields={raiseFields}
+          defaultValues={{ alertType: "POTENTIAL_LEAK", severity: "HIGH" }}
+          onSubmit={async (values) => {
+            await raiseMutation.mutateAsync(values);
+          }}
+          busy={raiseMutation.isPending}
+          error={raiseMutation.error?.message ?? null}
+          submitLabel="Raise Alert"
+        />
+      </DetailDrawer>
 
-      {selectedHistory && (
-        <section className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-900">
-              History: {selectedHistory.alert.title}
-            </h3>
-            <button
-              type="button"
-              onClick={() => setSelectedHistory(null)}
-              className="text-xs text-slate-600 hover:underline"
-            >
-              Close
-            </button>
-          </div>
-          <ul className="space-y-1 text-xs text-slate-700">
-            {selectedHistory.entries.map((entry) => (
-              <li key={entry.id}>
-                <strong>{entry.action}</strong> ({entry.fromStatus ?? "—"} → {entry.toStatus ?? "—"})
-                {entry.notes ? `: ${entry.notes}` : ""}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <DetailDrawer
+        open={Boolean(historyDrawer)}
+        title={historyDrawer ? historyDrawer.alert.title : "Alert History"}
+        subtitle={historyDrawer?.alert.alertType}
+        onClose={() => setHistoryDrawer(null)}
+      >
+        <AuditTimeline events={timelineEvents} />
+      </DetailDrawer>
+
+      <ConfirmationDialog
+        open={Boolean(resolveTarget)}
+        title="Resolve Alert"
+        description={`Mark "${resolveTarget?.title ?? ""}" as resolved.`}
+        confirmLabel="Resolve"
+        requireReason
+        reasonLabel="Resolution notes"
+        busy={resolveMutation.isPending}
+        onCancel={() => setResolveTarget(null)}
+        onConfirm={(notes) => {
+          if (resolveTarget && notes) {
+            resolveMutation.mutate({ id: resolveTarget.id, notes });
+          }
+        }}
+      />
     </div>
   );
 }
