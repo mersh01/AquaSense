@@ -7,11 +7,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import com.aquasense.payment.api.PaymentSandboxCallbackAuthFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
@@ -48,12 +48,20 @@ public class OidcSecurityConfig {
     }
 
     @Bean
+    JwtAuthenticationConverter keycloakJwtAuthenticationConverter() {
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(new KeycloakJwtGrantedAuthoritiesConverter());
+        return converter;
+    }
+
+    @Bean
     SecurityFilterChain oidcSecurityFilterChain(
             HttpSecurity http,
             TenantContextFilter tenantContextFilter,
             PaymentSandboxCallbackAuthFilter paymentSandboxCallbackAuthFilter,
             CorsConfigurationSource oidcCorsConfigurationSource,
-            ObjectProvider<DevTenantMembershipAugmentationFilter> devTenantMembershipAugmentationFilter)
+            ObjectProvider<DevTenantMembershipAugmentationFilter> devTenantMembershipAugmentationFilter,
+            JwtAuthenticationConverter keycloakJwtAuthenticationConverter)
             throws Exception {
         http.cors(cors -> cors.configurationSource(oidcCorsConfigurationSource))
                 .csrf(csrf -> csrf.disable())
@@ -70,7 +78,8 @@ public class OidcSecurityConfig {
                         .requestMatchers(PaymentSandboxCallbackAuthFilter.SANDBOX_CALLBACK_PATH)
                         .permitAll()
                         .anyRequest().authenticated())
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+                .oauth2ResourceServer(oauth2 -> oauth2.jwt(
+                        jwt -> jwt.jwtAuthenticationConverter(keycloakJwtAuthenticationConverter)));
 
         http.addFilterBefore(paymentSandboxCallbackAuthFilter, BasicAuthenticationFilter.class);
 

@@ -73,7 +73,15 @@ Web (Auth.js — set in `.env`):
 
 When `AUTH_KEYCLOAK_ISSUER` is set, `/admin/*` requires sign-in; the BFF forwards the user access token to the backend. Without OIDC env vars, the web app keeps the dev basic-auth BFF (`AQUASENSE_API_USERNAME` / `AQUASENSE_API_PASSWORD`).
 
-Create a user in the Keycloak admin console, grant a tenant membership via `POST /api/v1/platform/tenants/{tenantId}/memberships` (platform operator), optionally with `"initialRoleCode": "TENANT_ADMIN"`.
+**Keycloak roles**
+
+- Create realm role **`PLATFORM_OPERATOR`** and assign it only to national platform operator accounts.
+- Utility staff need **tenant membership** in AquaSense (not `PLATFORM_OPERATOR`). A user may hold both roles; tenant APIs require **active membership** on the selected utility.
+- The backend maps Keycloak realm roles from JWT `realm_access.roles` to Spring authorities when the `oidc` profile is active (`KeycloakJwtGrantedAuthoritiesConverter`).
+
+**Grant utility access**
+
+Create a user in Keycloak, copy their user **ID**, then as platform operator grant membership via `POST /api/v1/platform/tenants/{tenantId}/memberships` or the web **Grant access** form on `/platform/tenants` with `"initialRoleCode": "TENANT_ADMIN"`.
 
 ## 6. Tests
 

@@ -10,6 +10,7 @@ import {
   updatePlatformTenantQuotas,
   rejectTenantLifecycleRequest,
   listPendingTenantLifecycleRequests,
+  grantPlatformTenantMembership,
   listPlatformTenants,
   setNationalReportingParticipant,
   suspendPlatformTenant,
@@ -37,6 +38,8 @@ export default function PlatformTenantsPage() {
   const [createCurrency, setCreateCurrency] = useState("ETB");
   const [creating, setCreating] = useState(false);
   const [workloadTenant, setWorkloadTenant] = useState<PlatformTenant | null>(null);
+  const [membershipTenant, setMembershipTenant] = useState<PlatformTenant | null>(null);
+  const [membershipSuccess, setMembershipSuccess] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -138,10 +141,16 @@ export default function PlatformTenantsPage() {
         </p>
         <h1 className="mt-2 text-2xl font-semibold text-slate-900">Platform tenants</h1>
         <p className="text-sm text-slate-600">
-          Requires platform operator credentials. Manage lifecycle and national reporting participation
-          without a tenant context.
+          Requires platform operator credentials. Create utilities, grant Keycloak users access to a
+          tenant (e.g. tenant administrator), and manage lifecycle without a tenant context.
         </p>
       </div>
+
+      {membershipSuccess ? (
+        <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+          {membershipSuccess}
+        </div>
+      ) : null}
 
       {loading && <p className="text-sm text-slate-500">Loading…</p>}
 
@@ -349,6 +358,14 @@ export default function PlatformTenantsPage() {
                         label="Quotas"
                         onClick={() => setWorkloadTenant(tenant)}
                       />
+                      <ActionButton
+                        disabled={actingId === tenant.id}
+                        label="Grant access"
+                        onClick={() => {
+                          setMembershipSuccess(null);
+                          setMembershipTenant(tenant);
+                        }}
+                      />
                     </div>
                   </td>
                 </tr>
@@ -363,6 +380,19 @@ export default function PlatformTenantsPage() {
           tenant={workloadTenant}
           onClose={() => setWorkloadTenant(null)}
           onError={(message) => setError(message)}
+        />
+      ) : null}
+
+      {membershipTenant ? (
+        <GrantTenantMembershipPanel
+          tenant={membershipTenant}
+          onClose={() => setMembershipTenant(null)}
+          onError={(message) => setError(message)}
+          onSuccess={(message) => {
+            setMembershipSuccess(message);
+            setMembershipTenant(null);
+            setError(null);
+          }}
         />
       ) : null}
 
@@ -439,6 +469,125 @@ function UsageLine({
       {label}: {used} / {formatLimit(limit)}
       {suffix}
     </div>
+  );
+}
+
+const INITIAL_TENANT_ROLES = [
+  { code: "TENANT_ADMIN", label: "Tenant administrator (full utility admin)" },
+  { code: "TENANT_MEMBER", label: "Tenant member (read-focused)" },
+  { code: "CUSTOMER_PORTAL", label: "Customer portal user" },
+  { code: "NATIONAL_REPORT_VIEWER", label: "National report viewer" },
+] as const;
+
+function GrantTenantMembershipPanel({
+  tenant,
+  onClose,
+  onError,
+  onSuccess,
+}: {
+  tenant: PlatformTenant;
+  onClose: () => void;
+  onError: (message: string) => void;
+  onSuccess: (message: string) => void;
+}) {
+  const [identityProviderId, setIdentityProviderId] = useState("");
+  const [email, setEmail] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [initialRoleCode, setInitialRoleCode] = useState("TENANT_ADMIN");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setSubmitting(true);
+    try {
+      const result = await grantPlatformTenantMembership(tenant.id, {
+        identityProviderId: identityProviderId.trim(),
+        email: email.trim(),
+        fullName: fullName.trim(),
+        initialRoleCode,
+      });
+      onSuccess(
+        `Granted ${initialRoleCode} on ${tenant.name} for user ${result.userId}. They can sign in and open /admin, then select this utility.`,
+      );
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Grant failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <section className="rounded-lg border border-sky-200 bg-sky-50/40 p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-medium text-slate-900">
+          Grant utility access — {tenant.name}{" "}
+          <span className="font-mono text-xs text-slate-500">{tenant.code}</span>
+        </h2>
+        <button type="button" className="text-xs text-sky-700 hover:underline" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <p className="mt-2 text-xs text-slate-600">
+        The person must already exist in Keycloak (realm <strong>aquasense</strong>). Copy their user{" "}
+        <strong>ID</strong> from Keycloak Admin → Users → user → Details. This links their sign-in to
+        this utility and assigns the initial application role.
+      </p>
+      <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => void submit(e)}>
+        <label className="block text-xs text-slate-600 sm:col-span-2">
+          Keycloak user ID (identity provider subject)
+          <input
+            required
+            value={identityProviderId}
+            onChange={(e) => setIdentityProviderId(e.target.value)}
+            placeholder="e.g. 500a3570-255d-486a-94c6-8947d34c1186"
+            className="mt-1 w-full rounded-md border border-slate-200 px-2 py-1.5 font-mono text-sm"
+          />
+        </label>
+        <label className="block text-xs text-slate-600">
+          Email
+          <input
+            required
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="mt-1 w-full rounded-md border border-slate-200 px-2 py-1.5 text-sm"
+          />
+        </label>
+        <label className="block text-xs text-slate-600">
+          Full name
+          <input
+            required
+            maxLength={200}
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            className="mt-1 w-full rounded-md border border-slate-200 px-2 py-1.5 text-sm"
+          />
+        </label>
+        <label className="block text-xs text-slate-600 sm:col-span-2">
+          Initial role
+          <select
+            value={initialRoleCode}
+            onChange={(e) => setInitialRoleCode(e.target.value)}
+            className="mt-1 w-full rounded-md border border-slate-200 px-2 py-1.5 text-sm"
+          >
+            {INITIAL_TENANT_ROLES.map((role) => (
+              <option key={role.code} value={role.code}>
+                {role.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="sm:col-span-2">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+          >
+            {submitting ? "Granting…" : "Grant membership"}
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }
 

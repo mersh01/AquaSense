@@ -70,7 +70,16 @@ class TenantMembershipAccessIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     @WithMockUser(username = SUBJECT, roles = "PLATFORM_OPERATOR")
-    void platformOperatorStillBlockedFromTenantOrganizationRoutes() throws Exception {
+    void platformOperatorWithMembershipCanAccessTenantOrganizationRoutes() throws Exception {
+        mockMvc.perform(get("/api/v1/organization-levels")
+                        .header("X-Tenant-ID", tenantId.toString()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(username = "platform-only-subject", roles = "PLATFORM_OPERATOR")
+    void platformOperatorWithoutMembershipCannotAccessTenantOrganizationRoutes() throws Exception {
+        userIdentityService.findOrCreate("platform-only-subject", "platform-only@example.com", "Platform Only");
         mockMvc.perform(get("/api/v1/organization-levels")
                         .header("X-Tenant-ID", tenantId.toString()))
                 .andExpect(status().isForbidden());

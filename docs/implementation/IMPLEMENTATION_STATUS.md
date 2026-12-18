@@ -11,6 +11,11 @@
 | 5 — Devices | **In progress** (core registry, install, credentials) |
 | 6 — Telemetry | **Started** — HTTP ingestion path (MQTT bridge deferred) |
 
+## Completed (latest backend slice)
+
+- **OIDC Keycloak roles (FR-IAM-001 partial):** `KeycloakJwtGrantedAuthoritiesConverter` + `OidcSecurityConfig` JWT authentication converter for `PLATFORM_OPERATOR` and realm roles.
+- **Tenant access for dual-role users (FR-TEN-003 partial):** platform operators with **active tenant membership** may use tenant APIs; platform-only accounts remain blocked from `/admin` business data (`OrganizationTenantAccessVerifier`; `TenantMembershipAccessIntegrationTest`).
+
 ## Completed (this iteration)
 
 - **Connection detail** (`/admin/connections/[id]`): installation + status history.
@@ -110,7 +115,7 @@
 - **Service-connection-to-map sync (FR-GIS-002 / FR-CUS-003 partial)**: `V061` connection service coordinates + `linked_service_connection_id`; `PATCH /api/v1/service-connections/{id}/service-location`; `POST /api/v1/gis/sync/service-connections/{id}` via `customer :: api`; web `/admin/connections/[id]` location + sync; `GisServiceConnectionMapSyncIntegrationTest`.
 - **GIS location auto-sync (FR-GIS-002 partial)**: `GeographicMapLinkLocationSavedEvent` on device/work-order/service-connection location save; `GisLocationAutoSyncListener` syncs when principal has `gis.asset.manage`; `GisLocationAutoSyncPermissionIntegrationTest`; manual sync endpoints retained.
 - **Platform tenant lifecycle maker-checker (FR-TEN-002 / FR-IAM-009 partial)**: `V062` lifecycle requests; `aquasense.platform.tenant-lifecycle.requires-approval`; `GET/POST /api/v1/platform/tenant-lifecycle-requests` approve/reject; self-approval blocked; `PlatformTenantLifecycleApprovalIntegrationTest`; web pending approvals on `/platform/tenants`.
-- **PostgreSQL RLS verification (KI-06 partial)**: `OrganizationRowLevelSecurityIntegrationTest` connects as `aquasense_app` and asserts tenant isolation across org/customer/device/support/alert/telemetry/billing/payment (`payment_allocations`, `payment_refunds`, `payment_refund_allocations`, `invoice_adjustments`, `customer_user_links`), audit (`audit_logs`), file, maintenance, inventory (locations, movements, balances), and GIS tables.
+- **PostgreSQL RLS verification (KI-06 partial)**: `OrganizationRowLevelSecurityIntegrationTest` connects as `aquasense_app` and asserts tenant isolation across org/customer/device/support/alert/telemetry/billing/payment (through `payment_reconciliations`), audit (`audit_logs`), file, maintenance (including `work_order_evidence_photos`), inventory, and GIS tables.
 - **Tenant workload read UI (FR-TEN-005 partial)**: web `/admin/workload` usage vs caps (`tenant.settings.read`); `TenantWorkloadControllerIntegrationTest` for tenant workload API isolation.
 - **Platform info lifecycle flag (FR-TEN-002 partial)**: `GET /api/v1/platform/info` exposes `tenantLifecycleRequiresApproval` for operator UX.
 - **Platform lifecycle reject (FR-TEN-002 partial)**: web reject action on pending requests at `/platform/tenants`.
@@ -135,7 +140,7 @@
 
 ## Next tasks (finishable in code; hardware/payment = configure later per OPEN_QUESTIONS)
 
-1. **IAM / web:** OIDC login path end-to-end (Auth.js + backend `oidc` profile); complete roles/ABAC coverage and tests.
+1. **IAM / web:** OIDC login path end-to-end (Auth.js + backend `oidc` profile + Keycloak realm role → `KeycloakJwtGrantedAuthoritiesConverter`); complete roles/ABAC coverage and tests.
 2. **Tenancy & data:** Extend tenant export (e.g. invoice line items, reading summaries); broaden KI-06 RLS; retention hooks without destructive delete until OQ-06.
 3. **Billing & ops:** Close PARTIAL/IN_PROGRESS RTM rows (imports, connection workflows, tariff customer class, bulk job hardening).
 4. **GIS:** PostGIS in Compose/CI (KI-09) while keeping lat/lon fallback in embedded tests.

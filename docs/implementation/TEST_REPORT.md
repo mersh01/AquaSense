@@ -7,6 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test -Dtest=OrganizationRowLevelSecurityIntegrationTest#paymentReconciliationsTableIsolatedUnderAquasenseAppRole,OrganizationRowLevelSecurityIntegrationTest#workOrderEvidencePhotosTableIsolatedUnderAquasenseAppRole` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, KI-06 RLS on `payment_reconciliations` + `work_order_evidence_photos`; FR-PAY-004 / FR-MNT-004) |
 | Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest,OrganizationRowLevelSecurityIntegrationTest#deviceCredentialsTableIsolatedUnderAquasenseAppRole,OrganizationRowLevelSecurityIntegrationTest#paymentStatementLinesTableIsolatedUnderAquasenseAppRole` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-TEN-004 export **v44** device credential metadata; KI-06 `device_credentials` + `payment_statement_lines` RLS) |
 | Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest,OrganizationRowLevelSecurityIntegrationTest#billingBulkIssuanceJobResultsTableIsolatedUnderAquasenseAppRole` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-TEN-004 export **v43** device install + work order site GIS; KI-06 `billing_bulk_issuance_job_results` RLS) |
 | Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-TEN-004 export **v42** service connection coordinates + FR-GIS-002) |

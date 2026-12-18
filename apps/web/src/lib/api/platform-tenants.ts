@@ -195,3 +195,39 @@ export async function rejectTenantLifecycleRequest(requestId: string): Promise<v
     throw new Error(`Failed to reject lifecycle request (${res.status})`);
   }
 }
+
+export type GrantPlatformMembershipInput = {
+  identityProviderId: string;
+  email: string;
+  fullName: string;
+  initialRoleCode: string;
+};
+
+export type PlatformMembershipResult = {
+  id: string;
+  tenantId: string;
+  userId: string;
+  status: string;
+};
+
+export async function grantPlatformTenantMembership(
+  tenantId: string,
+  input: GrantPlatformMembershipInput,
+): Promise<PlatformMembershipResult> {
+  const res = await platformFetch(`/${tenantId}/memberships`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    let detail = text;
+    try {
+      const json = JSON.parse(text) as { detail?: string; message?: string };
+      detail = json.detail ?? json.message ?? text;
+    } catch {
+      /* use raw text */
+    }
+    throw new Error(detail ? `${detail} (${res.status})` : `Failed to grant membership (${res.status})`);
+  }
+  return res.json() as Promise<PlatformMembershipResult>;
+}

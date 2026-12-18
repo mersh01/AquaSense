@@ -9,8 +9,19 @@ type AppShellProps = {
   children: ReactNode;
 };
 
+function isOidcEnabledForUi(): boolean {
+  const flag = process.env.NEXT_PUBLIC_OIDC_ENABLED;
+  if (flag === "true") {
+    return true;
+  }
+  if (flag === "false") {
+    return false;
+  }
+  return Boolean(process.env.NEXT_PUBLIC_AUTH_KEYCLOAK_ISSUER);
+}
+
 export function AppShell({ children }: AppShellProps) {
-  const oidcEnabled = Boolean(process.env.NEXT_PUBLIC_OIDC_ENABLED === "true");
+  const oidcEnabled = isOidcEnabledForUi();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   return (

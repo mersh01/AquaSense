@@ -559,6 +559,32 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void paymentReconciliationsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        createPaymentReconciliation(tenantA, tenantALevelId, "RECON-A", "10.00");
+        createPaymentReconciliation(tenantB, tenantBLevelId, "RECON-B", "11.00");
+
+        assertThat(countPaymentReconciliationsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countPaymentReconciliationsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countPaymentReconciliationsAsAppUser(null)).isZero();
+        assertThat(listPaymentReconciliationReferencesAsAppUser(tenantA)).containsExactly("STMT-RECON-A");
+        assertThat(listPaymentReconciliationReferencesAsAppUser(tenantB)).containsExactly("STMT-RECON-B");
+    }
+
+    @Test
+    void workOrderEvidencePhotosTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID workOrderA = createWorkOrder(tenantA, tenantALevelId, "PHOTO-A");
+        UUID workOrderB = createWorkOrder(tenantB, tenantBLevelId, "PHOTO-B");
+        recordWorkOrderEvidenceWithPhoto(tenantA, workOrderA, "RLS photo A");
+        recordWorkOrderEvidenceWithPhoto(tenantB, workOrderB, "RLS photo B");
+
+        assertThat(countWorkOrderEvidencePhotosAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countWorkOrderEvidencePhotosAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countWorkOrderEvidencePhotosAsAppUser(null)).isZero();
+        assertThat(listWorkOrderEvidencePhotoCaptionsAsAppUser(tenantA)).containsExactly("RLS photo A");
+        assertThat(listWorkOrderEvidencePhotoCaptionsAsAppUser(tenantB)).containsExactly("RLS photo B");
+    }
+
+    @Test
     void inventorySerialUnitsTableIsolatedUnderAquasenseAppRole() throws Exception {
         UUID orgA = createOrganizationUnit(tenantA, tenantALevelId, "Serial org A", "SRL-A");
         UUID orgB = createOrganizationUnit(tenantB, tenantBLevelId, "Serial org B", "SRL-B");
@@ -2982,6 +3008,28 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 .andExpect(status().isCreated());
     }
 
+    private void recordWorkOrderEvidenceWithPhoto(UUID tenantId, UUID workOrderId, String caption) throws Exception {
+        String storageUri = uploadStoredFileReturningUri(tenantId, "wo-photo-" + workOrderId + ".jpg");
+        mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "inspectionNotes": "RLS evidence photo",
+                                  "photos": [
+                                    {
+                                      "storageUri": "%s",
+                                      "caption": "%s"
+                                    }
+                                  ]
+                                }
+                                """
+                                .formatted(storageUri, caption)))
+                .andExpect(status().isCreated());
+    }
+
     private int countWorkOrderFieldEvidenceAsAppUser(UUID tenantId) throws Exception {
         try (Connection connection = appConnection()) {
             setTenantOnConnection(connection, tenantId);
@@ -3007,6 +3055,143 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return notes;
+        }
+    }
+
+    private int countWorkOrderEvidencePhotosAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM work_order_evidence_photos")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listWorkOrderEvidencePhotoCaptionsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> captions = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT caption FROM work_order_evidence_photos ORDER BY caption")) {
+                while (rs.next()) {
+                    captions.add(rs.getString(1));
+                }
+            }
+            return captions;
+        }
+    }
+
+    private void createPaymentReconciliation(UUID tenantId, UUID levelId, String tag, String amount) throws Exception {
+        CustomerConnectionIds connectionIds = createServiceConnectionReturningIds(tenantId, levelId, "PYREC-" + tag);
+        String providerReference = "PRV-" + tag;
+        String statementReference = "STMT-" + tag;
+        UUID paymentId = recordUnallocatedManualPayment(
+                tenantId, connectionIds.customerId(), providerReference, amount, "idem-" + tag.toLowerCase());
+        UUID batchId = importPaymentStatementBatchReturningId(tenantId, statementReference, providerReference, amount);
+        mockMvc.perform(post("/api/v1/payments/reconciliation/batches/{id}/match", batchId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/payments/{id}/reconcile", paymentId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "reconciliationReference": "%s",
+                                  "notes": "RLS reconciliation %s"
+                                }
+                                """
+                                .formatted(statementReference, tag)))
+                .andExpect(status().isOk());
+    }
+
+    private UUID recordUnallocatedManualPayment(
+            UUID tenantId, UUID customerId, String providerReference, String amount, String idempotencyKey)
+            throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/payments/manual")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerId": "%s",
+                                  "amount": %s,
+                                  "providerReference": "%s",
+                                  "idempotencyKey": "%s",
+                                  "receivedAt": "2026-08-15T10:00:00Z",
+                                  "allocations": []
+                                }
+                                """
+                                .formatted(customerId, amount, providerReference, idempotencyKey)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private UUID importPaymentStatementBatchReturningId(
+            UUID tenantId, String statementReference, String lineProviderReference, String lineAmount)
+            throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/payments/reconciliation/statements")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "provider": "MANUAL",
+                                  "statementReference": "%s",
+                                  "periodFrom": "2026-01-01",
+                                  "periodTo": "2026-01-31",
+                                  "lines": [
+                                    {
+                                      "providerReference": "%s",
+                                      "amount": %s,
+                                      "transactionAt": "2026-01-15T10:00:00Z"
+                                    }
+                                  ]
+                                }
+                                """
+                                .formatted(statementReference, lineProviderReference, lineAmount)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private int countPaymentReconciliationsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM payment_reconciliations")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listPaymentReconciliationReferencesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> refs = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery(
+                            "SELECT reconciliation_reference FROM payment_reconciliations ORDER BY reconciliation_reference")) {
+                while (rs.next()) {
+                    refs.add(rs.getString(1));
+                }
+            }
+            return refs;
         }
     }
 

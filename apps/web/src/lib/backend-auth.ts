@@ -12,9 +12,11 @@ function basicAuthHeader(): string | null {
 
 /** Prefers the signed-in user's OIDC access token; falls back to dev basic credentials. */
 export async function resolveBackendAuthorizationHeader(): Promise<string | null> {
-  const session = await auth();
-  if (session?.accessToken) {
-    return `Bearer ${session.accessToken}`;
+  if (process.env.AUTH_KEYCLOAK_ISSUER) {
+    const session = await auth();
+    if (session?.accessToken) {
+      return `Bearer ${session.accessToken}`;
+    }
   }
   return basicAuthHeader();
 }

@@ -37,19 +37,17 @@ public class OrganizationTenantAccessVerifier implements TenantAccessVerifier {
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new AccessDeniedException("Authentication required");
         }
-        if (authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals(Roles.PLATFORM_OPERATOR))) {
-            throw new AccessDeniedException("Platform operators cannot access tenant business data");
-        }
+        Optional<UUID> userId =
+                userIdentityApi.resolveUserIdFromAuthenticationPrincipal(authentication.getName());
+        boolean platformOperator = authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals(Roles.PLATFORM_OPERATOR));
         String expected = Roles.tenantAuthority(tenantId);
         boolean authorityMember = authentication.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals(expected));
-        boolean membershipGranted = false;
-        if (!authorityMember) {
-            Optional<UUID> userId =
-                    userIdentityApi.resolveUserIdFromAuthenticationPrincipal(authentication.getName());
-            membershipGranted =
-                    userId.isPresent() && tenantMembershipApi.hasActiveMembership(userId.get(), tenantId);
+        boolean membershipGranted =
+                userId.isPresent() && tenantMembershipApi.hasActiveMembership(userId.get(), tenantId);
+        if (platformOperator && !membershipGranted) {
+            throw new AccessDeniedException("Platform operators cannot access tenant business data");
         }
         if (!authorityMember && !membershipGranted) {
             throw new AccessDeniedException("No access to requested tenant");
