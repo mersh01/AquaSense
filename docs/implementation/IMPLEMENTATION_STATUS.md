@@ -166,7 +166,7 @@
 **Frontend (continued)**
 
 1. Production OIDC build flags; adopt `PageHeader`/shared feedback on module pages incrementally.
-2. ~~Tiered tariff version UI~~ (billing page); polish ownership/assignment pickers (customer/org labels).
+2. ~~Tiered tariff version UI~~ (billing page); connections register uses customer/account/org selectors (detail page already labeled).
 3. Admin and portal pages use `useActiveTenantId` for tenant-picker reload (`AdminNav` included).
 3. Module UIs: billing previews, device telemetry replay, GIS workflows, support lifecycle, portal payments shell.
 4. Expand Vitest coverage for critical forms beyond F1 suite.

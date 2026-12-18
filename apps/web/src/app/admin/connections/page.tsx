@@ -12,8 +12,14 @@ import {
   type ConnectionStatusHistory,
   type ServiceConnection,
 } from "@/lib/api/connections";
-import { listCustomerAccounts, listCustomers } from "@/lib/api/customers";
-import { listOrganizationUnits } from "@/lib/api/organization";
+import {
+  listCustomerAccounts,
+  listCustomers,
+  type Customer,
+  type CustomerAccount,
+} from "@/lib/api/customers";
+import { listOrganizationUnits, type OrganizationUnit } from "@/lib/api/organization";
+import { OrganizationSelector } from "@/components/organization/organization-selector";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
@@ -50,6 +56,9 @@ export default function ConnectionsAdminPage() {
   const [serviceAddress, setServiceAddress] = useState("");
   const [serviceLatitude, setServiceLatitude] = useState("");
   const [serviceLongitude, setServiceLongitude] = useState("");
+  const [orgUnits, setOrgUnits] = useState<OrganizationUnit[]>([]);
+  const [customerOptions, setCustomerOptions] = useState<Customer[]>([]);
+  const [accountOptions, setAccountOptions] = useState<CustomerAccount[]>([]);
 
   const load = useCallback(async (activeTenantId: string) => {
     setLoading(true);
@@ -94,6 +103,36 @@ export default function ConnectionsAdminPage() {
       void load(tenantId);
     }
   }, [load, tenantId]);
+
+  useEffect(() => {
+    if (!tenantId || !canCreate) {
+      setOrgUnits([]);
+      setCustomerOptions([]);
+      return;
+    }
+    void listOrganizationUnits(tenantId)
+      .then(setOrgUnits)
+      .catch(() => setOrgUnits([]));
+    void listCustomers(tenantId, 0, 50)
+      .then((page) => setCustomerOptions(page.content))
+      .catch(() => setCustomerOptions([]));
+  }, [tenantId, canCreate]);
+
+  useEffect(() => {
+    if (!tenantId || !customerId) {
+      setAccountOptions([]);
+      setAccountId("");
+      return;
+    }
+    void listCustomerAccounts(tenantId, customerId)
+      .then((accounts) => {
+        setAccountOptions(accounts);
+        if (accounts.length === 1) {
+          setAccountId(accounts[0].id);
+        }
+      })
+      .catch(() => setAccountOptions([]));
+  }, [tenantId, customerId]);
 
   return (
     <div className="space-y-6">
@@ -244,27 +283,78 @@ export default function ConnectionsAdminPage() {
           >
             Fill from first customer / org unit (dev helper)
           </button>
-          <input
-            className="rounded border border-slate-300 px-2 py-1 font-mono text-xs"
-            placeholder="Customer UUID"
-            value={customerId}
-            onChange={(e) => setCustomerId(e.target.value)}
-            required
-          />
-          <input
-            className="rounded border border-slate-300 px-2 py-1 font-mono text-xs"
-            placeholder="Account UUID"
-            value={accountId}
-            onChange={(e) => setAccountId(e.target.value)}
-            required
-          />
-          <input
-            className="rounded border border-slate-300 px-2 py-1 font-mono text-xs sm:col-span-2"
-            placeholder="Organization unit UUID"
-            value={orgUnitId}
-            onChange={(e) => setOrgUnitId(e.target.value)}
-            required
-          />
+          <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+            Customer
+            {customerOptions.length > 0 ? (
+              <select
+                className="rounded border border-slate-300 px-2 py-1.5"
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value)}
+                required
+              >
+                <option value="">— Select customer —</option>
+                {customerOptions.map((customer) => (
+                  <option key={customer.id} value={customer.id}>
+                    {customer.customerNumber} — {customer.fullName}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                className="rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+                placeholder="Customer UUID"
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value)}
+                required
+              />
+            )}
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+            Account
+            {accountOptions.length > 0 ? (
+              <select
+                className="rounded border border-slate-300 px-2 py-1.5"
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                required
+              >
+                <option value="">— Select account —</option>
+                {accountOptions.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.accountNumber}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                className="rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+                placeholder="Account UUID"
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                required
+              />
+            )}
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-medium text-slate-700 sm:col-span-2">
+            Organization unit
+            {orgUnits.length > 0 ? (
+              <OrganizationSelector
+                units={orgUnits}
+                value={orgUnitId || null}
+                onChange={(id) => setOrgUnitId(id ?? "")}
+                allowEmpty
+                emptyLabel="— Select org unit —"
+              />
+            ) : (
+              <input
+                className="rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+                placeholder="Organization unit UUID"
+                value={orgUnitId}
+                onChange={(e) => setOrgUnitId(e.target.value)}
+                required
+              />
+            )}
+          </label>
           <input
             className="rounded border border-slate-300 px-2 py-1 sm:col-span-2"
             placeholder="Connection number"
