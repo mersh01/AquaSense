@@ -15,13 +15,22 @@ import {
 import { listCustomerAccounts, listCustomers } from "@/lib/api/customers";
 import { listOrganizationUnits } from "@/lib/api/organization";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+function parseOptionalCoordinate(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const value = Number.parseFloat(trimmed);
+  return Number.isNaN(value) ? undefined : value;
+}
+
 export default function ConnectionsAdminPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [connections, setConnections] = useState<ServiceConnection[]>([]);
   const [canCreate, setCanCreate] = useState(false);
   const [canUpdate, setCanUpdate] = useState(false);
@@ -38,6 +47,9 @@ export default function ConnectionsAdminPage() {
   const [accountId, setAccountId] = useState("");
   const [orgUnitId, setOrgUnitId] = useState("");
   const [connectionNumber, setConnectionNumber] = useState("");
+  const [serviceAddress, setServiceAddress] = useState("");
+  const [serviceLatitude, setServiceLatitude] = useState("");
+  const [serviceLongitude, setServiceLongitude] = useState("");
 
   const load = useCallback(async (activeTenantId: string) => {
     setLoading(true);
@@ -78,21 +90,19 @@ export default function ConnectionsAdminPage() {
   }, []);
 
   useEffect(() => {
-    const sync = () => {
-      const id = getDevTenantId();
-      setTenantId(id);
-      if (id) {
-        void load(id);
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load]);
+    if (tenantId) {
+      void load(tenantId);
+    }
+  }, [load, tenantId]);
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold text-slate-900">Service connections</h1>
+      <p className="text-sm text-slate-600">
+        Register a connection with customer, account, and org unit. Optional service address and
+        coordinates trigger GIS map sync when both latitude and longitude are set; you can also add
+        location later on the connection detail page.
+      </p>
       {!tenantId ? (
         <p className="text-sm text-slate-600">Select a tenant in the header.</p>
       ) : null}
@@ -167,6 +177,19 @@ export default function ConnectionsAdminPage() {
           onSubmit={(event) => {
             event.preventDefault();
             void (async () => {
+              const lat = parseOptionalCoordinate(serviceLatitude);
+              const lon = parseOptionalCoordinate(serviceLongitude);
+              if (
+                (serviceLatitude.trim() && lat === undefined) ||
+                (serviceLongitude.trim() && lon === undefined)
+              ) {
+                setError("Latitude and longitude must be valid numbers when provided");
+                return;
+              }
+              if ((lat === undefined) !== (lon === undefined)) {
+                setError("Provide both latitude and longitude, or leave both empty");
+                return;
+              }
               try {
                 await createConnection(tenantId, {
                   customerId,
@@ -174,8 +197,15 @@ export default function ConnectionsAdminPage() {
                   organizationUnitId: orgUnitId,
                   connectionNumber,
                   serviceType: "POTABLE_WATER",
+                  serviceAddress: serviceAddress.trim() || undefined,
+                  serviceLatitude: lat,
+                  serviceLongitude: lon,
+                  serviceLocationSource: lat !== undefined ? "REGISTRATION" : undefined,
                 });
                 setConnectionNumber("");
+                setServiceAddress("");
+                setServiceLatitude("");
+                setServiceLongitude("");
                 await load(tenantId);
               } catch (submitError) {
                 setError(
@@ -242,6 +272,26 @@ export default function ConnectionsAdminPage() {
             onChange={(e) => setConnectionNumber(e.target.value)}
             required
           />
+          <input
+            className="rounded border border-slate-300 px-2 py-1 sm:col-span-2"
+            placeholder="Service address (optional)"
+            value={serviceAddress}
+            onChange={(e) => setServiceAddress(e.target.value)}
+          />
+          <input
+            className="rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+            placeholder="Latitude (optional)"
+            inputMode="decimal"
+            value={serviceLatitude}
+            onChange={(e) => setServiceLatitude(e.target.value)}
+          />
+          <input
+            className="rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+            placeholder="Longitude (optional)"
+            inputMode="decimal"
+            value={serviceLongitude}
+            onChange={(e) => setServiceLongitude(e.target.value)}
+          />
           <button
             type="submit"
             className="rounded bg-sky-700 px-3 py-1 text-white sm:col-span-2"
@@ -257,6 +307,7 @@ export default function ConnectionsAdminPage() {
             <tr className="border-b text-left text-slate-600">
               <th className="py-2">Number</th>
               <th className="py-2">Status</th>
+              <th className="py-2">Location</th>
               <th className="py-2">Actions</th>
             </tr>
           </thead>
@@ -272,6 +323,20 @@ export default function ConnectionsAdminPage() {
                   </Link>
                 </td>
                 <td className="py-2">{row.status}</td>
+                <td className="py-2 text-slate-600">
+                  {row.serviceLatitude != null && row.serviceLongitude != null ? (
+                    <span className="font-mono text-xs">
+                      {row.serviceLatitude.toFixed(5)}, {row.serviceLongitude.toFixed(5)}
+                    </span>
+                  ) : (
+                    <Link
+                      href={`/admin/connections/${row.id}`}
+                      className="text-amber-800 hover:underline"
+                    >
+                      Add on detail →
+                    </Link>
+                  )}
+                </td>
                 <td className="py-2 space-x-2">
                   <button
                     type="button"

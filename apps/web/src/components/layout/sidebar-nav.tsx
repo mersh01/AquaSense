@@ -1,5 +1,6 @@
 "use client";
 
+import { useIsPlatformOperator, useHasPortalAccess } from "@/lib/hooks/use-session-roles";
 import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -35,6 +36,10 @@ type NavItem = {
   permission?: string;
   /** Show when the user has any of these codes (UI only). */
   permissionAny?: string[];
+  /** Keycloak realm role PLATFORM_OPERATOR (UI only). */
+  requiresPlatformOperator?: boolean;
+  /** Customer portal entry (tenant portal permissions or CUSTOMER_PORTAL realm role). */
+  customerPortalLink?: boolean;
 };
 
 type NavGroup = {
@@ -96,8 +101,23 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: "Portals",
     items: [
-      { href: "/portal", label: "Customer Portal", icon: UserCheck },
-      { href: "/platform/tenants", label: "Platform Tenants", icon: Building2 },
+      {
+        href: "/portal",
+        label: "Customer Portal",
+        icon: UserCheck,
+        customerPortalLink: true,
+        permissionAny: [
+          Permission.portalAccountSelfRead,
+          Permission.portalInvoiceSelfRead,
+          Permission.portalConsumptionSelfRead,
+        ],
+      },
+      {
+        href: "/platform/tenants",
+        label: "Platform Tenants",
+        icon: Building2,
+        requiresPlatformOperator: true,
+      },
     ],
   },
 ];
@@ -105,24 +125,43 @@ const NAV_GROUPS: NavGroup[] = [
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const tenantId = useActiveTenantId();
-  const { can, canAny, isLoading } = useTenantPermissions(tenantId);
+  const { can, canAny, isLoading, authDenied } = useTenantPermissions(tenantId);
+  const isPlatformOperator = useIsPlatformOperator();
+  const hasPortalRealmRole = useHasPortalAccess();
+
+  function isItemVisible(item: NavItem): boolean {
+    if (item.requiresPlatformOperator) {
+      return isPlatformOperator;
+    }
+    const gated = item.permissionAny?.length ? item.permissionAny : item.permission;
+    if (!gated && !item.customerPortalLink) {
+      return true;
+    }
+    if (!tenantId) {
+      return false;
+    }
+    if (isLoading) {
+      return false;
+    }
+    if (authDenied) {
+      return false;
+    }
+    if (item.customerPortalLink) {
+      return (
+        hasPortalRealmRole ||
+        (item.permissionAny?.length ? canAny(...item.permissionAny) : false)
+      );
+    }
+    if (item.permissionAny?.length) {
+      return canAny(...item.permissionAny);
+    }
+    return can(item.permission!);
+  }
 
   return (
     <nav className="space-y-5 px-3 py-4 text-sm" aria-label="Primary navigation">
       {NAV_GROUPS.map((group) => {
-        const visibleItems = group.items.filter((item) => {
-          const gated = item.permissionAny?.length ? item.permissionAny : item.permission;
-          if (!gated) {
-            return true;
-          }
-          if (!tenantId || isLoading) {
-            return true;
-          }
-          if (item.permissionAny?.length) {
-            return canAny(...item.permissionAny);
-          }
-          return can(item.permission!);
-        });
+        const visibleItems = group.items.filter(isItemVisible);
         if (visibleItems.length === 0) return null;
 
         return (

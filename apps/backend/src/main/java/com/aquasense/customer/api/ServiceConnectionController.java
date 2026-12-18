@@ -85,7 +85,11 @@ public class ServiceConnectionController {
                 request.organizationUnitId(),
                 request.connectionNumber(),
                 request.serviceType(),
-                request.serviceAddress());
+                request.serviceAddress(),
+                request.serviceLatitude(),
+                request.serviceLongitude(),
+                request.serviceLocationSource(),
+                request.serviceLocationAccuracyMeters());
         return ServiceConnectionResponse.from(created);
     }
 
@@ -324,7 +328,11 @@ public class ServiceConnectionController {
             @NotNull UUID organizationUnitId,
             @NotBlank @Size(max = 100) String connectionNumber,
             @NotBlank @Pattern(regexp = "POTABLE_WATER|SEWER|COMBINED") String serviceType,
-            @Size(max = 2000) String serviceAddress) {
+            @Size(max = 2000) String serviceAddress,
+            BigDecimal serviceLatitude,
+            BigDecimal serviceLongitude,
+            @Size(max = 50) String serviceLocationSource,
+            BigDecimal serviceLocationAccuracyMeters) {
     }
 
     public record ServiceConnectionResponse(

@@ -212,6 +212,56 @@ class CustomerImportIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void importsCustomerWithConnectionCoordinates() throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/customers/import")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "rows": [
+                                    {
+                                      "customerNumber": "IMP-GEO-1",
+                                      "customerType": "INDIVIDUAL",
+                                      "fullName": "Geo Import",
+                                      "connection": {
+                                        "connectionNumber": "SC-IMP-GEO",
+                                        "organizationUnitId": "%s",
+                                        "serviceType": "POTABLE_WATER",
+                                        "serviceLatitude": 9.02,
+                                        "serviceLongitude": 38.77,
+                                        "serviceLocationSource": "IMPORT"
+                                      }
+                                    }
+                                  ]
+                                }
+                                """
+                                        .formatted(organizationUnitId)))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        UUID connectionId = UUID.fromString(objectMapper
+                .readTree(result.getResponse().getContentAsString())
+                .get("successes")
+                .get(0)
+                .get("serviceConnectionId")
+                .asText());
+
+        MvcResult connection = mockMvc.perform(get("/api/v1/service-connections/{id}", connectionId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode body = objectMapper.readTree(connection.getResponse().getContentAsString());
+        assertThat(body.get("serviceLatitude").decimalValue()).isEqualByComparingTo("9.02");
+        assertThat(body.get("serviceLongitude").decimalValue()).isEqualByComparingTo("38.77");
+        assertThat(body.get("serviceLocationSource").asText()).isEqualTo("IMPORT");
+    }
+
+    @Test
     void csvImportReturnsBadRequestForInvalidHeader() throws Exception {
         mockMvc.perform(post("/api/v1/customers/import/csv")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))

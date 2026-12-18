@@ -10,7 +10,7 @@ import {
   type PaymentDetail,
 } from "@/lib/api/payments";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -19,7 +19,7 @@ import { useEffect, useState } from "react";
 export default function PaymentDetailPage() {
   const params = useParams();
   const paymentId = typeof params.paymentId === "string" ? params.paymentId : "";
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [payment, setPayment] = useState<PaymentDetail | null>(null);
   const [openInvoices, setOpenInvoices] = useState<InvoiceSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -45,14 +45,12 @@ export default function PaymentDetailPage() {
   };
 
   useEffect(() => {
-    const id = getDevTenantId();
-    setTenantId(id);
-    if (!id || !paymentId) {
+    if (!tenantId || !paymentId) {
       return;
     }
     void Promise.all([
-      reload(id, paymentId),
-      fetchCurrentUserPermissions(id).catch(() => null),
+      reload(tenantId, paymentId),
+      fetchCurrentUserPermissions(tenantId).catch(() => null),
     ])
       .then(([, permissions]) => {
         const codes = permissions?.permissionCodes ?? [];
@@ -63,7 +61,7 @@ export default function PaymentDetailPage() {
       .catch((loadError) =>
         setError(loadError instanceof Error ? loadError.message : "Failed to load payment"),
       );
-  }, [paymentId]);
+  }, [tenantId, paymentId]);
 
   const unapplied = payment ? Number.parseFloat(payment.unappliedAmount) : 0;
 

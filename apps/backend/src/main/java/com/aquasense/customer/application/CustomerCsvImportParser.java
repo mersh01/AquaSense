@@ -1,5 +1,6 @@
 package com.aquasense.customer.application;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,7 +30,15 @@ public final class CustomerCsvImportParser {
             Map.entry("servicetype", "serviceType"),
             Map.entry("service_type", "serviceType"),
             Map.entry("serviceaddress", "serviceAddress"),
-            Map.entry("service_address", "serviceAddress"));
+            Map.entry("service_address", "serviceAddress"),
+            Map.entry("servicelatitude", "serviceLatitude"),
+            Map.entry("service_latitude", "serviceLatitude"),
+            Map.entry("servicelongitude", "serviceLongitude"),
+            Map.entry("service_longitude", "serviceLongitude"),
+            Map.entry("servicelocationsource", "serviceLocationSource"),
+            Map.entry("service_location_source", "serviceLocationSource"),
+            Map.entry("servicelocationaccuracymeters", "serviceLocationAccuracyMeters"),
+            Map.entry("service_location_accuracy_meters", "serviceLocationAccuracyMeters"));
 
     private CustomerCsvImportParser() {}
 
@@ -67,6 +76,10 @@ public final class CustomerCsvImportParser {
             String organizationUnitIdRaw = cell(cells, columnIndex, "organizationUnitId");
             String serviceType = cell(cells, columnIndex, "serviceType");
             String serviceAddress = cell(cells, columnIndex, "serviceAddress");
+            String serviceLatitudeRaw = cell(cells, columnIndex, "serviceLatitude");
+            String serviceLongitudeRaw = cell(cells, columnIndex, "serviceLongitude");
+            String serviceLocationSource = blankToNull(cell(cells, columnIndex, "serviceLocationSource"));
+            String serviceLocationAccuracyRaw = cell(cells, columnIndex, "serviceLocationAccuracyMeters");
 
             CustomerImportService.ConnectionImportRow connection = null;
             if (!connectionNumber.isBlank() || !organizationUnitIdRaw.isBlank() || !serviceType.isBlank()) {
@@ -81,8 +94,23 @@ public final class CustomerCsvImportParser {
                     throw new InvalidCustomerImportException(
                             "CSV data row " + i + " has invalid organizationUnitId: " + organizationUnitIdRaw);
                 }
+                BigDecimal serviceLatitude = parseOptionalDecimal(i, "serviceLatitude", serviceLatitudeRaw);
+                BigDecimal serviceLongitude = parseOptionalDecimal(i, "serviceLongitude", serviceLongitudeRaw);
+                BigDecimal serviceLocationAccuracyMeters =
+                        parseOptionalDecimal(i, "serviceLocationAccuracyMeters", serviceLocationAccuracyRaw);
+                if ((serviceLatitude == null) != (serviceLongitude == null)) {
+                    throw new InvalidCustomerImportException(
+                            "CSV data row " + i + " must include both serviceLatitude and serviceLongitude when setting a location");
+                }
                 connection = new CustomerImportService.ConnectionImportRow(
-                        connectionNumber, organizationUnitId, serviceType, blankToNull(serviceAddress));
+                        connectionNumber,
+                        organizationUnitId,
+                        serviceType,
+                        blankToNull(serviceAddress),
+                        serviceLatitude,
+                        serviceLongitude,
+                        serviceLocationSource,
+                        serviceLocationAccuracyMeters);
             }
 
             result.add(new CustomerImportService.CustomerImportRow(
@@ -145,6 +173,18 @@ public final class CustomerCsvImportParser {
 
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value;
+    }
+
+    private static BigDecimal parseOptionalDecimal(int rowIndex, String field, String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(raw.trim());
+        } catch (NumberFormatException e) {
+            throw new InvalidCustomerImportException(
+                    "CSV data row " + rowIndex + " has invalid " + field + ": " + raw);
+        }
     }
 
     static List<String> parseLine(String line) {

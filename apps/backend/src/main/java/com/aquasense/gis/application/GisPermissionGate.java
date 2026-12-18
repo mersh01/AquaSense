@@ -42,7 +42,7 @@ class GisPermissionGate {
             return true;
         }
         return userIdentityApi
-                .resolveUserIdFromAuthenticationPrincipal(authentication.getName())
+                .resolveUserIdFromAuthentication(authentication)
                 .filter(userId -> authorizationApi.userHasPermission(userId, tenantId.get(), "gis.asset.manage"))
                 .isPresent();
     }

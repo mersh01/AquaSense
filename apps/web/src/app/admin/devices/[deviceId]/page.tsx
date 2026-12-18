@@ -30,7 +30,7 @@ import {
   type MeterReading,
   type TelemetryIngestionSummary,
 } from "@/lib/api/telemetry";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -38,7 +38,7 @@ import { useEffect, useState } from "react";
 export default function DeviceDetailPage() {
   const params = useParams();
   const deviceId = typeof params.deviceId === "string" ? params.deviceId : "";
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [installations, setInstallations] = useState<DeviceInstallation[]>([]);
   const [credentials, setCredentials] = useState<DeviceCredential[]>([]);
   const [readings, setReadings] = useState<MeterReading[]>([]);
@@ -102,20 +102,18 @@ export default function DeviceDetailPage() {
   }
 
   useEffect(() => {
-    const id = getDevTenantId();
-    setTenantId(id);
-    if (!id || !deviceId) {
+    if (!tenantId || !deviceId) {
       return;
     }
     void Promise.all([
-      getDevice(id, deviceId),
-      listDeviceInstallations(id, deviceId),
-      listDeviceCredentials(id, deviceId),
-      listMeterReadings(id, { deviceId }),
-      listIngestionFailures(id, deviceId),
-      getIngestionSummary(id, deviceId),
-      listManualReadings(id, deviceId).catch(() => ({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 })),
-      fetchCurrentUserPermissions(id).catch(() => null),
+      getDevice(tenantId, deviceId),
+      listDeviceInstallations(tenantId, deviceId),
+      listDeviceCredentials(tenantId, deviceId),
+      listMeterReadings(tenantId, { deviceId }),
+      listIngestionFailures(tenantId, deviceId),
+      getIngestionSummary(tenantId, deviceId),
+      listManualReadings(tenantId, deviceId).catch(() => ({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 })),
+      fetchCurrentUserPermissions(tenantId).catch(() => null),
     ])
       .then(async ([dev, inst, creds, readingPage, failurePage, summary, manualPage, permissions]) => {
         setDevice(dev);
@@ -152,7 +150,7 @@ export default function DeviceDetailPage() {
           hasPermission(permissions.permissionCodes, Permission.inventorySerialManage);
         setCanLinkSerial(canManageSerial);
         if (canManageSerial) {
-          const serialPage = await listSerialUnits(id, 0, 20, {
+          const serialPage = await listSerialUnits(tenantId, 0, 20, {
             q: dev.serialNumber,
             status: "IN_STOCK",
           });
@@ -164,7 +162,7 @@ export default function DeviceDetailPage() {
       .catch((loadError) =>
         setError(loadError instanceof Error ? loadError.message : "Failed to load"),
       );
-  }, [deviceId]);
+  }, [tenantId, deviceId]);
 
   return (
     <div className="space-y-6">

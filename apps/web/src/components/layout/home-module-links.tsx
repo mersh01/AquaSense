@@ -2,6 +2,7 @@
 
 import { ChartContainer, StatisticsCard } from "@/components/shared";
 import { getOperationalIndicators } from "@/lib/api/reports";
+import { useIsPlatformOperator } from "@/lib/hooks/use-session-roles";
 import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
 import { formatNumber } from "@/lib/utils";
@@ -9,12 +10,28 @@ import { useQuery } from "@tanstack/react-query";
 import { BellRing, CreditCard, Gauge, PlugZap, Users } from "lucide-react";
 import Link from "next/link";
 
-const WORK_AREAS = [
+type WorkArea = {
+  href: string;
+  label: string;
+  permission?: string;
+  permissionAny?: string[];
+  requiresPlatformOperator?: boolean;
+};
+
+const WORK_AREAS: WorkArea[] = [
   { href: "/admin/customers", label: "Customers", permission: Permission.customerRead },
   { href: "/admin/connections", label: "Connections", permission: Permission.connectionRead },
   { href: "/admin/devices", label: "Devices & Meters", permission: Permission.deviceRead },
   { href: "/admin/gis", label: "GIS & Network", permission: Permission.gisAssetRead },
-  { href: "/admin/billing", label: "Billing & Tariffs", permission: Permission.billingInvoiceRead },
+  {
+    href: "/admin/billing",
+    label: "Billing & Tariffs",
+    permissionAny: [
+      Permission.billingInvoiceRead,
+      Permission.billingPreviewRead,
+      Permission.tariffManage,
+    ],
+  },
   { href: "/admin/payments", label: "Payments & Ledger", permission: Permission.paymentRead },
   { href: "/admin/inventory", label: "Inventory", permission: Permission.inventoryItemRead },
   { href: "/admin/maintenance", label: "Maintenance", permission: Permission.maintenanceWorkOrderRead },
@@ -25,13 +42,22 @@ const WORK_AREAS = [
   { href: "/admin/settings", label: "Tenant Settings", permission: Permission.tenantSettingsRead },
   { href: "/admin/reports", label: "Reports", permission: Permission.reportDashboardRead },
   { href: "/admin/audit", label: "Audit Logs", permission: Permission.auditLogRead },
-  { href: "/portal", label: "Customer Portal" },
-  { href: "/platform/tenants", label: "Platform Tenants" },
+  {
+    href: "/portal",
+    label: "Customer Portal",
+    permissionAny: [
+      Permission.portalAccountSelfRead,
+      Permission.portalInvoiceSelfRead,
+      Permission.portalConsumptionSelfRead,
+    ],
+  },
+  { href: "/platform/tenants", label: "Platform Tenants", requiresPlatformOperator: true },
 ];
 
 export function HomeModuleLinks() {
   const tenantId = useActiveTenantId();
-  const { can, isLoading } = useTenantPermissions(tenantId);
+  const { can, canAny, isLoading, authDenied } = useTenantPermissions(tenantId);
+  const isPlatformOperator = useIsPlatformOperator();
 
   const indicatorsQuery = useQuery({
     queryKey: ["dashboard-indicators", tenantId],
@@ -41,9 +67,21 @@ export function HomeModuleLinks() {
   });
 
   const ind = indicatorsQuery.data;
-  const visibleAreas = WORK_AREAS.filter(
-    (item) => !item.permission || !tenantId || isLoading || can(item.permission),
-  );
+  const visibleAreas = WORK_AREAS.filter((item) => {
+    if (item.requiresPlatformOperator) {
+      return isPlatformOperator;
+    }
+    if (!item.permission && !item.permissionAny?.length) {
+      return true;
+    }
+    if (!tenantId || isLoading || authDenied) {
+      return false;
+    }
+    if (item.permissionAny?.length) {
+      return canAny(...item.permissionAny);
+    }
+    return can(item.permission!);
+  });
 
   return (
     <div className="space-y-6">

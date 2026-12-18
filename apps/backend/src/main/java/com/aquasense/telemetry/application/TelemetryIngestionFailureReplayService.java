@@ -93,7 +93,7 @@ public class TelemetryIngestionFailureReplayService {
             throw new IllegalStateException("Authentication required");
         }
         return userIdentityApi
-                .resolveUserIdFromAuthenticationPrincipal(authentication.getName())
+                .resolveUserIdFromAuthentication(authentication)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user profile required"));
     }
 

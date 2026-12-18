@@ -266,7 +266,7 @@ public class AlertManagementService implements AlertRaisingApi {
             return DEV_PLACEHOLDER;
         }
         return userIdentityApi
-                .resolveUserIdFromAuthenticationPrincipal(authentication.getName())
+                .resolveUserIdFromAuthentication(authentication)
                 .orElse(DEV_PLACEHOLDER);
     }
 

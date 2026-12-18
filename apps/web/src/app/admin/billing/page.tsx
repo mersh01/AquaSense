@@ -10,20 +10,22 @@ import {
   issueInvoice,
   listBillingPeriods,
   listInvoices,
+  getTariffPlan,
   listTariffPlans,
   type BillingPeriod,
+  type TariffPlanDetail,
   type InvoiceSummary,
   type IssuanceException,
   type TariffPlanSummary,
 } from "@/lib/api/billing";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 export default function BillingAdminPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [periods, setPeriods] = useState<BillingPeriod[]>([]);
   const [tariffs, setTariffs] = useState<TariffPlanSummary[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState("");
@@ -39,11 +41,23 @@ export default function BillingAdminPage() {
   const [versionSourceTariffId, setVersionSourceTariffId] = useState("");
   const [versionEffectiveFrom, setVersionEffectiveFrom] = useState("2027-01-01");
   const [versionUnitPrice, setVersionUnitPrice] = useState("12");
+  const [tieredTariffName, setTieredTariffName] = useState("");
+  const [tieredTariffCode, setTieredTariffCode] = useState("");
+  const [tieredFixedCharge, setTieredFixedCharge] = useState("2");
+  const [tier1MaxUsage, setTier1MaxUsage] = useState("10");
+  const [tier1UnitPrice, setTier1UnitPrice] = useState("5");
+  const [tier2UnitPrice, setTier2UnitPrice] = useState("8");
+  const [tieredVersionFixedCharge, setTieredVersionFixedCharge] = useState("2.5");
+  const [tieredVersionTier1Max, setTieredVersionTier1Max] = useState("15");
+  const [tieredVersionTier1Price, setTieredVersionTier1Price] = useState("6");
+  const [tieredVersionTier2Price, setTieredVersionTier2Price] = useState("9");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [issueConnectionId, setIssueConnectionId] = useState("");
   const [issueTariffId, setIssueTariffId] = useState("");
   const [bulkSummary, setBulkSummary] = useState<string | null>(null);
+  const [tariffDetail, setTariffDetail] = useState<TariffPlanDetail | null>(null);
+  const [tariffDetailLoading, setTariffDetailLoading] = useState(false);
 
   const load = useCallback(async (activeTenantId: string, periodId: string) => {
     setLoading(true);
@@ -121,17 +135,10 @@ export default function BillingAdminPage() {
   }, []);
 
   useEffect(() => {
-    const sync = () => {
-      const id = getDevTenantId();
-      setTenantId(id);
-      if (id) {
-        void load(id, selectedPeriodId);
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load, selectedPeriodId]);
+    if (tenantId) {
+      void load(tenantId, selectedPeriodId);
+    }
+  }, [tenantId, load, selectedPeriodId]);
 
   return (
     <div className="space-y-8">
@@ -156,6 +163,7 @@ export default function BillingAdminPage() {
                 <th className="py-2 pr-2">Name</th>
                 <th className="py-2 pr-2">Customer class</th>
                 <th className="py-2 pr-2">Status</th>
+                <th className="py-2 pr-2">Rules</th>
               </tr>
             </thead>
             <tbody>
@@ -165,10 +173,66 @@ export default function BillingAdminPage() {
                   <td className="py-2 pr-2">{tariff.name}</td>
                   <td className="py-2 pr-2">{tariff.customerClass ?? "—"}</td>
                   <td className="py-2 pr-2">{tariff.status}</td>
+                  <td className="py-2 pr-2">
+                    {tenantId ? (
+                      <button
+                        type="button"
+                        className="text-sky-800 hover:underline"
+                        onClick={() => {
+                          setTariffDetailLoading(true);
+                          setTariffDetail(null);
+                          void getTariffPlan(tenantId, tariff.id)
+                            .then(setTariffDetail)
+                            .catch((err) =>
+                              setError(err instanceof Error ? err.message : "Failed to load rules"),
+                            )
+                            .finally(() => setTariffDetailLoading(false));
+                        }}
+                      >
+                        View
+                      </button>
+                    ) : null}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {tariffDetailLoading ? (
+            <p className="mt-2 text-xs text-slate-500">Loading tariff rules…</p>
+          ) : null}
+          {tariffDetail ? (
+            <div className="mt-3 rounded border border-slate-200 bg-slate-50 p-3 text-xs">
+              <p className="font-medium text-slate-800">
+                {tariffDetail.plan.code} — {tariffDetail.plan.name} ({tariffDetail.plan.status})
+              </p>
+              {tariffDetail.rules.length === 0 ? (
+                <p className="mt-1 text-slate-600">No rules on this plan.</p>
+              ) : (
+                <table className="mt-2 w-full border-collapse">
+                  <thead>
+                    <tr className="border-b text-left text-slate-600">
+                      <th className="py-1 pr-2">Min m³</th>
+                      <th className="py-1 pr-2">Max m³</th>
+                      <th className="py-1 pr-2">Unit price</th>
+                      <th className="py-1 pr-2">Fixed</th>
+                      <th className="py-1 pr-2">Type</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tariffDetail.rules.map((rule) => (
+                      <tr key={rule.id} className="border-b border-slate-200">
+                        <td className="py-1 pr-2">{rule.minimumUsage}</td>
+                        <td className="py-1 pr-2">{rule.maximumUsage ?? "∞"}</td>
+                        <td className="py-1 pr-2">{rule.unitPrice}</td>
+                        <td className="py-1 pr-2">{rule.fixedCharge ?? "—"}</td>
+                        <td className="py-1 pr-2">{rule.calculationType}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          ) : null}
         </section>
       ) : null}
 
@@ -303,6 +367,193 @@ export default function BillingAdminPage() {
                   }}
                 >
                   Create version
+                </button>
+              </div>
+            </div>
+          ) : null}
+          <div className="mt-4 border-t border-slate-200 pt-4">
+            <h3 className="font-medium text-slate-800">Create tiered tariff (two blocks)</h3>
+            <p className="text-xs text-slate-600">
+              Block 1: 0 → max m³; block 2: above max. Open-ended second tier matches backend tiered plans.
+            </p>
+            <div className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-1">
+                Name
+                <input
+                  className="rounded border border-slate-300 px-2 py-1"
+                  value={tieredTariffName}
+                  onChange={(e) => setTieredTariffName(e.target.value)}
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                Code
+                <input
+                  className="rounded border border-slate-300 px-2 py-1"
+                  value={tieredTariffCode}
+                  onChange={(e) => setTieredTariffCode(e.target.value)}
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                Fixed charge
+                <input
+                  className="w-24 rounded border border-slate-300 px-2 py-1"
+                  value={tieredFixedCharge}
+                  onChange={(e) => setTieredFixedCharge(e.target.value)}
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                Tier 1 max (m³)
+                <input
+                  className="w-24 rounded border border-slate-300 px-2 py-1"
+                  value={tier1MaxUsage}
+                  onChange={(e) => setTier1MaxUsage(e.target.value)}
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                Tier 1 price
+                <input
+                  className="w-24 rounded border border-slate-300 px-2 py-1"
+                  value={tier1UnitPrice}
+                  onChange={(e) => setTier1UnitPrice(e.target.value)}
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                Tier 2+ price
+                <input
+                  className="w-24 rounded border border-slate-300 px-2 py-1"
+                  value={tier2UnitPrice}
+                  onChange={(e) => setTier2UnitPrice(e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="rounded bg-indigo-700 px-3 py-1.5 text-white hover:bg-indigo-800"
+                onClick={() => {
+                  if (!tenantId || !tieredTariffName.trim() || !tieredTariffCode.trim()) {
+                    return;
+                  }
+                  const tier1Max = Number.parseFloat(tier1MaxUsage);
+                  const t1 = Number.parseFloat(tier1UnitPrice);
+                  const t2 = Number.parseFloat(tier2UnitPrice);
+                  const fixed = Number.parseFloat(tieredFixedCharge);
+                  if ([tier1Max, t1, t2, fixed].some((n) => Number.isNaN(n))) {
+                    setError("Tiered tariff values must be numbers");
+                    return;
+                  }
+                  void createTariffPlan(tenantId, {
+                    name: tieredTariffName.trim(),
+                    code: tieredTariffCode.trim(),
+                    effectiveFrom: "2026-01-01T00:00:00Z",
+                    fixedCharge: fixed,
+                    tiers: [
+                      { minimumUsage: 0, maximumUsage: tier1Max, unitPrice: t1 },
+                      { minimumUsage: tier1Max, unitPrice: t2 },
+                    ],
+                  })
+                    .then(() => load(tenantId, selectedPeriodId))
+                    .then(() => {
+                      setTieredTariffName("");
+                      setTieredTariffCode("");
+                    })
+                    .catch((err) =>
+                      setError(err instanceof Error ? err.message : "Create tiered tariff failed"),
+                    );
+                }}
+              >
+                Create tiered tariff
+              </button>
+            </div>
+          </div>
+          {tariffs.length > 0 ? (
+            <div className="mt-4 border-t border-slate-200 pt-4">
+              <h3 className="font-medium text-slate-800">New tiered version (same code)</h3>
+              <div className="mt-2 flex flex-wrap items-end gap-2">
+                <label className="flex flex-col gap-1">
+                  Source plan
+                  <select
+                    className="rounded border border-slate-300 px-2 py-1"
+                    value={versionSourceTariffId}
+                    onChange={(e) => setVersionSourceTariffId(e.target.value)}
+                  >
+                    {tariffs.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.code} — {t.name} ({t.status})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  Effective from
+                  <input
+                    type="date"
+                    className="rounded border border-slate-300 px-2 py-1"
+                    value={versionEffectiveFrom}
+                    onChange={(e) => setVersionEffectiveFrom(e.target.value)}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  Fixed charge
+                  <input
+                    className="w-24 rounded border border-slate-300 px-2 py-1"
+                    value={tieredVersionFixedCharge}
+                    onChange={(e) => setTieredVersionFixedCharge(e.target.value)}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  Tier 1 max
+                  <input
+                    className="w-24 rounded border border-slate-300 px-2 py-1"
+                    value={tieredVersionTier1Max}
+                    onChange={(e) => setTieredVersionTier1Max(e.target.value)}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  Tier 1 price
+                  <input
+                    className="w-24 rounded border border-slate-300 px-2 py-1"
+                    value={tieredVersionTier1Price}
+                    onChange={(e) => setTieredVersionTier1Price(e.target.value)}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  Tier 2+ price
+                  <input
+                    className="w-24 rounded border border-slate-300 px-2 py-1"
+                    value={tieredVersionTier2Price}
+                    onChange={(e) => setTieredVersionTier2Price(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="rounded bg-indigo-900 px-3 py-1.5 text-white hover:bg-indigo-950"
+                  onClick={() => {
+                    if (!tenantId || !versionSourceTariffId) {
+                      return;
+                    }
+                    const tier1Max = Number.parseFloat(tieredVersionTier1Max);
+                    const t1 = Number.parseFloat(tieredVersionTier1Price);
+                    const t2 = Number.parseFloat(tieredVersionTier2Price);
+                    const fixed = Number.parseFloat(tieredVersionFixedCharge);
+                    if ([tier1Max, t1, t2, fixed].some((n) => Number.isNaN(n))) {
+                      setError("Tiered version values must be numbers");
+                      return;
+                    }
+                    void createTariffPlanVersion(tenantId, versionSourceTariffId, {
+                      effectiveFrom: `${versionEffectiveFrom}T00:00:00Z`,
+                      fixedCharge: fixed,
+                      name: "Tiered successor",
+                      tiers: [
+                        { minimumUsage: 0, maximumUsage: tier1Max, unitPrice: t1 },
+                        { minimumUsage: tier1Max, unitPrice: t2 },
+                      ],
+                    })
+                      .then(() => load(tenantId, selectedPeriodId))
+                      .catch((err) =>
+                        setError(err instanceof Error ? err.message : "Tiered version failed"),
+                      );
+                  }}
+                >
+                  Create tiered version
                 </button>
               </div>
             </div>

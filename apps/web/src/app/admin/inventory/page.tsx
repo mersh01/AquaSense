@@ -24,12 +24,12 @@ import {
   type StockMovement,
 } from "@/lib/api/inventory";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 export default function InventoryAdminPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [visible, setVisible] = useState(true);
   const [canManageMovement, setCanManageMovement] = useState(false);
   const [canManageSerial, setCanManageSerial] = useState(false);
@@ -127,17 +127,10 @@ export default function InventoryAdminPage() {
   }, []);
 
   useEffect(() => {
-    const sync = () => {
-      const id = getDevTenantId();
-      setTenantId(id);
-      if (id) {
-        void load(id);
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load]);
+    if (tenantId) {
+      void load(tenantId);
+    }
+  }, [tenantId, load]);
 
   async function submitMovement(kind: "receipt" | "issue") {
     if (!tenantId || !moveItemId || !moveLocationId || !moveQuantity.trim()) {

@@ -144,3 +144,10 @@ class ServiceBoundaryNotFoundForAssignmentException extends RuntimeException {
         super("Service boundary not found: " + serviceBoundaryId);
     }
 }
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidServiceConnectionLocationException extends RuntimeException {
+    InvalidServiceConnectionLocationException(String message) {
+        super(message);
+    }
+}

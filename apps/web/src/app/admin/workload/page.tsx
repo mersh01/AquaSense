@@ -6,7 +6,7 @@ import {
   type TenantWorkloadResourceHealth,
   type TenantWorkloadSnapshot,
 } from "@/lib/api/tenant-workload";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -16,7 +16,7 @@ function formatLimit(limit: number | null): string {
 }
 
 export default function TenantWorkloadPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [visible, setVisible] = useState(true);
   const [snapshot, setSnapshot] = useState<TenantWorkloadSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
@@ -43,19 +43,12 @@ export default function TenantWorkloadPage() {
   }, []);
 
   useEffect(() => {
-    function refresh() {
-      const id = getDevTenantId();
-      setTenantId(id);
-      if (id) {
-        void load(id);
-      } else {
-        setSnapshot(null);
-      }
+    if (tenantId) {
+      void load(tenantId);
+    } else {
+      setSnapshot(null);
     }
-    refresh();
-    window.addEventListener("aquasense-tenant-changed", refresh);
-    return () => window.removeEventListener("aquasense-tenant-changed", refresh);
-  }, [load]);
+  }, [tenantId, load]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-6">

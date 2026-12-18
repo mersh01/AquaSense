@@ -3,6 +3,7 @@ package com.aquasense.identity.application;
 import com.aquasense.identity.api.UserIdentityApi;
 import com.aquasense.identity.infrastructure.UserEntity;
 import com.aquasense.identity.infrastructure.UserRepository;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,27 @@ public class UserIdentityService implements UserIdentityApi {
             return Optional.empty();
         }
         return userRepository.findByIdentityProviderId(principalName).map(UserEntity::getId);
+    }
+
+    @Override
+    @Transactional
+    public Optional<UUID> resolveUserIdFromAuthentication(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return Optional.empty();
+        }
+        Object principal = authentication.getPrincipal();
+        if (principal instanceof Jwt jwt) {
+            return Optional.of(syncFromJwt(jwt).getId());
+        }
+        String principalName = authentication.getName();
+        Optional<UUID> bySubject = resolveUserIdFromAuthenticationPrincipal(principalName);
+        if (bySubject.isPresent()) {
+            return bySubject;
+        }
+        if (principalName != null && principalName.contains("@")) {
+            return userRepository.findByEmailIgnoreCase(principalName.trim()).map(UserEntity::getId);
+        }
+        return Optional.empty();
     }
 
     @Transactional(readOnly = true)

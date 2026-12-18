@@ -26,7 +26,7 @@ public class CurrentUserPermissionsController {
     CurrentUserPermissionsResponse permissions(org.springframework.security.core.Authentication authentication) {
         UUID tenantId = TenantContext.getTenantId().orElseThrow(() -> new IllegalStateException("Tenant context required"));
         UUID userId = userIdentityApi
-                .resolveUserIdFromAuthenticationPrincipal(authentication.getName())
+                .resolveUserIdFromAuthentication(authentication)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user profile required"));
         List<String> codes =
                 authorizationService.resolvePermissionCodes(userId, tenantId).stream().sorted().toList();

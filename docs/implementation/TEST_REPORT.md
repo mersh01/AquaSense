@@ -1,12 +1,16 @@
 # Test Report
 
-**Last updated:** 2026-12-18  
+**Last updated:** 2026-12-19  
 **Build context:** Phase 2 backend (local workstation, Temurin JDK 21)
 
 ## Executed
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test -Dtest=CustomerImportIntegrationTest#importsCustomerWithConnectionCoordinates` | JDK 21, embedded PostgreSQL | **PASS** (2026-12-19, FR-CUS-007 import coords) |
+| Web | `npm run typecheck` | `apps/web` | **PASS** (2026-12-19, portal + admin-nav tenant hook, tariff rules viewer) |
+| Backend | `./mvnw test -Dtest=CustomerCsvImportParserTest` | Microsoft OpenJDK 21.0.13 | **PASS** (2026-12-19, CSV connection coordinates) |
+| Backend | `./mvnw test -Dtest=ServiceConnectionIntegrationTest,CustomerCsvImportParserTest` | Microsoft OpenJDK 21.0.13, Zonky embedded PostgreSQL | **PASS** (2026-12-19, FR-CUS-003 optional coords on connection create + CSV import columns) |
 | Web | `npm run lint && npm run typecheck && npm test && npm run build` | Node, `apps/web`, Next.js 15.5.31 + Vitest | **PASS** (2026-12-18, collaborator F1 merge + feature UI) |
 | Backend | `./mvnw test -Dtest=ServiceConnectionAssignmentIntegrationTest,CustomerAccountOwnershipTransferIntegrationTest,PlatformTenantDataExportIntegrationTest,TariffPlanIntegrationTest` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, V068–V070 + export v47) |
 | Backend | `./mvnw test -Dtest=ServiceConnectionStatusChangeApprovalIntegrationTest` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-CUS-005 incl. reject) |

@@ -112,7 +112,7 @@
 - **Web GIS location history (FR-GIS-004 partial)**: `/admin/gis` asset row selection, history table, location correction form (`gis.asset.manage`).
 - **Device-to-map sync (FR-GIS-002 partial)**: `V058` device install coordinates + `linked_device_id` on geographic assets; `PATCH /api/v1/devices/{id}/install-location`; `POST /api/v1/gis/sync/devices/{id}`; web device detail save location + sync (`gis.asset.manage`); `GisDeviceMapSyncIntegrationTest`.
 - **Work-order-to-map sync (FR-GIS-002 partial)**: `V060` work order site coordinates + `linked_work_order_id`; `PATCH /api/v1/maintenance/work-orders/{id}/site-location`; `POST /api/v1/gis/sync/work-orders/{id}` via `maintenance :: api`; web work order detail site location + sync; `GisWorkOrderMapSyncIntegrationTest`.
-- **Service-connection-to-map sync (FR-GIS-002 / FR-CUS-003 partial)**: `V061` connection service coordinates + `linked_service_connection_id`; `PATCH /api/v1/service-connections/{id}/service-location`; `POST /api/v1/gis/sync/service-connections/{id}` via `customer :: api`; web `/admin/connections/[id]` location + sync; `GisServiceConnectionMapSyncIntegrationTest`.
+- **Service-connection-to-map sync (FR-GIS-002 / FR-CUS-003 partial)**: `V061` connection service coordinates + `linked_service_connection_id`; optional lat/lon on `POST /api/v1/service-connections` and customer import connection row (publishes GIS auto-sync event); `PATCH /api/v1/service-connections/{id}/service-location`; `POST /api/v1/gis/sync/service-connections/{id}` via `customer :: api`; web `/admin/connections/[id]` location + sync; `GisServiceConnectionMapSyncIntegrationTest`; `ServiceConnectionIntegrationTest` create-with-coordinates.
 - **GIS location auto-sync (FR-GIS-002 partial)**: `GeographicMapLinkLocationSavedEvent` on device/work-order/service-connection location save; `GisLocationAutoSyncListener` syncs when principal has `gis.asset.manage`; `GisLocationAutoSyncPermissionIntegrationTest`; manual sync endpoints retained.
 - **Platform tenant lifecycle maker-checker (FR-TEN-002 / FR-IAM-009 partial)**: `V062` lifecycle requests; `aquasense.platform.tenant-lifecycle.requires-approval`; `GET/POST /api/v1/platform/tenant-lifecycle-requests` approve/reject; self-approval blocked; `PlatformTenantLifecycleApprovalIntegrationTest`; web pending approvals on `/platform/tenants`.
 - **PostgreSQL RLS verification (KI-06 partial)**: `OrganizationRowLevelSecurityIntegrationTest` connects as `aquasense_app` and asserts tenant isolation across org/customer/device/support/alert/telemetry/billing/payment (through `payment_reconciliations`), audit (`audit_logs`), file, maintenance (including `work_order_evidence_photos`, `work_order_parts_used`), inventory, and GIS tables.
@@ -132,7 +132,7 @@
 - **Frontend Phase F1 foundation** (merged `origin/merga_brach`, 2026-12-18): unified `AppShell` (`admin` / `platform` / `portal` layouts); shared feedback and page header primitives; `useTenantPermissions` fail-closed on 401/403; membership-driven `ActiveTenantPicker`; Vitest + CI web job; `FRONTEND_IMPLEMENTATION_PLAN.md`.
 - **Service connection status approval (FR-CUS-005 partial)**: `V066` + web pending queue (approve/reject); `ServiceConnectionStatusChangeApprovalIntegrationTest`.
 - **Tenant export v45–v47 (FR-TEN-004 partial)**: status change requests, customer class fields, ownership history, connection assignment history; `PlatformTenantDataExportIntegrationTest`.
-- **Tariff customer class & versioning (FR-BIL-001 partial)**: `V067`–`V068`; web tariff list/create + linear version form; `TariffPlanIntegrationTest`.
+- **Tariff customer class & versioning (FR-BIL-001 partial)**: `V067`–`V068`; web tariff list/create + linear and tiered (two-block) version forms; `TariffPlanIntegrationTest`.
 - **Customer account ownership (FR-CUS-006 partial)**: `V069`; web ownership transfer + history; `CustomerAccountOwnershipTransferIntegrationTest`.
 - **FR-ORG-005 (partial)**: `V070` assignment APIs + web connection detail forms; `ServiceConnectionAssignmentIntegrationTest`.
 - **KI-06 RLS**: status-change requests, invoice sequences, ownership history, assignment history under `aquasense_app`.
@@ -144,7 +144,7 @@
 | Web `lint`, `typecheck`, `test`, `build` | **Passed** (2026-12-18, post-merge with collaborator F1 + feature UI; see TEST_REPORT) |
 | Backend targeted tests (V066–V070, export v47, KI-06) | **Passed** (2026-12-18); full `./mvnw test` not re-run (local fork OOM risk) |
 
-- **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import` + `POST /api/v1/customers/import/csv` (header row, quoted fields); max **200 rows** per request; row-level validation, tenant-scoped duplicate detection, optional connection per row; `CustomerImportIntegrationTest`, `CustomerCsvImportParserTest`; web JSON + CSV import and downloadable template on `/admin/customers`.
+- **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import` + `POST /api/v1/customers/import/csv` (header row, quoted fields); max **200 rows** per request; row-level validation, tenant-scoped duplicate detection, optional connection per row (optional `serviceLatitude`/`serviceLongitude` CSV columns); `CustomerImportIntegrationTest`, `CustomerCsvImportParserTest`; web JSON + CSV import and downloadable template on `/admin/customers`.
 
 ## Next tasks (backend remainder, then frontend pass)
 
@@ -158,6 +158,7 @@
 **Frontend (continued)**
 
 1. Production OIDC build flags; adopt `PageHeader`/shared feedback on module pages incrementally.
-2. Tiered tariff version UI; polish ownership/assignment pickers (customer/org labels).
+2. ~~Tiered tariff version UI~~ (billing page); polish ownership/assignment pickers (customer/org labels).
+3. Admin and portal pages use `useActiveTenantId` for tenant-picker reload (`AdminNav` included).
 3. Module UIs: billing previews, device telemetry replay, GIS workflows, support lifecycle, portal payments shell.
 4. Expand Vitest coverage for critical forms beyond F1 suite.

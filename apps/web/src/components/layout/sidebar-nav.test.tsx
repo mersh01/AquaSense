@@ -13,6 +13,11 @@ vi.mock("@/lib/hooks/use-tenant", () => ({
   useTenantPermissions: vi.fn(),
 }));
 
+vi.mock("@/lib/hooks/use-session-roles", () => ({
+  useIsPlatformOperator: vi.fn(() => false),
+  useHasPortalAccess: vi.fn(() => false),
+}));
+
 const mockedUseActiveTenantId = vi.mocked(useActiveTenantId);
 const mockedUseTenantPermissions = vi.mocked(useTenantPermissions);
 
@@ -43,7 +48,7 @@ describe("SidebarNav", () => {
     expect(screen.queryByRole("link", { name: "Roles & Users" })).not.toBeInTheDocument();
   });
 
-  it("keeps links visible while permissions are loading to prevent flicker", () => {
+  it("hides permission-gated links while permissions are loading", () => {
     mockedUseActiveTenantId.mockReturnValue("tenant-1");
     mockedUseTenantPermissions.mockReturnValue({
       permissionCodes: null,
@@ -57,7 +62,8 @@ describe("SidebarNav", () => {
     });
 
     render(<SidebarNav />);
-    expect(screen.getByRole("link", { name: "Customers" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Roles & Users" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Customers" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Roles & Users" })).not.toBeInTheDocument();
   });
 });

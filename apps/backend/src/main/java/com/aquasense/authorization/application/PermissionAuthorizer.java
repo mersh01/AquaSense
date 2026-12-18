@@ -40,7 +40,7 @@ public class PermissionAuthorizer {
         if (devTenantAuthorityGrantsPermissions && hasDevTenantAuthority(authentication, tenantId.get())) {
             return true;
         }
-        Optional<UUID> userId = userIdentityApi.resolveUserIdFromAuthenticationPrincipal(authentication.getName());
+        Optional<UUID> userId = userIdentityApi.resolveUserIdFromAuthentication(authentication);
         return userId.filter(id -> authorizationService.userHasPermission(id, tenantId.get(), permissionCode))
                 .isPresent();
     }

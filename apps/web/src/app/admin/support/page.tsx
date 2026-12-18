@@ -9,13 +9,13 @@ import {
   type SupportTicket,
 } from "@/lib/api/support";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 export default function SupportAdminPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [visible, setVisible] = useState(true);
   const [canCreate, setCanCreate] = useState(false);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
@@ -65,17 +65,10 @@ export default function SupportAdminPage() {
   }, []);
 
   useEffect(() => {
-    const sync = () => {
-      const id = getDevTenantId();
-      setTenantId(id);
-      if (id) {
-        void load(id);
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load]);
+    if (tenantId) {
+      void load(tenantId);
+    }
+  }, [tenantId, load]);
 
   return (
     <div className="space-y-8">

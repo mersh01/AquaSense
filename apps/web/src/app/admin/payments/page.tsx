@@ -19,13 +19,13 @@ import {
   type StatementBatch,
 } from "@/lib/api/payments";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 export default function PaymentsPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [payments, setPayments] = useState<PaymentSummary[]>([]);
   const [aging, setAging] = useState<ReceivablesAging | null>(null);
   const [collections, setCollections] = useState<CollectionSummary | null>(null);
@@ -43,18 +43,16 @@ export default function PaymentsPage() {
   );
 
   useEffect(() => {
-    const id = getDevTenantId();
-    setTenantId(id);
-    if (!id) {
+    if (!tenantId) {
       return;
     }
     void Promise.all([
-      listPayments(id),
-      getReceivablesAging(id).catch(() => null),
-      getCollectionSummary(id).catch(() => null),
-      listLedgerEntries(id, { size: 8 }).catch(() => ({ content: [] })),
-      getLedgerReconciliation(id).catch(() => null),
-      fetchCurrentUserPermissions(id).catch(() => null),
+      listPayments(tenantId),
+      getReceivablesAging(tenantId).catch(() => null),
+      getCollectionSummary(tenantId).catch(() => null),
+      listLedgerEntries(tenantId, { size: 8 }).catch(() => ({ content: [] })),
+      getLedgerReconciliation(tenantId).catch(() => null),
+      fetchCurrentUserPermissions(tenantId).catch(() => null),
     ])
       .then(([page, agingReport, collectionReport, ledgerPage, ledgerRecon, permissions]) => {
         setPayments(page.content);
@@ -70,7 +68,7 @@ export default function PaymentsPage() {
       .catch((loadError) =>
         setError(loadError instanceof Error ? loadError.message : "Failed to load payments"),
       );
-  }, []);
+  }, [tenantId]);
 
   if (!visible) {
     return <p className="text-sm text-slate-600">You do not have permission to view payments.</p>;

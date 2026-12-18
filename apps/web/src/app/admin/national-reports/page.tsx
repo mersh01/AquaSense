@@ -5,12 +5,12 @@ import {
   type NationalIndicatorsReport,
 } from "@/lib/api/reports";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import { useCallback, useEffect, useState } from "react";
 
 export default function NationalReportsPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [canRead, setCanRead] = useState(false);
   const [report, setReport] = useState<NationalIndicatorsReport | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,20 +40,13 @@ export default function NationalReportsPage() {
   }, []);
 
   useEffect(() => {
-    const sync = () => {
-      const id = getDevTenantId();
-      setTenantId(id);
-      if (id) {
-        void load(id);
-      } else {
-        setLoading(false);
-        setCanRead(false);
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load]);
+    if (tenantId) {
+      void load(tenantId);
+    } else {
+      setLoading(false);
+      setCanRead(false);
+    }
+  }, [tenantId, load]);
 
   return (
     <div className="space-y-6">

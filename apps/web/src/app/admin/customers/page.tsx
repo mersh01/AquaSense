@@ -10,13 +10,13 @@ import {
   type CustomerImportResult,
 } from "@/lib/api/customers";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 export default function CustomersAdminPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [canCreate, setCanCreate] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,17 +61,10 @@ export default function CustomersAdminPage() {
   }, []);
 
   useEffect(() => {
-    const sync = () => {
-      const id = getDevTenantId();
-      setTenantId(id);
-      if (id) {
-        void load(id, searchQ);
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load, searchQ]);
+    if (tenantId) {
+      void load(tenantId, searchQ);
+    }
+  }, [tenantId, load, searchQ]);
 
   return (
     <div className="space-y-6">
@@ -225,7 +218,7 @@ export default function CustomersAdminPage() {
             Header required. Columns:{" "}
             <code className="text-xs">
               customerNumber, customerType, fullName, phone, email, address, connectionNumber,
-              organizationUnitId, serviceType, serviceAddress
+              organizationUnitId, serviceType, serviceAddress, serviceLatitude, serviceLongitude
             </code>{" "}
             (snake_case aliases accepted). Max 200 rows. Replace the sample{" "}
             <code className="text-xs">organizationUnitId</code> with a real org unit id from

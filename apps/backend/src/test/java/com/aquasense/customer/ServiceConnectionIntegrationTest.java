@@ -170,4 +170,68 @@ class ServiceConnectionIntegrationTest extends PostgresIntegrationTest {
         assertThat(historyBody.isArray()).isTrue();
         assertThat(historyBody.size()).isGreaterThanOrEqualTo(2);
     }
+
+    @Test
+    void registersServiceConnectionWithOptionalCoordinatesAtCreate() throws Exception {
+        MvcResult customer = mockMvc.perform(post("/api/v1/customers")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerNumber": "CUS-CONN-2",
+                                  "customerType": "INDIVIDUAL",
+                                  "fullName": "Map User"
+                                }
+                                """)
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        UUID customerId =
+                UUID.fromString(objectMapper.readTree(customer.getResponse().getContentAsString())
+                        .get("id")
+                        .asText());
+
+        MvcResult accounts = mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                                        "/api/v1/customers/{id}/accounts", customerId)
+                                .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                                .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        UUID accountId = UUID.fromString(objectMapper
+                .readTree(accounts.getResponse().getContentAsString())
+                .get(0)
+                .get("id")
+                .asText());
+
+        MvcResult connection = mockMvc.perform(post("/api/v1/service-connections")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(
+                                """
+                                {
+                                  "customerId": "%s",
+                                  "accountId": "%s",
+                                  "organizationUnitId": "%s",
+                                  "connectionNumber": "SC-MAP-1",
+                                  "serviceType": "POTABLE_WATER",
+                                  "serviceAddress": "Bole Rd",
+                                  "serviceLatitude": 9.0100,
+                                  "serviceLongitude": 38.7600,
+                                  "serviceLocationSource": "REGISTRATION"
+                                }
+                                """,
+                                customerId, accountId, orgUnitId))
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        JsonNode body = objectMapper.readTree(connection.getResponse().getContentAsString());
+        assertThat(body.get("serviceLatitude").decimalValue()).isEqualByComparingTo("9.0100");
+        assertThat(body.get("serviceLongitude").decimalValue()).isEqualByComparingTo("38.7600");
+        assertThat(body.get("serviceLocationSource").asText()).isEqualTo("REGISTRATION");
+    }
 }

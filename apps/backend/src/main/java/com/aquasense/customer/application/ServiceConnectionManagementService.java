@@ -18,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -38,6 +39,7 @@ public class ServiceConnectionManagementService {
     private final TenantWorkloadQuotaApi workloadQuotaApi;
     private final ServiceConnectionStatusChangePolicyService statusChangePolicyService;
     private final ServiceConnectionAssignmentService assignmentService;
+    private final ServiceConnectionSiteLocationService siteLocationService;
 
     public ServiceConnectionManagementService(
             ServiceConnectionRepository connectionRepository,
@@ -50,7 +52,8 @@ public class ServiceConnectionManagementService {
             CustomerAccessContext accessContext,
             TenantWorkloadQuotaApi workloadQuotaApi,
             ServiceConnectionStatusChangePolicyService statusChangePolicyService,
-            ServiceConnectionAssignmentService assignmentService) {
+            ServiceConnectionAssignmentService assignmentService,
+            ServiceConnectionSiteLocationService siteLocationService) {
         this.connectionRepository = connectionRepository;
         this.statusHistoryRepository = statusHistoryRepository;
         this.statusChangeRequestRepository = statusChangeRequestRepository;
@@ -62,6 +65,7 @@ public class ServiceConnectionManagementService {
         this.workloadQuotaApi = workloadQuotaApi;
         this.statusChangePolicyService = statusChangePolicyService;
         this.assignmentService = assignmentService;
+        this.siteLocationService = siteLocationService;
     }
 
     @Transactional(readOnly = true)
@@ -94,6 +98,35 @@ public class ServiceConnectionManagementService {
             String connectionNumber,
             String serviceType,
             String serviceAddress) {
+        return create(
+                customerId,
+                accountId,
+                organizationUnitId,
+                connectionNumber,
+                serviceType,
+                serviceAddress,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    @Transactional
+    public ServiceConnectionEntity create(
+            UUID customerId,
+            UUID accountId,
+            UUID organizationUnitId,
+            String connectionNumber,
+            String serviceType,
+            String serviceAddress,
+            BigDecimal serviceLatitude,
+            BigDecimal serviceLongitude,
+            String serviceLocationSource,
+            BigDecimal serviceLocationAccuracyMeters) {
+        if ((serviceLatitude == null) != (serviceLongitude == null)) {
+            throw new InvalidServiceConnectionLocationException(
+                    "serviceLatitude and serviceLongitude must both be provided when setting a location");
+        }
         UUID tenantId = TenantContext.requireTenantId();
         workloadQuotaApi.assertCanAdd(tenantId, TenantWorkloadQuotaApi.WorkloadResource.SERVICE_CONNECTIONS);
         UUID userId = accessContext.requireUserId(tenantId);
@@ -129,6 +162,17 @@ public class ServiceConnectionManagementService {
         ServiceConnectionEntity saved = connectionRepository.save(entity);
         assignmentService.recordInitialOrganizationAssignment(saved);
         recordStatusChange(tenantId, saved.getId(), null, STATUS_ACTIVE, userId, "Connection registered");
+        if (serviceLatitude != null) {
+            String source =
+                    serviceLocationSource != null && !serviceLocationSource.isBlank()
+                            ? serviceLocationSource
+                            : "REGISTRATION";
+            siteLocationService.updateServiceLocation(
+                    saved.getId(), serviceLatitude, serviceLongitude, source, serviceLocationAccuracyMeters);
+            return connectionRepository
+                    .findByTenantIdAndId(tenantId, saved.getId())
+                    .orElseThrow(() -> new ServiceConnectionNotFoundException(saved.getId()));
+        }
         return saved;
     }
 

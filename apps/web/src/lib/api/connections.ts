@@ -89,6 +89,10 @@ export type CreateConnectionInput = {
   connectionNumber: string;
   serviceType: string;
   serviceAddress?: string;
+  serviceLatitude?: number;
+  serviceLongitude?: number;
+  serviceLocationSource?: string;
+  serviceLocationAccuracyMeters?: number;
 };
 
 export async function createConnection(

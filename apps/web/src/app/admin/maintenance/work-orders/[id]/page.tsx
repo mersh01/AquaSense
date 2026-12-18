@@ -18,7 +18,7 @@ import {
 import { syncWorkOrderToMap } from "@/lib/api/gis";
 import { uploadTenantFile } from "@/lib/api/files";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -36,7 +36,7 @@ export default function WorkOrderDetailPage() {
   const params = useParams<{ id: string }>();
   const workOrderId = params.id;
 
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [canManage, setCanManage] = useState(false);
   const [canSyncMap, setCanSyncMap] = useState(false);
   const [siteLat, setSiteLat] = useState("");
@@ -115,17 +115,10 @@ export default function WorkOrderDetailPage() {
   );
 
   useEffect(() => {
-    const sync = () => {
-      const id = getDevTenantId();
-      setTenantId(id);
-      if (id) {
-        void load(id);
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load]);
+    if (tenantId) {
+      void load(tenantId);
+    }
+  }, [tenantId, load]);
 
   async function onSubmitStatus(event: React.FormEvent) {
     event.preventDefault();

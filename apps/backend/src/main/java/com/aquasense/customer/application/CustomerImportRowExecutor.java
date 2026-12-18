@@ -47,7 +47,11 @@ class CustomerImportRowExecutor {
                     conn.organizationUnitId(),
                     conn.connectionNumber(),
                     conn.serviceType(),
-                    conn.serviceAddress());
+                    conn.serviceAddress(),
+                    conn.serviceLatitude(),
+                    conn.serviceLongitude(),
+                    conn.serviceLocationSource(),
+                    conn.serviceLocationAccuracyMeters());
             connectionId = connection.getId();
         }
         return new ImportRowOutcome(customer.getId(), connectionId);

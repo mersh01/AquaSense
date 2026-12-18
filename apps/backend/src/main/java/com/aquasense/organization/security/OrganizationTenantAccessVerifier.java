@@ -7,6 +7,7 @@ import com.aquasense.platform.api.TenantStatus;
 import com.aquasense.shared.security.Roles;
 import com.aquasense.shared.security.SuspendedTenantRecoveryAccess;
 import com.aquasense.shared.security.TenantAccessVerifier;
+import com.aquasense.shared.tenant.TenantDatabaseSynchronization;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -21,14 +22,17 @@ public class OrganizationTenantAccessVerifier implements TenantAccessVerifier {
     private final TenantQueryApi tenantQueryApi;
     private final TenantMembershipApi tenantMembershipApi;
     private final UserIdentityApi userIdentityApi;
+    private final TenantDatabaseSynchronization tenantDatabaseSynchronization;
 
     public OrganizationTenantAccessVerifier(
             TenantQueryApi tenantQueryApi,
             TenantMembershipApi tenantMembershipApi,
-            UserIdentityApi userIdentityApi) {
+            UserIdentityApi userIdentityApi,
+            TenantDatabaseSynchronization tenantDatabaseSynchronization) {
         this.tenantQueryApi = tenantQueryApi;
         this.tenantMembershipApi = tenantMembershipApi;
         this.userIdentityApi = userIdentityApi;
+        this.tenantDatabaseSynchronization = tenantDatabaseSynchronization;
     }
 
     @Override
@@ -37,8 +41,9 @@ public class OrganizationTenantAccessVerifier implements TenantAccessVerifier {
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new AccessDeniedException("Authentication required");
         }
-        Optional<UUID> userId =
-                userIdentityApi.resolveUserIdFromAuthenticationPrincipal(authentication.getName());
+        Optional<UUID> userId = userIdentityApi.resolveUserIdFromAuthentication(authentication);
+        tenantDatabaseSynchronization.setLocalTenant(tenantId);
+        userId.ifPresent(tenantDatabaseSynchronization::setLocalUser);
         boolean platformOperator = authentication.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals(Roles.PLATFORM_OPERATOR));
         String expected = Roles.tenantAuthority(tenantId);

@@ -15,12 +15,12 @@ import {
 } from "@/lib/api/gis";
 import { listOrganizationUnits, type OrganizationUnit } from "@/lib/api/organization";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import { useCallback, useEffect, useState } from "react";
 
 export default function GisAdminPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [canRead, setCanRead] = useState(true);
   const [canManage, setCanManage] = useState(false);
   const [units, setUnits] = useState<OrganizationUnit[]>([]);
@@ -102,17 +102,10 @@ export default function GisAdminPage() {
   }, [clusterMap]);
 
   useEffect(() => {
-    const sync = () => {
-      const current = getDevTenantId();
-      setTenantId(current);
-      if (current) {
-        void load(current, selectedUnitId);
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load, selectedUnitId]);
+    if (tenantId) {
+      void load(tenantId, selectedUnitId);
+    }
+  }, [tenantId, load, selectedUnitId]);
 
   const selectedAsset =
     selectedAssetId != null ? assets.find((a) => a.id === selectedAssetId) ?? null : null;

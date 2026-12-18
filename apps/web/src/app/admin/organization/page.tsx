@@ -10,11 +10,13 @@ import {
   type OrganizationUnit,
 } from "@/lib/api/organization";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId, setDevTenantId } from "@/lib/dev/tenant-session";
+import { setDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import { useCallback, useEffect, useState } from "react";
 
 export default function OrganizationAdminPage() {
+  const activeTenantId = useActiveTenantId();
   const [tenantInput, setTenantInput] = useState("");
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [levels, setLevels] = useState<OrganizationLevel[]>([]);
@@ -60,16 +62,16 @@ export default function OrganizationAdminPage() {
   }, []);
 
   useEffect(() => {
-    const stored = getDevTenantId();
-    if (stored) {
-      setTenantInput(stored);
-      setTenantId(stored);
-      void loadData(stored);
+    if (!activeTenantId) {
+      return;
     }
-  }, [loadData]);
+    setTenantInput(activeTenantId);
+    setTenantId(activeTenantId);
+    void loadData(activeTenantId);
+  }, [activeTenantId, loadData]);
 
   const canManageOrganization =
-    permissionCodes === null ||
+    permissionCodes !== null &&
     hasPermission(permissionCodes, Permission.organizationManage);
 
   function applyTenant() {

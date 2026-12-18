@@ -1,7 +1,7 @@
 "use client";
 
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
  * admin links remain visible; the backend still enforces access.
  */
 export function AdminNav() {
+  const tenantId = useActiveTenantId();
   const [organizationVisible, setOrganizationVisible] = useState(true);
   const [customersVisible, setCustomersVisible] = useState(true);
   const [connectionsVisible, setConnectionsVisible] = useState(true);
@@ -28,26 +29,29 @@ export function AdminNav() {
   const [workloadVisible, setWorkloadVisible] = useState(true);
 
   useEffect(() => {
-    function refresh() {
-      const tenantId = getDevTenantId();
-      if (!tenantId) {
-        setOrganizationVisible(true);
-        setCustomersVisible(true);
-        setConnectionsVisible(true);
-        setDevicesVisible(true);
-        setBillingVisible(true);
-        setPaymentsVisible(true);
-        setInventoryVisible(true);
-        setMaintenanceVisible(true);
-        setAlertsVisible(true);
-        setReportsVisible(true);
-        setAuditVisible(true);
-        setSupportVisible(true);
-        setGisVisible(true);
-        setWorkloadVisible(true);
-        return;
-      }
-      void fetchCurrentUserPermissions(tenantId)
+    function showAll() {
+      setOrganizationVisible(true);
+      setCustomersVisible(true);
+      setConnectionsVisible(true);
+      setDevicesVisible(true);
+      setBillingVisible(true);
+      setPaymentsVisible(true);
+      setInventoryVisible(true);
+      setMaintenanceVisible(true);
+      setAlertsVisible(true);
+      setReportsVisible(true);
+      setAuditVisible(true);
+      setSupportVisible(true);
+      setGisVisible(true);
+      setWorkloadVisible(true);
+    }
+
+    if (!tenantId) {
+      showAll();
+      return;
+    }
+
+    void fetchCurrentUserPermissions(tenantId)
         .then((result) => {
           setOrganizationVisible(
             hasPermission(result.permissionCodes, Permission.organizationRead),
@@ -78,26 +82,9 @@ export function AdminNav() {
           setWorkloadVisible(hasPermission(result.permissionCodes, Permission.tenantSettingsRead));
         })
         .catch(() => {
-          setOrganizationVisible(true);
-          setCustomersVisible(true);
-          setConnectionsVisible(true);
-          setDevicesVisible(true);
-          setBillingVisible(true);
-          setPaymentsVisible(true);
-          setInventoryVisible(true);
-          setMaintenanceVisible(true);
-          setAlertsVisible(true);
-          setReportsVisible(true);
-          setAuditVisible(true);
-          setSupportVisible(true);
-          setGisVisible(true);
-          setWorkloadVisible(true);
+          showAll();
         });
-    }
-    refresh();
-    window.addEventListener("aquasense-tenant-changed", refresh);
-    return () => window.removeEventListener("aquasense-tenant-changed", refresh);
-  }, []);
+  }, [tenantId]);
 
   if (
     !organizationVisible &&

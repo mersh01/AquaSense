@@ -103,7 +103,7 @@ public class MeterReadingCorrectionService {
             return DEV_PLACEHOLDER;
         }
         return userIdentityApi
-                .resolveUserIdFromAuthenticationPrincipal(authentication.getName())
+                .resolveUserIdFromAuthentication(authentication)
                 .orElse(DEV_PLACEHOLDER);
     }
 

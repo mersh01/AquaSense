@@ -117,7 +117,14 @@ public class CustomerController {
         if (row.connection() != null) {
             CustomerImportConnectionRequest c = row.connection();
             connection = new CustomerImportService.ConnectionImportRow(
-                    c.connectionNumber(), c.organizationUnitId(), c.serviceType(), c.serviceAddress());
+                    c.connectionNumber(),
+                    c.organizationUnitId(),
+                    c.serviceType(),
+                    c.serviceAddress(),
+                    c.serviceLatitude(),
+                    c.serviceLongitude(),
+                    c.serviceLocationSource(),
+                    c.serviceLocationAccuracyMeters());
         }
         return new CustomerImportService.CustomerImportRow(
                 row.customerNumber(),
@@ -150,7 +157,11 @@ public class CustomerController {
             @NotBlank
                     @Pattern(regexp = "POTABLE_WATER|SEWER|COMBINED")
                     String serviceType,
-            @Size(max = 2000) String serviceAddress) {}
+            @Size(max = 2000) String serviceAddress,
+            java.math.BigDecimal serviceLatitude,
+            java.math.BigDecimal serviceLongitude,
+            @Size(max = 50) String serviceLocationSource,
+            java.math.BigDecimal serviceLocationAccuracyMeters) {}
 
     public record CreateCustomerRequest(
             @NotBlank @Size(max = 100) String customerNumber,

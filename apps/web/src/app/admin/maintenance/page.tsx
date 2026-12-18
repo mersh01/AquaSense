@@ -16,13 +16,13 @@ import {
   type WorkOrder,
 } from "@/lib/api/maintenance";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 export default function MaintenanceAdminPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [visible, setVisible] = useState(true);
   const [requests, setRequests] = useState<MaintenanceRequest[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
@@ -99,17 +99,10 @@ export default function MaintenanceAdminPage() {
   }, []);
 
   useEffect(() => {
-    const sync = () => {
-      const id = getDevTenantId();
-      setTenantId(id);
-      if (id) {
-        void load(id);
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load]);
+    if (tenantId) {
+      void load(tenantId);
+    }
+  }, [tenantId, load]);
 
   if (!visible) {
     return (

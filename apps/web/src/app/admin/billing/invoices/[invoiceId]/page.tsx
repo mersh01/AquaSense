@@ -10,7 +10,7 @@ import {
 } from "@/lib/api/billing";
 import { recordManualPayment } from "@/lib/api/payments";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -19,7 +19,7 @@ import { useEffect, useState } from "react";
 export default function InvoiceDetailPage() {
   const params = useParams();
   const invoiceId = typeof params.invoiceId === "string" ? params.invoiceId : "";
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [invoice, setInvoice] = useState<InvoiceDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [canCancel, setCanCancel] = useState(false);
@@ -34,14 +34,12 @@ export default function InvoiceDetailPage() {
   const [adjustReason, setAdjustReason] = useState("");
 
   useEffect(() => {
-    const id = getDevTenantId();
-    setTenantId(id);
-    if (!id || !invoiceId) {
+    if (!tenantId || !invoiceId) {
       return;
     }
     void Promise.all([
-      getInvoice(id, invoiceId),
-      fetchCurrentUserPermissions(id).catch(() => null),
+      getInvoice(tenantId, invoiceId),
+      fetchCurrentUserPermissions(tenantId).catch(() => null),
     ])
       .then(([detail, permissions]) => {
         setInvoice(detail);
@@ -62,7 +60,7 @@ export default function InvoiceDetailPage() {
       .catch((loadError) =>
         setError(loadError instanceof Error ? loadError.message : "Failed to load invoice"),
       );
-  }, [invoiceId]);
+  }, [tenantId, invoiceId]);
 
   return (
     <div className="space-y-6">

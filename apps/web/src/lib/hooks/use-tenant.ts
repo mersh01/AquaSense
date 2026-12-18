@@ -36,7 +36,8 @@ export function useTenantPermissions(tenantId: string | null) {
   const authDenied = query.isError && isAuthDeniedError(query.error);
   // Dev basic-auth users without an application user row trigger a 500 on /users/me/permissions;
   // allow UI visibility in that non-auth-denied dev fallback while backend remains authoritative.
-  const isDevFallback = query.isError && !authDenied;
+  const oidcEnabled = process.env.NEXT_PUBLIC_OIDC_ENABLED === "true";
+  const isDevFallback = query.isError && !authDenied && !oidcEnabled;
 
   function can(code: string): boolean {
     if (!tenantId) return false;

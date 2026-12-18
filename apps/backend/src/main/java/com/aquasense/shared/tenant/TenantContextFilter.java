@@ -31,6 +31,10 @@ public class TenantContextFilter extends OncePerRequestFilter {
         if (path.startsWith("/api/v1/payments/callbacks/")) {
             return true;
         }
+        // Profile and cross-tenant membership listing do not use X-Tenant-ID.
+        if (path.equals("/api/v1/users/me") || path.equals("/api/v1/users/me/tenants")) {
+            return true;
+        }
         return !path.startsWith("/api/v1/organization-")
                 && !path.startsWith("/api/v1/tenant/")
                 && !path.startsWith("/api/v1/customers")
@@ -55,7 +59,7 @@ public class TenantContextFilter extends OncePerRequestFilter {
                 && !path.startsWith("/api/v1/me/")
                 && !path.startsWith("/api/v1/roles")
                 && !path.startsWith("/api/v1/user-roles")
-                && !path.equals("/api/v1/users/me/permissions");
+                && !path.startsWith("/api/v1/users/me/");
     }
 
     @Override
@@ -76,6 +80,8 @@ public class TenantContextFilter extends OncePerRequestFilter {
                 response.sendError(HttpStatus.BAD_REQUEST.value(), "Invalid " + TENANT_HEADER);
                 return;
             }
+            // Set tenant context before access checks so RLS-aware membership queries can see rows.
+            TenantContext.setTenantId(tenantId);
             try {
                 tenantAccessVerifier.verifyTenantAccess(
                         tenantId, request.getRequestURI(), request.getMethod());
@@ -83,7 +89,6 @@ public class TenantContextFilter extends OncePerRequestFilter {
                 response.sendError(HttpStatus.FORBIDDEN.value(), ex.getMessage());
                 return;
             }
-            TenantContext.setTenantId(tenantId);
             filterChain.doFilter(request, response);
         } finally {
             TenantContext.clear();

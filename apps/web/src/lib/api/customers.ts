@@ -166,6 +166,10 @@ export type CustomerImportConnectionInput = {
   organizationUnitId: string;
   serviceType: string;
   serviceAddress?: string;
+  serviceLatitude?: number;
+  serviceLongitude?: number;
+  serviceLocationSource?: string;
+  serviceLocationAccuracyMeters?: number;
 };
 
 export type CustomerImportRowInput = {
@@ -212,9 +216,9 @@ export async function importCustomers(
   return response.json() as Promise<CustomerImportResult>;
 }
 
-export const CUSTOMER_IMPORT_CSV_TEMPLATE = `customerNumber,customerType,fullName,phone,email,address,connectionNumber,organizationUnitId,serviceType,serviceAddress
-CUS-001,INDIVIDUAL,Jane Doe,+251911000000,jane@example.com,123 Main St,SC-001,00000000-0000-0000-0000-000000000000,POTABLE_WATER,Meter box 1
-CUS-002,BUSINESS,Acme Water Co,,,456 Industrial Ave,,,,
+export const CUSTOMER_IMPORT_CSV_TEMPLATE = `customerNumber,customerType,fullName,phone,email,address,connectionNumber,organizationUnitId,serviceType,serviceAddress,serviceLatitude,serviceLongitude
+CUS-001,INDIVIDUAL,Jane Doe,+251911000000,jane@example.com,123 Main St,SC-001,00000000-0000-0000-0000-000000000000,POTABLE_WATER,Meter box 1,9.0100,38.7600
+CUS-002,BUSINESS,Acme Water Co,,,456 Industrial Ave,,,,,,,
 `;
 
 export function downloadCustomerImportCsvTemplate(): void {

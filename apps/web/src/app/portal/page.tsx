@@ -17,11 +17,11 @@ import {
   type PortalServiceRequest,
   type PortalSupportTicket,
 } from "@/lib/api/portal";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { useCallback, useEffect, useState } from "react";
 
 export default function CustomerPortalPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [overview, setOverview] = useState<PortalAccountOverview | null>(null);
   const [selectedConnectionId, setSelectedConnectionId] = useState<string>("");
   const [consumption, setConsumption] = useState<PortalConsumptionView | null>(null);
@@ -72,17 +72,10 @@ export default function CustomerPortalPage() {
   }, []);
 
   useEffect(() => {
-    const syncTenant = () => {
-      const current = getDevTenantId();
-      setTenantId(current);
-      if (current) {
-        void loadPortal(current);
-      }
-    };
-    syncTenant();
-    window.addEventListener("aquasense-tenant-changed", syncTenant);
-    return () => window.removeEventListener("aquasense-tenant-changed", syncTenant);
-  }, [loadPortal]);
+    if (tenantId) {
+      void loadPortal(tenantId);
+    }
+  }, [tenantId, loadPortal]);
 
   async function handleConnectionChange(connectionId: string) {
     setSelectedConnectionId(connectionId);

@@ -160,6 +160,31 @@ export async function listBillingPeriods(
   return response.json() as Promise<PagedBillingPeriods>;
 }
 
+export type TariffRuleSummary = {
+  id: string;
+  minimumUsage: string;
+  maximumUsage: string | null;
+  unitPrice: string;
+  fixedCharge: string | null;
+  calculationType: string;
+};
+
+export type TariffPlanDetail = {
+  plan: TariffPlanSummary;
+  rules: TariffRuleSummary[];
+};
+
+export async function getTariffPlan(
+  tenantId: string,
+  tariffPlanId: string,
+): Promise<TariffPlanDetail> {
+  const response = await tenantFetch(tenantId, `tariff-plans/${tariffPlanId}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load tariff plan (${response.status})`);
+  }
+  return response.json() as Promise<TariffPlanDetail>;
+}
+
 export async function listTariffPlans(
   tenantId: string,
   page = 0,
@@ -173,13 +198,20 @@ export async function listTariffPlans(
   return response.json() as Promise<PagedTariffPlans>;
 }
 
+export type TariffTierInput = {
+  minimumUsage: number;
+  maximumUsage?: number;
+  unitPrice: number;
+};
+
 export type CreateTariffPlanInput = {
   name: string;
   code: string;
   effectiveFrom: string;
-  unitPrice: number;
+  unitPrice?: number;
   fixedCharge?: number;
   customerClass?: string;
+  tiers?: TariffTierInput[];
 };
 
 export async function createTariffPlan(
@@ -193,9 +225,10 @@ export async function createTariffPlan(
       name: input.name,
       code: input.code,
       effectiveFrom: input.effectiveFrom,
-      unitPrice: input.unitPrice,
+      unitPrice: input.tiers?.length ? undefined : input.unitPrice,
       fixedCharge: input.fixedCharge ?? 0,
       customerClass: input.customerClass?.trim() || undefined,
+      tiers: input.tiers,
     }),
   });
   if (!response.ok) {
@@ -208,9 +241,10 @@ export async function createTariffPlan(
 
 export type CreateTariffVersionInput = {
   effectiveFrom: string;
-  unitPrice: number;
+  unitPrice?: number;
   fixedCharge?: number;
   name?: string;
+  tiers?: TariffTierInput[];
 };
 
 export async function createTariffPlanVersion(
@@ -223,9 +257,10 @@ export async function createTariffPlanVersion(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       effectiveFrom: input.effectiveFrom,
-      unitPrice: input.unitPrice,
+      unitPrice: input.tiers?.length ? undefined : input.unitPrice,
       fixedCharge: input.fixedCharge ?? 0,
       name: input.name?.trim() || undefined,
+      tiers: input.tiers,
     }),
   });
   if (!response.ok) {

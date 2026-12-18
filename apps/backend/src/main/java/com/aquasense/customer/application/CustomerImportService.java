@@ -6,6 +6,7 @@ import com.aquasense.organization.api.OrganizationHierarchyApi;
 import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -133,6 +134,11 @@ public class CustomerImportService {
                     tenantId, connection.connectionNumber())) {
                 messages.add("Connection number already exists in tenant");
             }
+            if ((connection.serviceLatitude() == null) != (connection.serviceLongitude() == null)) {
+                messages.add(
+                        "connection.serviceLatitude and connection.serviceLongitude must both be provided at row "
+                                + index);
+            }
             if (!organizationHierarchyApi.unitExistsInTenant(tenantId, connection.organizationUnitId())) {
                 messages.add("Organization unit not found in tenant");
             }
@@ -155,7 +161,14 @@ public class CustomerImportService {
             ConnectionImportRow connection) {}
 
     public record ConnectionImportRow(
-            String connectionNumber, UUID organizationUnitId, String serviceType, String serviceAddress) {}
+            String connectionNumber,
+            UUID organizationUnitId,
+            String serviceType,
+            String serviceAddress,
+            BigDecimal serviceLatitude,
+            BigDecimal serviceLongitude,
+            String serviceLocationSource,
+            BigDecimal serviceLocationAccuracyMeters) {}
 
     public record CustomerImportSuccess(
             int rowIndex, String customerNumber, UUID customerId, UUID serviceConnectionId) {}

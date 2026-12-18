@@ -27,7 +27,7 @@ public class GisAccessContext {
             throw new IllegalStateException("Authentication required");
         }
         Optional<UUID> resolved =
-                userIdentityApi.resolveUserIdFromAuthenticationPrincipal(authentication.getName());
+                userIdentityApi.resolveUserIdFromAuthentication(authentication);
         if (resolved.isPresent()) {
             return resolved.get();
         }

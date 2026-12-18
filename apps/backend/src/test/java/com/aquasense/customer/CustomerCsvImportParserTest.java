@@ -33,6 +33,23 @@ class CustomerCsvImportParserTest {
     }
 
     @Test
+    void parsesOptionalConnectionCoordinates() {
+        UUID orgUnitId = UUID.randomUUID();
+        String csv =
+                """
+                customerNumber,customerType,fullName,connectionNumber,organizationUnitId,serviceType,serviceLatitude,serviceLongitude
+                C-3,INDIVIDUAL,Geo User,SC-3,%s,POTABLE_WATER,9.01,38.76
+                """
+                        .formatted(orgUnitId);
+
+        var rows = CustomerCsvImportParser.parse(csv);
+        assertThat(rows).hasSize(1);
+        var connection = rows.getFirst().connection();
+        assertThat(connection.serviceLatitude()).isEqualByComparingTo("9.01");
+        assertThat(connection.serviceLongitude()).isEqualByComparingTo("38.76");
+    }
+
+    @Test
     void rejectsMissingRequiredHeader() {
         assertThatThrownBy(() -> CustomerCsvImportParser.parse("fullName\nx"))
                 .isInstanceOf(InvalidCustomerImportException.class)

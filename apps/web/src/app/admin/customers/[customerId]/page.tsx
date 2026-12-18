@@ -13,7 +13,7 @@ import {
   type CustomerAccount,
 } from "@/lib/api/customers";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -22,7 +22,7 @@ import { useEffect, useState } from "react";
 export default function CustomerDetailPage() {
   const params = useParams();
   const customerId = typeof params.customerId === "string" ? params.customerId : "";
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [accounts, setAccounts] = useState<CustomerAccount[]>([]);
   const [connections, setConnections] = useState<ServiceConnection[]>([]);
@@ -38,17 +38,15 @@ export default function CustomerDetailPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const id = getDevTenantId();
-    setTenantId(id);
-    if (!id || !customerId) {
+    if (!tenantId || !customerId) {
       return;
     }
     setError(null);
     void Promise.all([
-      getCustomer(id, customerId),
-      listCustomerAccounts(id, customerId),
-      listConnections(id, 0, 50, { customerId }),
-      fetchCurrentUserPermissions(id).catch(() => null),
+      getCustomer(tenantId, customerId),
+      listCustomerAccounts(tenantId, customerId),
+      listConnections(tenantId, 0, 50, { customerId }),
+      fetchCurrentUserPermissions(tenantId).catch(() => null),
     ])
       .then(([cust, accts, connPage, permissions]) => {
         setCustomer(cust);
@@ -68,7 +66,7 @@ export default function CustomerDetailPage() {
       .catch((loadError) =>
         setError(loadError instanceof Error ? loadError.message : "Failed to load"),
       );
-  }, [customerId]);
+  }, [tenantId, customerId]);
 
   useEffect(() => {
     if (!tenantId || !transferAccountId || !canTransferAccount) {

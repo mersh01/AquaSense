@@ -11,13 +11,13 @@ import {
   type DeviceModel,
 } from "@/lib/api/devices";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 export default function DevicesAdminPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [devices, setDevices] = useState<Device[]>([]);
   const [models, setModels] = useState<DeviceModel[]>([]);
   const [canCreate, setCanCreate] = useState(false);
@@ -55,17 +55,10 @@ export default function DevicesAdminPage() {
   }, [modelId]);
 
   useEffect(() => {
-    const sync = () => {
-      const id = getDevTenantId();
-      setTenantId(id);
-      if (id) {
-        void load(id);
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load]);
+    if (tenantId) {
+      void load(tenantId);
+    }
+  }, [tenantId, load]);
 
   return (
     <div className="space-y-6">

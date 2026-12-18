@@ -12,7 +12,7 @@ import {
   type SupportTicketStatusHistoryEntry,
 } from "@/lib/api/support";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import { SupportSlaPanel } from "@/components/support/support-sla-panel";
 import Link from "next/link";
@@ -24,7 +24,7 @@ const STATUSES = ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"] as const;
 export default function SupportTicketDetailPage() {
   const params = useParams();
   const ticketId = typeof params.id === "string" ? params.id : "";
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [ticket, setTicket] = useState<SupportTicket | null>(null);
   const [history, setHistory] = useState<SupportTicketStatusHistoryEntry[]>([]);
   const [links, setLinks] = useState<SupportTicketLink[]>([]);
@@ -57,19 +57,12 @@ export default function SupportTicketDetailPage() {
   }, []);
 
   useEffect(() => {
-    const sync = () => {
-      const id = getDevTenantId();
-      setTenantId(id);
-      if (id && ticketId) {
-        void load(id, ticketId).catch((loadError) =>
-          setError(loadError instanceof Error ? loadError.message : "Failed to load ticket"),
-        );
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load, ticketId]);
+    if (tenantId && ticketId) {
+      void load(tenantId, ticketId).catch((loadError) =>
+        setError(loadError instanceof Error ? loadError.message : "Failed to load ticket"),
+      );
+    }
+  }, [tenantId, load, ticketId]);
 
   if (!ticket) {
     return <p className="text-sm text-slate-600">Loading ticket…</p>;

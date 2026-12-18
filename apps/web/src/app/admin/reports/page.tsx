@@ -3,12 +3,12 @@
 import { listOrganizationUnits, type OrganizationUnit } from "@/lib/api/organization";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
 import { getOperationalIndicators, type OperationalIndicators } from "@/lib/api/reports";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useActiveTenantId } from "@/lib/hooks/use-tenant";
 import { hasPermission, Permission } from "@/lib/permissions";
 import { useCallback, useEffect, useState } from "react";
 
 export default function ReportsAdminPage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  const tenantId = useActiveTenantId();
   const [visible, setVisible] = useState(true);
   const [units, setUnits] = useState<OrganizationUnit[]>([]);
   const [selectedUnitId, setSelectedUnitId] = useState("");
@@ -44,17 +44,10 @@ export default function ReportsAdminPage() {
   );
 
   useEffect(() => {
-    const sync = () => {
-      const current = getDevTenantId();
-      setTenantId(current);
-      if (current) {
-        void load(current, selectedUnitId);
-      }
-    };
-    sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
-  }, [load, selectedUnitId]);
+    if (tenantId) {
+      void load(tenantId, selectedUnitId);
+    }
+  }, [tenantId, load, selectedUnitId]);
 
   if (!visible) {
     return <p className="text-sm text-slate-600">You do not have permission to view reports.</p>;

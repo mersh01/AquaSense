@@ -77,7 +77,7 @@ public class RoleController {
     private UUID resolveCurrentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return userIdentityApi
-                .resolveUserIdFromAuthenticationPrincipal(authentication.getName())
+                .resolveUserIdFromAuthentication(authentication)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user profile required"));
     }
 
