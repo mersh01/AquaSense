@@ -585,6 +585,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void workOrderPartsUsedTableIsolatedUnderAquasenseAppRole() throws Exception {
+        recordWorkOrderEvidenceWithPart(tenantA, tenantALevelId, "PARTS-A", "RLS part A");
+        recordWorkOrderEvidenceWithPart(tenantB, tenantBLevelId, "PARTS-B", "RLS part B");
+
+        assertThat(countWorkOrderPartsUsedAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countWorkOrderPartsUsedAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countWorkOrderPartsUsedAsAppUser(null)).isZero();
+        assertThat(listWorkOrderPartsUsedNotesAsAppUser(tenantA)).containsExactly("RLS part A");
+        assertThat(listWorkOrderPartsUsedNotesAsAppUser(tenantB)).containsExactly("RLS part B");
+    }
+
+    @Test
     void inventorySerialUnitsTableIsolatedUnderAquasenseAppRole() throws Exception {
         UUID orgA = createOrganizationUnit(tenantA, tenantALevelId, "Serial org A", "SRL-A");
         UUID orgB = createOrganizationUnit(tenantB, tenantBLevelId, "Serial org B", "SRL-B");
@@ -3008,6 +3020,48 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 .andExpect(status().isCreated());
     }
 
+    private void recordWorkOrderEvidenceWithPart(UUID tenantId, UUID levelId, String tag, String partNotes)
+            throws Exception {
+        UUID orgUnitId = createOrganizationUnit(tenantId, levelId, "Parts store " + tag, "PSTORE-" + tag);
+        UUID locationId = createStockLocation(tenantId, orgUnitId, "PLOC-" + tag, "Parts loc " + tag);
+        UUID itemId = registerInventoryItemReturningId(tenantId, "PITEM-" + tag);
+        mockMvc.perform(post("/api/v1/inventory/movements/receipt")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "inventoryItemId": "%s",
+                                  "stockLocationId": "%s",
+                                  "quantity": 10,
+                                  "referenceNumber": "REF-PARTS-%s"
+                                }
+                                """
+                                .formatted(itemId, locationId, tag)))
+                .andExpect(status().isCreated());
+
+        UUID workOrderId = createWorkOrder(tenantId, levelId, tag);
+        mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "inspectionNotes": "RLS parts evidence %s",
+                                  "partsUsed": [{
+                                    "inventoryItemId": "%s",
+                                    "stockLocationId": "%s",
+                                    "quantity": "1.000",
+                                    "notes": "%s"
+                                  }]
+                                }
+                                """
+                                .formatted(tag, itemId, locationId, partNotes)))
+                .andExpect(status().isCreated());
+    }
+
     private void recordWorkOrderEvidenceWithPhoto(UUID tenantId, UUID workOrderId, String caption) throws Exception {
         String storageUri = uploadStoredFileReturningUri(tenantId, "wo-photo-" + workOrderId + ".jpg");
         mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
@@ -3067,6 +3121,33 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 rs.next();
                 return rs.getInt(1);
             }
+        }
+    }
+
+    private int countWorkOrderPartsUsedAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM work_order_parts_used")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listWorkOrderPartsUsedNotesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> notes = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT notes FROM work_order_parts_used ORDER BY notes")) {
+                while (rs.next()) {
+                    notes.add(rs.getString(1));
+                }
+            }
+            return notes;
         }
     }
 

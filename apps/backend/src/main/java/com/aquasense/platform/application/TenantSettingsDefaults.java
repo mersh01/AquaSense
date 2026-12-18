@@ -21,6 +21,7 @@ public final class TenantSettingsDefaults {
                         Map.entry("deviceOfflineThresholdHours", 72),
                         Map.entry("billingVatRatePercent", 0),
                         Map.entry("billingAdjustmentsRequireApproval", false),
+                        Map.entry("connectionStatusChangesRequireApproval", false),
                         Map.entry("paymentRefundsRequireApproval", false),
                         Map.entry("paymentSandboxCallbackSecret", ""),
                         Map.entry("supportResponseTargetHours", 24),

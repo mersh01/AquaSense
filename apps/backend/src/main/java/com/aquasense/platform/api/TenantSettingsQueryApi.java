@@ -19,6 +19,8 @@ public interface TenantSettingsQueryApi {
 
     boolean resolveBillingAdjustmentsRequireApproval(UUID tenantId);
 
+    boolean resolveConnectionStatusChangesRequireApproval(UUID tenantId);
+
     boolean resolvePaymentRefundsRequireApproval(UUID tenantId);
 
     int MIN_PAYMENT_SANDBOX_CALLBACK_SECRET_LENGTH = 16;

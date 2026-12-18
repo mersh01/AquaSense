@@ -31,6 +31,23 @@ export type ConnectionStatusHistory = {
   notes: string | null;
 };
 
+export type ConnectionStatusChangeRequest = {
+  id: string;
+  connectionId: string;
+  fromStatus: string;
+  toStatus: string;
+  status: string;
+  notes: string | null;
+  requestedAt: string;
+  decidedAt: string | null;
+  decisionReason: string | null;
+};
+
+export type UpdateConnectionResult = {
+  connection: ServiceConnection;
+  pendingStatusChangeRequest: ConnectionStatusChangeRequest | null;
+};
+
 async function tenantFetch(
   tenantId: string,
   path: string,
@@ -134,7 +151,7 @@ export async function updateConnectionStatus(
   connectionId: string,
   status: string,
   notes?: string,
-): Promise<ServiceConnection> {
+): Promise<UpdateConnectionResult> {
   const response = await tenantFetch(tenantId, `service-connections/${connectionId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -143,7 +160,33 @@ export async function updateConnectionStatus(
   if (!response.ok) {
     throw new Error(`Failed to update connection (${response.status})`);
   }
-  return response.json() as Promise<ServiceConnection>;
+  return response.json() as Promise<UpdateConnectionResult>;
+}
+
+export async function listPendingConnectionStatusChangeRequests(
+  tenantId: string,
+): Promise<ConnectionStatusChangeRequest[]> {
+  const response = await tenantFetch(tenantId, "service-connections/status-change-requests");
+  if (!response.ok) {
+    throw new Error(`Failed to load pending status changes (${response.status})`);
+  }
+  return response.json() as Promise<ConnectionStatusChangeRequest[]>;
+}
+
+export async function approveConnectionStatusChangeRequest(
+  tenantId: string,
+  connectionId: string,
+  requestId: string,
+): Promise<ConnectionStatusChangeRequest> {
+  const response = await tenantFetch(
+    tenantId,
+    `service-connections/${connectionId}/status-change-requests/${requestId}/approve`,
+    { method: "POST" },
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to approve status change (${response.status})`);
+  }
+  return response.json() as Promise<ConnectionStatusChangeRequest>;
 }
 
 export async function fetchConnectionStatusHistory(

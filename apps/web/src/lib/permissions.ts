@@ -13,6 +13,7 @@ export const Permission = {
   connectionRead: "connection.read",
   connectionCreate: "connection.create",
   connectionUpdate: "connection.update",
+  connectionStatusApprove: "connection.status.approve",
   deviceRead: "device.read",
   deviceCreate: "device.create",
   deviceUpdate: "device.update",

@@ -115,7 +115,7 @@
 - **Service-connection-to-map sync (FR-GIS-002 / FR-CUS-003 partial)**: `V061` connection service coordinates + `linked_service_connection_id`; `PATCH /api/v1/service-connections/{id}/service-location`; `POST /api/v1/gis/sync/service-connections/{id}` via `customer :: api`; web `/admin/connections/[id]` location + sync; `GisServiceConnectionMapSyncIntegrationTest`.
 - **GIS location auto-sync (FR-GIS-002 partial)**: `GeographicMapLinkLocationSavedEvent` on device/work-order/service-connection location save; `GisLocationAutoSyncListener` syncs when principal has `gis.asset.manage`; `GisLocationAutoSyncPermissionIntegrationTest`; manual sync endpoints retained.
 - **Platform tenant lifecycle maker-checker (FR-TEN-002 / FR-IAM-009 partial)**: `V062` lifecycle requests; `aquasense.platform.tenant-lifecycle.requires-approval`; `GET/POST /api/v1/platform/tenant-lifecycle-requests` approve/reject; self-approval blocked; `PlatformTenantLifecycleApprovalIntegrationTest`; web pending approvals on `/platform/tenants`.
-- **PostgreSQL RLS verification (KI-06 partial)**: `OrganizationRowLevelSecurityIntegrationTest` connects as `aquasense_app` and asserts tenant isolation across org/customer/device/support/alert/telemetry/billing/payment (through `payment_reconciliations`), audit (`audit_logs`), file, maintenance (including `work_order_evidence_photos`), inventory, and GIS tables.
+- **PostgreSQL RLS verification (KI-06 partial)**: `OrganizationRowLevelSecurityIntegrationTest` connects as `aquasense_app` and asserts tenant isolation across org/customer/device/support/alert/telemetry/billing/payment (through `payment_reconciliations`), audit (`audit_logs`), file, maintenance (including `work_order_evidence_photos`, `work_order_parts_used`), inventory, and GIS tables.
 - **Tenant workload read UI (FR-TEN-005 partial)**: web `/admin/workload` usage vs caps (`tenant.settings.read`); `TenantWorkloadControllerIntegrationTest` for tenant workload API isolation.
 - **Platform info lifecycle flag (FR-TEN-002 partial)**: `GET /api/v1/platform/info` exposes `tenantLifecycleRequiresApproval` for operator UX.
 - **Platform lifecycle reject (FR-TEN-002 partial)**: web reject action on pending requests at `/platform/tenants`.
@@ -129,11 +129,13 @@
 - **National reporting aggregates (FR-REP-004 partial)**: `V059` participating tenants + `report.national.read`; platform + tenant national indicator APIs; `PATCH /api/v1/platform/tenants/{id}/national-reporting` opt-out with audit; bootstrapped `NATIONAL_REPORT_VIEWER` role; `NationalReportingIntegrationTest`, `NationalReportingParticipantIntegrationTest`; web `/admin/national-reports` (permission-gated).
 - **Report metadata (FR-REP-005 partial)**: `ReportingMetricCatalog`; operational + national indicator payloads expose freshness (`computedAt`), coverage, consumption/currency units, and metric definitions; `GET /api/v1/reports/metric-definitions`; web reports national pages show coverage and definitions.
 
+- **Service connection status approval (FR-CUS-005 partial)**: `V066` `service_connection_status_change_requests` + RLS; tenant `connectionStatusChangesRequireApproval`; approve/reject + pending list APIs; web `/admin/connections` pending queue; `ServiceConnectionStatusChangeApprovalIntegrationTest`.
+
 ## Evidence
 
 | Check | Result |
 |---|---|
-| Backend targeted tests (`export v44` + KI-06 RLS) | **Passed** (2026-12-18); full `./mvnw test` not re-run (local fork OOM risk) |
+| Backend targeted tests (FR-CUS-005 approval + KI-06 `work_order_parts_used` RLS) | **Passed** (2026-12-18); full `./mvnw test` not re-run (local fork OOM risk) |
 | Web `typecheck` | **Passed** (2026-12-18) |
 
 - **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import` + `POST /api/v1/customers/import/csv` (header row, quoted fields); max **200 rows** per request; row-level validation, tenant-scoped duplicate detection, optional connection per row; `CustomerImportIntegrationTest`, `CustomerCsvImportParserTest`; web JSON + CSV import and downloadable template on `/admin/customers`.

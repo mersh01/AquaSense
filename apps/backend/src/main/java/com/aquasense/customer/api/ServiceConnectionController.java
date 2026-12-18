@@ -2,7 +2,9 @@ package com.aquasense.customer.api;
 
 import com.aquasense.customer.application.ServiceConnectionManagementService;
 import com.aquasense.customer.application.ServiceConnectionSiteLocationService;
+import com.aquasense.customer.application.ServiceConnectionUpdateResult;
 import com.aquasense.customer.infrastructure.ServiceConnectionEntity;
+import com.aquasense.customer.infrastructure.ServiceConnectionStatusChangeRequestEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionStatusHistoryEntity;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -82,11 +84,83 @@ public class ServiceConnectionController {
 
     @PatchMapping("/{connectionId}")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.update')")
-    ServiceConnectionResponse update(
+    UpdateServiceConnectionResponse update(
             @PathVariable UUID connectionId, @Valid @RequestBody UpdateServiceConnectionRequest request) {
-        ServiceConnectionEntity updated = connectionManagementService.update(
+        ServiceConnectionUpdateResult result = connectionManagementService.update(
                 connectionId, request.status(), request.serviceAddress(), request.notes());
-        return ServiceConnectionResponse.from(updated);
+        return UpdateServiceConnectionResponse.from(result);
+    }
+
+    @GetMapping("/status-change-requests")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.status.approve')")
+    java.util.List<StatusChangeRequestResponse> listPendingStatusChangeRequests() {
+        return connectionManagementService.listPendingStatusChangeRequests().stream()
+                .map(StatusChangeRequestResponse::from)
+                .toList();
+    }
+
+    @GetMapping("/{connectionId}/status-change-requests")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.read')")
+    java.util.List<StatusChangeRequestResponse> listStatusChangeRequests(@PathVariable UUID connectionId) {
+        return connectionManagementService.statusChangeRequests(connectionId).stream()
+                .map(StatusChangeRequestResponse::from)
+                .toList();
+    }
+
+    @PostMapping("/{connectionId}/status-change-requests/{requestId}/approve")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.status.approve')")
+    StatusChangeRequestResponse approveStatusChangeRequest(
+            @PathVariable UUID connectionId, @PathVariable UUID requestId) {
+        return StatusChangeRequestResponse.from(
+                connectionManagementService.approveStatusChangeRequest(connectionId, requestId));
+    }
+
+    @PostMapping("/{connectionId}/status-change-requests/{requestId}/reject")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.status.approve')")
+    StatusChangeRequestResponse rejectStatusChangeRequest(
+            @PathVariable UUID connectionId,
+            @PathVariable UUID requestId,
+            @Valid @RequestBody RejectStatusChangeRequest request) {
+        return StatusChangeRequestResponse.from(connectionManagementService.rejectStatusChangeRequest(
+                connectionId, requestId, request.reason()));
+    }
+
+    public record RejectStatusChangeRequest(@NotBlank @Size(max = 500) String reason) {}
+
+    public record UpdateServiceConnectionResponse(
+            ServiceConnectionResponse connection,
+            StatusChangeRequestResponse pendingStatusChangeRequest) {
+        static UpdateServiceConnectionResponse from(ServiceConnectionUpdateResult result) {
+            return new UpdateServiceConnectionResponse(
+                    ServiceConnectionResponse.from(result.connection()),
+                    result.pendingStatusChangeRequest() != null
+                            ? StatusChangeRequestResponse.from(result.pendingStatusChangeRequest())
+                            : null);
+        }
+    }
+
+    public record StatusChangeRequestResponse(
+            UUID id,
+            UUID connectionId,
+            String fromStatus,
+            String toStatus,
+            String status,
+            String notes,
+            java.time.Instant requestedAt,
+            java.time.Instant decidedAt,
+            String decisionReason) {
+        static StatusChangeRequestResponse from(ServiceConnectionStatusChangeRequestEntity entity) {
+            return new StatusChangeRequestResponse(
+                    entity.getId(),
+                    entity.getConnectionId(),
+                    entity.getFromStatus(),
+                    entity.getToStatus(),
+                    entity.getStatus(),
+                    entity.getNotes(),
+                    entity.getRequestedAt(),
+                    entity.getDecidedAt(),
+                    entity.getDecisionReason());
+        }
     }
 
     @PatchMapping("/{connectionId}/service-location")

@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  approveConnectionStatusChangeRequest,
   createConnection,
   fetchConnectionStatusHistory,
   listConnections,
+  listPendingConnectionStatusChangeRequests,
   updateConnectionStatus,
+  type ConnectionStatusChangeRequest,
   type ConnectionStatusHistory,
   type ServiceConnection,
 } from "@/lib/api/connections";
@@ -21,6 +24,10 @@ export default function ConnectionsAdminPage() {
   const [connections, setConnections] = useState<ServiceConnection[]>([]);
   const [canCreate, setCanCreate] = useState(false);
   const [canUpdate, setCanUpdate] = useState(false);
+  const [canApproveStatus, setCanApproveStatus] = useState(false);
+  const [pendingStatusChanges, setPendingStatusChanges] = useState<
+    ConnectionStatusChangeRequest[]
+  >([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -41,12 +48,26 @@ export default function ConnectionsAdminPage() {
       ]);
       setConnections(page.content);
       const codes = permissions?.permissionCodes ?? [];
+      const approveStatus =
+        permissions === null || hasPermission(codes, Permission.connectionStatusApprove);
       setCanCreate(
         permissions === null || hasPermission(codes, Permission.connectionCreate),
       );
       setCanUpdate(
         permissions === null || hasPermission(codes, Permission.connectionUpdate),
       );
+      setCanApproveStatus(approveStatus);
+      if (approveStatus) {
+        try {
+          setPendingStatusChanges(
+            await listPendingConnectionStatusChangeRequests(activeTenantId),
+          );
+        } catch {
+          setPendingStatusChanges([]);
+        }
+      } else {
+        setPendingStatusChanges([]);
+      }
     } catch (loadError) {
       setConnections([]);
       setError(loadError instanceof Error ? loadError.message : "Failed to load");
@@ -73,6 +94,42 @@ export default function ConnectionsAdminPage() {
       <h1 className="text-2xl font-semibold text-slate-900">Service connections</h1>
       {!tenantId ? (
         <p className="text-sm text-slate-600">Select a tenant in the header.</p>
+      ) : null}
+      {canApproveStatus && pendingStatusChanges.length > 0 ? (
+        <section className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm">
+          <h2 className="font-medium text-amber-900">Pending connection status changes</h2>
+          <ul className="mt-2 space-y-2">
+            {pendingStatusChanges.map((req) => (
+              <li key={req.id} className="flex flex-wrap items-center gap-2 text-amber-950">
+                <Link
+                  href={`/admin/connections/${req.connectionId}`}
+                  className="font-mono text-xs text-sky-800 hover:underline"
+                >
+                  {req.connectionId.slice(0, 8)}…
+                </Link>
+                <span>
+                  {req.fromStatus} → {req.toStatus}
+                </span>
+                {req.notes ? <span className="text-xs text-amber-800">({req.notes})</span> : null}
+                {tenantId ? (
+                  <button
+                    type="button"
+                    className="rounded bg-amber-800 px-2 py-0.5 text-xs font-medium text-white hover:bg-amber-900"
+                    onClick={() => {
+                      void approveConnectionStatusChangeRequest(tenantId, req.connectionId, req.id)
+                        .then(() => load(tenantId))
+                        .catch((err) =>
+                          setError(err instanceof Error ? err.message : "Approve failed"),
+                        );
+                    }}
+                  >
+                    Approve
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
       {error ? (
         <p className="text-sm text-red-700" role="alert">
@@ -211,7 +268,16 @@ export default function ConnectionsAdminPage() {
                       className="text-amber-700 hover:underline"
                       onClick={() => {
                         void updateConnectionStatus(tenantId, row.id, "SUSPENDED", "Suspended from admin")
-                          .then(() => load(tenantId))
+                          .then((result) => {
+                            if (result.pendingStatusChangeRequest) {
+                              setError(
+                                `Suspend submitted for approval (${result.pendingStatusChangeRequest.toStatus})`,
+                              );
+                            } else {
+                              setError(null);
+                            }
+                            return load(tenantId);
+                          })
                           .catch((err) =>
                             setError(err instanceof Error ? err.message : "Update failed"),
                           );
@@ -226,7 +292,16 @@ export default function ConnectionsAdminPage() {
                       className="text-green-700 hover:underline"
                       onClick={() => {
                         void updateConnectionStatus(tenantId, row.id, "ACTIVE", "Reconnected")
-                          .then(() => load(tenantId))
+                          .then((result) => {
+                            if (result.pendingStatusChangeRequest) {
+                              setError(
+                                `Reconnect submitted for approval (${result.pendingStatusChangeRequest.toStatus})`,
+                              );
+                            } else {
+                              setError(null);
+                            }
+                            return load(tenantId);
+                          })
                           .catch((err) =>
                             setError(err instanceof Error ? err.message : "Update failed"),
                           );

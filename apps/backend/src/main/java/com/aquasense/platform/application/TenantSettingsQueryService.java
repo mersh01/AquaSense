@@ -98,6 +98,16 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean resolveConnectionStatusChangesRequireApproval(UUID tenantId) {
+        initializationService.initializeForTenant(tenantId);
+        return tenantSettingsRepository
+                .findByTenantIdAndSettingKey(tenantId, TenantSettingsDefaults.KEY_GENERAL)
+                .map(entity -> parseConnectionStatusChangesRequireApproval(entity.getSettingValue()))
+                .orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean resolvePaymentRefundsRequireApproval(UUID tenantId) {
         initializationService.initializeForTenant(tenantId);
         return tenantSettingsRepository
@@ -199,6 +209,10 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
 
     static boolean parseAdjustmentsRequireApproval(Map<String, Object> generalSettings) {
         return parseBooleanSetting(generalSettings, "billingAdjustmentsRequireApproval");
+    }
+
+    static boolean parseConnectionStatusChangesRequireApproval(Map<String, Object> generalSettings) {
+        return parseBooleanSetting(generalSettings, "connectionStatusChangesRequireApproval");
     }
 
     static boolean parsePaymentRefundsRequireApproval(Map<String, Object> generalSettings) {

@@ -82,6 +82,41 @@ class DuplicateCustomerUserLinkException extends RuntimeException {
     }
 }
 
+@ResponseStatus(HttpStatus.CONFLICT)
+class PendingConnectionStatusChangeExistsException extends RuntimeException {
+    PendingConnectionStatusChangeExistsException(UUID connectionId) {
+        super("A pending status change request already exists for connection: " + connectionId);
+    }
+}
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class ServiceConnectionStatusChangeRequestNotFoundException extends RuntimeException {
+    ServiceConnectionStatusChangeRequestNotFoundException(UUID requestId) {
+        super("Service connection status change request not found: " + requestId);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class ConnectionStatusChangeRequestNotPendingException extends RuntimeException {
+    ConnectionStatusChangeRequestNotPendingException(UUID requestId) {
+        super("Status change request is not pending: " + requestId);
+    }
+}
+
+@ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+class ConnectionStatusChangeSelfApprovalException extends RuntimeException {
+    ConnectionStatusChangeSelfApprovalException() {
+        super("Maker cannot approve their own connection status change request");
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class ConnectionStatusChangedSinceRequestException extends RuntimeException {
+    ConnectionStatusChangedSinceRequestException(String expected, String actual) {
+        super("Connection status changed since request was created: expected " + expected + " but was " + actual);
+    }
+}
+
 @ResponseStatus(HttpStatus.NOT_FOUND)
 class CustomerUserLinkNotFoundException extends RuntimeException {
     CustomerUserLinkNotFoundException(UUID userId) {

@@ -5,6 +5,8 @@ import com.aquasense.customer.infrastructure.CustomerAccountRepository;
 import com.aquasense.customer.infrastructure.CustomerRepository;
 import com.aquasense.customer.infrastructure.ServiceConnectionEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionRepository;
+import com.aquasense.customer.infrastructure.ServiceConnectionStatusChangeRequestEntity;
+import com.aquasense.customer.infrastructure.ServiceConnectionStatusChangeRequestRepository;
 import com.aquasense.customer.infrastructure.ServiceConnectionStatusHistoryEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionStatusHistoryRepository;
 import com.aquasense.organization.api.OrganizationHierarchyApi;
@@ -16,6 +18,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -25,30 +29,36 @@ public class ServiceConnectionManagementService {
 
     private final ServiceConnectionRepository connectionRepository;
     private final ServiceConnectionStatusHistoryRepository statusHistoryRepository;
+    private final ServiceConnectionStatusChangeRequestRepository statusChangeRequestRepository;
     private final CustomerAccountRepository accountRepository;
     private final CustomerRepository customerRepository;
     private final OrganizationHierarchyApi organizationHierarchyApi;
     private final OrganizationUnitAccessEvaluator unitAccessEvaluator;
     private final CustomerAccessContext accessContext;
     private final TenantWorkloadQuotaApi workloadQuotaApi;
+    private final ServiceConnectionStatusChangePolicyService statusChangePolicyService;
 
     public ServiceConnectionManagementService(
             ServiceConnectionRepository connectionRepository,
             ServiceConnectionStatusHistoryRepository statusHistoryRepository,
+            ServiceConnectionStatusChangeRequestRepository statusChangeRequestRepository,
             CustomerAccountRepository accountRepository,
             CustomerRepository customerRepository,
             OrganizationHierarchyApi organizationHierarchyApi,
             OrganizationUnitAccessEvaluator unitAccessEvaluator,
             CustomerAccessContext accessContext,
-            TenantWorkloadQuotaApi workloadQuotaApi) {
+            TenantWorkloadQuotaApi workloadQuotaApi,
+            ServiceConnectionStatusChangePolicyService statusChangePolicyService) {
         this.connectionRepository = connectionRepository;
         this.statusHistoryRepository = statusHistoryRepository;
+        this.statusChangeRequestRepository = statusChangeRequestRepository;
         this.accountRepository = accountRepository;
         this.customerRepository = customerRepository;
         this.organizationHierarchyApi = organizationHierarchyApi;
         this.unitAccessEvaluator = unitAccessEvaluator;
         this.accessContext = accessContext;
         this.workloadQuotaApi = workloadQuotaApi;
+        this.statusChangePolicyService = statusChangePolicyService;
     }
 
     @Transactional(readOnly = true)
@@ -118,8 +128,23 @@ public class ServiceConnectionManagementService {
         return saved;
     }
 
+    @Transactional(readOnly = true)
+    public List<ServiceConnectionStatusChangeRequestEntity> statusChangeRequests(UUID connectionId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        get(connectionId);
+        return statusChangeRequestRepository.findByTenantIdAndConnectionIdOrderByRequestedAtDesc(
+                tenantId, connectionId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ServiceConnectionStatusChangeRequestEntity> listPendingStatusChangeRequests() {
+        UUID tenantId = TenantContext.requireTenantId();
+        return statusChangeRequestRepository.findByTenantIdAndStatusOrderByRequestedAtAsc(
+                tenantId, ServiceConnectionStatusChangeRequestEntity.STATUS_PENDING);
+    }
+
     @Transactional
-    public ServiceConnectionEntity update(
+    public ServiceConnectionUpdateResult update(
             UUID connectionId, String status, String serviceAddress, String notes) {
         UUID tenantId = TenantContext.requireTenantId();
         UUID userId = accessContext.requireUserId(tenantId);
@@ -127,18 +152,125 @@ public class ServiceConnectionManagementService {
 
         unitAccessEvaluator.assertCanManage(userId, tenantId, entity.getOrganizationUnitId());
 
-        if (status != null) {
+        ServiceConnectionStatusChangeRequestEntity pendingRequest = null;
+        if (status != null && !status.equals(entity.getStatus())) {
             ServiceConnectionStatusTransitions.validateTransition(entity.getStatus(), status);
-            if (!status.equals(entity.getStatus())) {
-                String from = entity.getStatus();
-                entity.setStatus(status);
-                recordStatusChange(tenantId, connectionId, from, status, userId, notes);
+            if (statusChangePolicyService.requiresApproval(tenantId)) {
+                pendingRequest = createPendingStatusChangeRequest(
+                        tenantId, connectionId, entity.getStatus(), status, notes, userId);
+                entity = get(connectionId);
+            } else {
+                applyStatusChange(tenantId, entity, status, userId, notes);
             }
         }
         if (serviceAddress != null) {
             entity.setServiceAddress(serviceAddress);
         }
-        return entity;
+        if (pendingRequest != null) {
+            return ServiceConnectionUpdateResult.pending(entity, pendingRequest);
+        }
+        return ServiceConnectionUpdateResult.applied(entity);
+    }
+
+    @Transactional
+    public ServiceConnectionStatusChangeRequestEntity approveStatusChangeRequest(
+            UUID connectionId, UUID requestId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID approverId = accessContext.requireUserId(tenantId);
+        ServiceConnectionEntity entity = get(connectionId);
+        unitAccessEvaluator.assertCanManage(approverId, tenantId, entity.getOrganizationUnitId());
+
+        ServiceConnectionStatusChangeRequestEntity request = loadStatusChangeRequest(
+                tenantId, connectionId, requestId);
+        if (!ServiceConnectionStatusChangeRequestEntity.STATUS_PENDING.equals(request.getStatus())) {
+            throw new ConnectionStatusChangeRequestNotPendingException(requestId);
+        }
+        if (approverId.equals(request.getRequestedByUserId())) {
+            throw new ConnectionStatusChangeSelfApprovalException();
+        }
+        if (!entity.getStatus().equals(request.getFromStatus())) {
+            throw new ConnectionStatusChangedSinceRequestException(request.getFromStatus(), entity.getStatus());
+        }
+        ServiceConnectionStatusTransitions.validateTransition(entity.getStatus(), request.getToStatus());
+        applyStatusChange(tenantId, entity, request.getToStatus(), approverId, request.getNotes());
+        request.setStatus(ServiceConnectionStatusChangeRequestEntity.STATUS_APPLIED);
+        request.setDecidedByUserId(approverId);
+        request.setDecidedAt(Instant.now());
+        return statusChangeRequestRepository.save(request);
+    }
+
+    @Transactional
+    public ServiceConnectionStatusChangeRequestEntity rejectStatusChangeRequest(
+            UUID connectionId, UUID requestId, String reason) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID approverId = accessContext.requireUserId(tenantId);
+        ServiceConnectionEntity entity = get(connectionId);
+        unitAccessEvaluator.assertCanManage(approverId, tenantId, entity.getOrganizationUnitId());
+
+        ServiceConnectionStatusChangeRequestEntity request = loadStatusChangeRequest(
+                tenantId, connectionId, requestId);
+        if (!ServiceConnectionStatusChangeRequestEntity.STATUS_PENDING.equals(request.getStatus())) {
+            throw new ConnectionStatusChangeRequestNotPendingException(requestId);
+        }
+        if (approverId.equals(request.getRequestedByUserId())) {
+            throw new ConnectionStatusChangeSelfApprovalException();
+        }
+        String trimmedReason = reason != null ? reason.trim() : "";
+        if (trimmedReason.isEmpty()) {
+            throw new IllegalArgumentException("reason is required");
+        }
+        if (trimmedReason.length() > 500) {
+            throw new IllegalArgumentException("reason must be at most 500 characters");
+        }
+        request.setStatus(ServiceConnectionStatusChangeRequestEntity.STATUS_REJECTED);
+        request.setDecidedByUserId(approverId);
+        request.setDecidedAt(Instant.now());
+        request.setDecisionReason(trimmedReason);
+        return statusChangeRequestRepository.save(request);
+    }
+
+    private ServiceConnectionStatusChangeRequestEntity createPendingStatusChangeRequest(
+            UUID tenantId,
+            UUID connectionId,
+            String fromStatus,
+            String toStatus,
+            String notes,
+            UUID requestedByUserId) {
+        if (statusChangeRequestRepository.existsByTenantIdAndConnectionIdAndStatus(
+                tenantId, connectionId, ServiceConnectionStatusChangeRequestEntity.STATUS_PENDING)) {
+            throw new PendingConnectionStatusChangeExistsException(connectionId);
+        }
+        ServiceConnectionStatusChangeRequestEntity request = new ServiceConnectionStatusChangeRequestEntity();
+        request.setTenantId(tenantId);
+        request.setConnectionId(connectionId);
+        request.setFromStatus(fromStatus);
+        request.setToStatus(toStatus);
+        request.setNotes(notes);
+        request.setRequestedByUserId(requestedByUserId);
+        request.setStatus(ServiceConnectionStatusChangeRequestEntity.STATUS_PENDING);
+        return statusChangeRequestRepository.save(request);
+    }
+
+    private ServiceConnectionStatusChangeRequestEntity loadStatusChangeRequest(
+            UUID tenantId, UUID connectionId, UUID requestId) {
+        ServiceConnectionStatusChangeRequestEntity request = statusChangeRequestRepository
+                .findByTenantIdAndId(tenantId, requestId)
+                .orElseThrow(() -> new ServiceConnectionStatusChangeRequestNotFoundException(requestId));
+        if (!request.getConnectionId().equals(connectionId)) {
+            throw new ServiceConnectionStatusChangeRequestNotFoundException(requestId);
+        }
+        return request;
+    }
+
+    private void applyStatusChange(
+            UUID tenantId,
+            ServiceConnectionEntity entity,
+            String toStatus,
+            UUID userId,
+            String notes) {
+        String from = entity.getStatus();
+        entity.setStatus(toStatus);
+        recordStatusChange(tenantId, entity.getId(), from, toStatus, userId, notes);
     }
 
     private void recordStatusChange(
