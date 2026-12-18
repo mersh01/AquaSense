@@ -1,6 +1,5 @@
 "use client";
 
-import { AppShell } from "@/components/layout/app-shell";
 import {
   ConfirmationDialog,
   DataTable,
@@ -349,7 +348,6 @@ export default function RolesAndUsersPage() {
   ];
 
   return (
-    <AppShell>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -560,6 +558,5 @@ export default function RolesAndUsersPage() {
           }}
         />
       </div>
-    </AppShell>
   );
 }

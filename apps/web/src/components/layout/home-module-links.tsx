@@ -31,7 +31,7 @@ const WORK_AREAS = [
 
 export function HomeModuleLinks() {
   const tenantId = useActiveTenantId();
-  const { can } = useTenantPermissions(tenantId);
+  const { can, isLoading } = useTenantPermissions(tenantId);
 
   const indicatorsQuery = useQuery({
     queryKey: ["dashboard-indicators", tenantId],
@@ -42,7 +42,7 @@ export function HomeModuleLinks() {
 
   const ind = indicatorsQuery.data;
   const visibleAreas = WORK_AREAS.filter(
-    (item) => !item.permission || !tenantId || can(item.permission),
+    (item) => !item.permission || !tenantId || isLoading || can(item.permission),
   );
 
   return (

@@ -1,7 +1,8 @@
 "use client";
 
+import { ApiError } from "@/lib/api/http";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { getDevTenantId, TENANT_CHANGED_EVENT } from "@/lib/dev/tenant-session";
 import { hasPermission } from "@/lib/permissions";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -12,11 +13,15 @@ export function useActiveTenantId(): string | null {
   useEffect(() => {
     const sync = () => setTenantId(getDevTenantId());
     sync();
-    window.addEventListener("aquasense-tenant-changed", sync);
-    return () => window.removeEventListener("aquasense-tenant-changed", sync);
+    window.addEventListener(TENANT_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(TENANT_CHANGED_EVENT, sync);
   }, []);
 
   return tenantId;
+}
+
+function isAuthDeniedError(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
 
 export function useTenantPermissions(tenantId: string | null) {
@@ -28,16 +33,34 @@ export function useTenantPermissions(tenantId: string | null) {
   });
 
   const permissionCodes = query.data?.permissionCodes ?? null;
+  const authDenied = query.isError && isAuthDeniedError(query.error);
+  // Dev basic-auth users without an application user row trigger a 500 on /users/me/permissions;
+  // allow UI visibility in that non-auth-denied dev fallback while backend remains authoritative.
+  const isDevFallback = query.isError && !authDenied;
 
   function can(code: string): boolean {
     if (!tenantId) return false;
-    if (permissionCodes === null) return true;
-    return hasPermission(permissionCodes, code);
+    if (query.isSuccess && permissionCodes !== null) {
+      return hasPermission(permissionCodes, code);
+    }
+    if (isDevFallback) {
+      return true;
+    }
+    return false;
+  }
+
+  function canAny(...codes: string[]): boolean {
+    return codes.some((code) => can(code));
   }
 
   return {
     permissionCodes,
-    isLoading: query.isLoading,
+    isLoading: Boolean(tenantId) && query.isLoading,
+    isError: query.isError,
+    isFallback: isDevFallback,
+    authDenied,
+    error: query.error,
     can,
+    canAny,
   };
 }
