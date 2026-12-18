@@ -1,6 +1,6 @@
 import { AppShell } from "@/components/layout/app-shell";
 import type { ReactNode } from "react";
 
-export default function CustomersAdminLayout({ children }: { children: ReactNode }) {
+export default function PortalLayout({ children }: { children: ReactNode }) {
   return <AppShell>{children}</AppShell>;
 }

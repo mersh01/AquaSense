@@ -124,12 +124,14 @@
 - **National reporting aggregates (FR-REP-004 partial)**: `V059` participating tenants + `report.national.read`; platform + tenant national indicator APIs; `PATCH /api/v1/platform/tenants/{id}/national-reporting` opt-out with audit; bootstrapped `NATIONAL_REPORT_VIEWER` role; `NationalReportingIntegrationTest`, `NationalReportingParticipantIntegrationTest`; web `/admin/national-reports` (permission-gated).
 - **Report metadata (FR-REP-005 partial)**: `ReportingMetricCatalog`; operational + national indicator payloads expose freshness (`computedAt`), coverage, consumption/currency units, and metric definitions; `GET /api/v1/reports/metric-definitions`; web reports national pages show coverage and definitions.
 
+- **Frontend Phase F1 foundation**: unified `AppShell` via `admin/layout.tsx`, `platform/layout.tsx`, `portal/layout.tsx` (removed duplicate subfolder layouts and nested detail-route shells); added `PageHeader`, `ErrorAlert`, `SuccessBanner`, `TenantRequiredState`, `LoadingState`, `EmptyState` in `@/components/shared`; hardened `useTenantPermissions` (401/403 fail-closed) and `ActiveTenantPicker`; upgraded `next`/`eslint-config-next` to `15.5.31`; added Vitest + Testing Library suite (`npm test`, 15 tests) and CI step; documented roadmap in `FRONTEND_IMPLEMENTATION_PLAN.md`.
+
 ## Evidence
 
 | Check | Result |
 |---|---|
 | Backend targeted tests (`export v44` + KI-06 RLS) | **Passed** (2026-12-18); full `./mvnw test` not re-run (local fork OOM risk) |
-| Web `typecheck` | **Passed** (2026-12-18) |
+| Web `lint`, `typecheck`, `test`, `build` | **Passed** (2026-12-18, `next@15.5.31`, 0 ESLint warnings, 4 Vitest files / 15 tests) |
 
 - **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import` + `POST /api/v1/customers/import/csv` (header row, quoted fields); max **200 rows** per request; row-level validation, tenant-scoped duplicate detection, optional connection per row; `CustomerImportIntegrationTest`, `CustomerCsvImportParserTest`; web JSON + CSV import and downloadable template on `/admin/customers`.
 

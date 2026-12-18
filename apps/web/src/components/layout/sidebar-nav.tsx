@@ -94,13 +94,13 @@ const NAV_GROUPS: NavGroup[] = [
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const tenantId = useActiveTenantId();
-  const { can } = useTenantPermissions(tenantId);
+  const { can, isLoading } = useTenantPermissions(tenantId);
 
   return (
     <nav className="space-y-5 px-3 py-4 text-sm" aria-label="Primary navigation">
       {NAV_GROUPS.map((group) => {
         const visibleItems = group.items.filter(
-          (item) => !item.permission || !tenantId || can(item.permission),
+          (item) => !item.permission || !tenantId || isLoading || can(item.permission),
         );
         if (visibleItems.length === 0) return null;
 

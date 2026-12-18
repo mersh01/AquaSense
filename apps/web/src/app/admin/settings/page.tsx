@@ -1,6 +1,5 @@
 "use client";
 
-import { AppShell } from "@/components/layout/app-shell";
 import { DynamicForm, type DynamicFieldConfig } from "@/components/shared";
 import { getTenantSettings, patchTenantSettings } from "@/lib/api/settings";
 import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
@@ -170,7 +169,6 @@ export default function TenantSettingsPage() {
   ];
 
   return (
-    <AppShell>
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tenant Settings</h1>
@@ -218,6 +216,5 @@ export default function TenantSettingsPage() {
           </div>
         ) : null}
       </div>
-    </AppShell>
   );
 }

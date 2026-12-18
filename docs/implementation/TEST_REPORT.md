@@ -7,6 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Web | `npm run lint && npm run typecheck && npm test && npm run build` | Node 24.14 (local), `apps/web`, Vitest 3.2.7 + jsdom, Next.js 15.5.31 | **PASS** (2026-12-18, Phase F1: 0 ESLint warnings, `tsc --noEmit`, 4 Vitest files / 15 tests, 24 static/dynamic routes built) |
 | Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest,OrganizationRowLevelSecurityIntegrationTest#deviceCredentialsTableIsolatedUnderAquasenseAppRole,OrganizationRowLevelSecurityIntegrationTest#paymentStatementLinesTableIsolatedUnderAquasenseAppRole` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-TEN-004 export **v44** device credential metadata; KI-06 `device_credentials` + `payment_statement_lines` RLS) |
 | Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest,OrganizationRowLevelSecurityIntegrationTest#billingBulkIssuanceJobResultsTableIsolatedUnderAquasenseAppRole` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-TEN-004 export **v43** device install + work order site GIS; KI-06 `billing_bulk_issuance_job_results` RLS) |
 | Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-TEN-004 export **v42** service connection coordinates + FR-GIS-002) |

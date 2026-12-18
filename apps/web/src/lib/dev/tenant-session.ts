@@ -1,4 +1,5 @@
 const STORAGE_KEY = "aquasense.devTenantId";
+export const TENANT_CHANGED_EVENT = "aquasense-tenant-changed";
 
 export function getDevTenantId(): string | null {
   if (typeof window === "undefined") {
@@ -9,6 +10,22 @@ export function getDevTenantId(): string | null {
 }
 
 export function setDevTenantId(tenantId: string): void {
-  window.sessionStorage.setItem(STORAGE_KEY, tenantId.trim());
-  window.dispatchEvent(new Event("aquasense-tenant-changed"));
+  if (typeof window === "undefined") {
+    return;
+  }
+  const trimmed = tenantId.trim();
+  if (!trimmed) {
+    window.sessionStorage.removeItem(STORAGE_KEY);
+  } else {
+    window.sessionStorage.setItem(STORAGE_KEY, trimmed);
+  }
+  window.dispatchEvent(new Event(TENANT_CHANGED_EVENT));
+}
+
+export function clearDevTenantId(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.sessionStorage.removeItem(STORAGE_KEY);
+  window.dispatchEvent(new Event(TENANT_CHANGED_EVENT));
 }

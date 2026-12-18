@@ -1,0 +1,63 @@
+import { SidebarNav } from "@/components/layout/sidebar-nav";
+import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
+import { Permission } from "@/lib/permissions";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/admin/customers",
+}));
+
+vi.mock("@/lib/hooks/use-tenant", () => ({
+  useActiveTenantId: vi.fn(),
+  useTenantPermissions: vi.fn(),
+}));
+
+const mockedUseActiveTenantId = vi.mocked(useActiveTenantId);
+const mockedUseTenantPermissions = vi.mocked(useTenantPermissions);
+
+describe("SidebarNav", () => {
+  it("shows only permitted navigation items once permissions load", () => {
+    mockedUseActiveTenantId.mockReturnValue("tenant-1");
+    mockedUseTenantPermissions.mockReturnValue({
+      permissionCodes: [Permission.customerRead, Permission.billingInvoiceRead],
+      isLoading: false,
+      isError: false,
+      isFallback: false,
+      authDenied: false,
+      error: null,
+      can: (code) =>
+        code === Permission.customerRead || code === Permission.billingInvoiceRead,
+      canAny: (...codes) =>
+        codes.some(
+          (code) =>
+            code === Permission.customerRead || code === Permission.billingInvoiceRead,
+        ),
+    });
+
+    render(<SidebarNav />);
+
+    expect(screen.getByRole("link", { name: "Customers" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Billing & Tariffs" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Payments & Ledger" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Roles & Users" })).not.toBeInTheDocument();
+  });
+
+  it("keeps links visible while permissions are loading to prevent flicker", () => {
+    mockedUseActiveTenantId.mockReturnValue("tenant-1");
+    mockedUseTenantPermissions.mockReturnValue({
+      permissionCodes: null,
+      isLoading: true,
+      isError: false,
+      isFallback: false,
+      authDenied: false,
+      error: null,
+      can: () => false,
+      canAny: () => false,
+    });
+
+    render(<SidebarNav />);
+    expect(screen.getByRole("link", { name: "Customers" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Roles & Users" })).toBeInTheDocument();
+  });
+});

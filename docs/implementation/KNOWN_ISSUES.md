@@ -5,7 +5,7 @@
 | ID | Severity | Description | Workaround |
 |---|---|---|---|
 | KI-01 | Low | JDK 21 not on system PATH by default | Use `.jdk/jdk-21.0.13.1+2` or install Temurin 21; CI uses Java 21 |
-| KI-02 | Low | `next@15.1.3` npm audit advisory | Plan patch upgrade during UI hardening |
+| KI-02 | Low | `next@15.5.31` (upgraded from `15.1.3`) retains transitive `postcss` / Next 15.x and `next-auth@5.0.0-beta.25` (`@auth/core`) npm audit advisories whose upstream fixes require Next 16 / Auth.js updates | Plan Next 16 & Auth.js upgrade during UI/OIDC hardening (ADR-0002) |
 | KI-03 | Info | Dev Postgres init script embeds default password for `aquasense_app` | Development only |
 | KI-04 | Info | Production OIDC path implemented (`oidc` profile + web Auth.js); default local run still uses HTTP Basic dev users | Use Keycloak + `oidc` profile per `docs/operations/LOCAL_DEVELOPMENT.md` |
 | KI-05 | Low | Dev `TENANT_{uuid}` authorities and `DEV_TENANT_MEMBER` still supported for local/tests alongside `tenant_memberships` | Remove when OIDC-only path is default |
