@@ -915,6 +915,19 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void supportTicketSequencesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        CustomerConnectionIds idsA = createServiceConnectionReturningIds(tenantA, tenantALevelId, "SEQ-A");
+        CustomerConnectionIds idsB = createServiceConnectionReturningIds(tenantB, tenantBLevelId, "SEQ-B");
+        createSupportTicketReturningId(tenantA, idsA.customerId(), idsA.connectionId(), "Sequence A");
+        createSupportTicketReturningId(tenantB, idsB.customerId(), idsB.connectionId(), "Sequence B");
+
+        assertThat(countSupportTicketSequenceRowAsAppUser(tenantA, tenantA)).isEqualTo(1);
+        assertThat(countSupportTicketSequenceRowAsAppUser(tenantA, tenantB)).isZero();
+        assertThat(countSupportTicketSequenceRowAsAppUser(tenantB, tenantB)).isEqualTo(1);
+        assertThat(countSupportTicketSequenceRowAsAppUser(null, tenantA)).isZero();
+    }
+
+    @Test
     void supportTicketLinksTableIsolatedUnderAquasenseAppRole() throws Exception {
         CustomerConnectionIds idsA = createServiceConnectionReturningIds(tenantA, tenantALevelId, "LNK-A");
         CustomerConnectionIds idsB = createServiceConnectionReturningIds(tenantB, tenantBLevelId, "LNK-B");
@@ -3663,6 +3676,20 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
             try (PreparedStatement ps =
                     connection.prepareStatement("SELECT count(*) FROM role_permissions WHERE role_id = ?")) {
                 ps.setObject(1, roleId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
+    }
+
+    private int countSupportTicketSequenceRowAsAppUser(UUID tenantContext, UUID sequenceTenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantContext);
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "SELECT count(*) FROM support_ticket_sequences WHERE tenant_id = ?")) {
+                ps.setObject(1, sequenceTenantId);
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();
                     return rs.getInt(1);

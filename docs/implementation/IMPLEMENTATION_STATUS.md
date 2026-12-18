@@ -135,7 +135,7 @@
 - **Tariff customer class & versioning (FR-BIL-001 partial)**: `V067`–`V068`; web tariff list/create + linear and tiered (two-block) version forms; `TariffPlanIntegrationTest`.
 - **Customer account ownership (FR-CUS-006 partial)**: `V069`; web ownership transfer + history; `CustomerAccountOwnershipTransferIntegrationTest`.
 - **FR-ORG-005 (partial)**: `V070` assignment APIs + web connection detail forms; `ServiceConnectionAssignmentIntegrationTest`.
-- **KI-06 RLS**: status-change requests, invoice sequences, ownership history, assignment history, and authorization tables (`roles`, `user_roles`, `role_permissions`) under `aquasense_app`.
+- **KI-06 RLS**: status-change requests, invoice sequences, ownership history, assignment history, authorization tables (`roles`, `user_roles`, `role_permissions`), and `support_ticket_sequences` under `aquasense_app`.
 
 ## Evidence
 
@@ -158,7 +158,7 @@
 
 **Backend (continue before full UI pass)**
 
-1. Broaden KI-06 RLS spot-checks for remaining tenant tables (e.g. `support_ticket_sequences`, `permissions` catalog reads).
+1. Broaden KI-06 RLS spot-checks for remaining tenant tables (e.g. global `permissions` catalog visibility under `aquasense_app`).
 2. Optional: effective-dated `user_organization_assignments` (staff history) — not started.
 3. GIS PostGIS in Compose/CI (KI-09); NRW/distribution domain scaffolding; mobile app scaffold.
 4. **Configure later:** OQ-01/OQ-02 device/MQTT, OQ-07 live payment keys, OQ-06 destructive offboarding.
