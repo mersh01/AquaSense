@@ -123,3 +123,24 @@ class CustomerUserLinkNotFoundException extends RuntimeException {
         super("Customer user link not found for user: " + userId);
     }
 }
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidAccountOwnershipTransferException extends RuntimeException {
+    InvalidAccountOwnershipTransferException(String message) {
+        super(message);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidServiceConnectionAssignmentException extends RuntimeException {
+    InvalidServiceConnectionAssignmentException(String message) {
+        super(message);
+    }
+}
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class ServiceBoundaryNotFoundForAssignmentException extends RuntimeException {
+    ServiceBoundaryNotFoundForAssignmentException(UUID serviceBoundaryId) {
+        super("Service boundary not found: " + serviceBoundaryId);
+    }
+}

@@ -33,6 +33,8 @@ type NavItem = {
   label: string;
   icon: LucideIcon;
   permission?: string;
+  /** Show when the user has any of these codes (UI only). */
+  permissionAny?: string[];
 };
 
 type NavGroup = {
@@ -57,7 +59,16 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: "Billing & Finance",
     items: [
-      { href: "/admin/billing", label: "Billing & Tariffs", icon: FileSpreadsheet, permission: Permission.billingInvoiceRead },
+      {
+        href: "/admin/billing",
+        label: "Billing & Tariffs",
+        icon: FileSpreadsheet,
+        permissionAny: [
+          Permission.billingInvoiceRead,
+          Permission.billingPreviewRead,
+          Permission.tariffManage,
+        ],
+      },
       { href: "/admin/payments", label: "Payments & Ledger", icon: CreditCard, permission: Permission.paymentRead },
     ],
   },
@@ -94,14 +105,24 @@ const NAV_GROUPS: NavGroup[] = [
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const tenantId = useActiveTenantId();
-  const { can, isLoading } = useTenantPermissions(tenantId);
+  const { can, canAny, isLoading } = useTenantPermissions(tenantId);
 
   return (
     <nav className="space-y-5 px-3 py-4 text-sm" aria-label="Primary navigation">
       {NAV_GROUPS.map((group) => {
-        const visibleItems = group.items.filter(
-          (item) => !item.permission || !tenantId || isLoading || can(item.permission),
-        );
+        const visibleItems = group.items.filter((item) => {
+          const gated = item.permissionAny?.length ? item.permissionAny : item.permission;
+          if (!gated) {
+            return true;
+          }
+          if (!tenantId || isLoading) {
+            return true;
+          }
+          if (item.permissionAny?.length) {
+            return canAny(...item.permissionAny);
+          }
+          return can(item.permission!);
+        });
         if (visibleItems.length === 0) return null;
 
         return (

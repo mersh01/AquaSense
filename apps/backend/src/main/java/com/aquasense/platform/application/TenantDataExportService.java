@@ -52,7 +52,10 @@ public class TenantDataExportService {
                 loadOrganizationLevelRules(limited),
                 loadCustomers(limited),
                 loadCustomerAccounts(limited),
+                loadCustomerAccountOwnershipHistory(limited),
                 loadServiceConnections(limited),
+                loadServiceConnectionOrganizationAssignmentHistory(limited),
+                loadServiceConnectionServiceAreaAssignmentHistory(limited),
                 loadDevices(limited),
                 loadSupportTickets(limited),
                 loadInvoices(limited),
@@ -244,12 +247,37 @@ public class TenantDataExportService {
         return collection(total, items);
     }
 
+    private TenantDataExport.ExportCollection<TenantDataExport.CustomerAccountOwnershipHistoryExport>
+            loadCustomerAccountOwnershipHistory(MapSqlParameterSource params) {
+        long total = countTable("customer_account_ownership_history", params.getValue("tenantId"));
+        List<TenantDataExport.CustomerAccountOwnershipHistoryExport> items = jdbc.query(
+                """
+                        SELECT id, account_id, customer_id, effective_from, effective_until, transfer_reason
+                        FROM customer_account_ownership_history
+                        WHERE tenant_id = :tenantId
+                        ORDER BY effective_from DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.CustomerAccountOwnershipHistoryExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("account_id", UUID.class),
+                                rs.getObject("customer_id", UUID.class),
+                                rs.getTimestamp("effective_from").toInstant(),
+                                rs.getTimestamp("effective_until") != null
+                                        ? rs.getTimestamp("effective_until").toInstant()
+                                        : null,
+                                rs.getString("transfer_reason")));
+        return collection(total, items);
+    }
+
     private TenantDataExport.ExportCollection<TenantDataExport.ServiceConnectionExport> loadServiceConnections(
             MapSqlParameterSource params) {
         long total = countTable("service_connections", params.getValue("tenantId"));
         List<TenantDataExport.ServiceConnectionExport> items = jdbc.query(
                 """
-                        SELECT id, customer_id, account_id, organization_unit_id,
+                        SELECT id, customer_id, account_id, organization_unit_id, service_boundary_id,
                                connection_number, service_type, status, service_address,
                                service_latitude, service_longitude, service_location_source,
                                service_location_accuracy_meters
@@ -265,6 +293,7 @@ public class TenantDataExportService {
                                 rs.getObject("customer_id", UUID.class),
                                 rs.getObject("account_id", UUID.class),
                                 rs.getObject("organization_unit_id", UUID.class),
+                                rs.getObject("service_boundary_id", UUID.class),
                                 rs.getString("connection_number"),
                                 rs.getString("service_type"),
                                 rs.getString("status"),
@@ -273,6 +302,58 @@ public class TenantDataExportService {
                                 rs.getBigDecimal("service_longitude"),
                                 rs.getString("service_location_source"),
                                 rs.getBigDecimal("service_location_accuracy_meters")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.ServiceConnectionOrganizationAssignmentHistoryExport>
+            loadServiceConnectionOrganizationAssignmentHistory(MapSqlParameterSource params) {
+        long total = countTable("service_connection_organization_assignment_history", params.getValue("tenantId"));
+        List<TenantDataExport.ServiceConnectionOrganizationAssignmentHistoryExport> items = jdbc.query(
+                """
+                        SELECT id, connection_id, organization_unit_id, effective_from, effective_until,
+                               assignment_reason
+                        FROM service_connection_organization_assignment_history
+                        WHERE tenant_id = :tenantId
+                        ORDER BY connection_id, effective_from
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.ServiceConnectionOrganizationAssignmentHistoryExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("connection_id", UUID.class),
+                                rs.getObject("organization_unit_id", UUID.class),
+                                rs.getTimestamp("effective_from").toInstant(),
+                                rs.getTimestamp("effective_until") != null
+                                        ? rs.getTimestamp("effective_until").toInstant()
+                                        : null,
+                                rs.getString("assignment_reason")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.ServiceConnectionServiceAreaAssignmentHistoryExport>
+            loadServiceConnectionServiceAreaAssignmentHistory(MapSqlParameterSource params) {
+        long total = countTable("service_connection_service_area_assignment_history", params.getValue("tenantId"));
+        List<TenantDataExport.ServiceConnectionServiceAreaAssignmentHistoryExport> items = jdbc.query(
+                """
+                        SELECT id, connection_id, service_boundary_id, effective_from, effective_until,
+                               assignment_reason
+                        FROM service_connection_service_area_assignment_history
+                        WHERE tenant_id = :tenantId
+                        ORDER BY connection_id, effective_from
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.ServiceConnectionServiceAreaAssignmentHistoryExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("connection_id", UUID.class),
+                                rs.getObject("service_boundary_id", UUID.class),
+                                rs.getTimestamp("effective_from").toInstant(),
+                                rs.getTimestamp("effective_until") != null
+                                        ? rs.getTimestamp("effective_until").toInstant()
+                                        : null,
+                                rs.getString("assignment_reason")));
         return collection(total, items);
     }
 
@@ -1637,6 +1718,7 @@ public class TenantDataExportService {
                 List.of(
                         "customers",
                         "customer_accounts",
+                        "customer_account_ownership_history",
                         "organization_levels",
                         "organization_units",
                         "organization_level_rules",
@@ -1645,6 +1727,8 @@ public class TenantDataExportService {
                         "device_installations",
                         "device_credentials",
                         "service_connections",
+                        "service_connection_organization_assignment_history",
+                        "service_connection_service_area_assignment_history",
                         "service_connection_status_history",
                         "service_connection_status_change_requests",
                         "invoices",

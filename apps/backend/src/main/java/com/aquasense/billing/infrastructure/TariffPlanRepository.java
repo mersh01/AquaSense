@@ -11,7 +11,7 @@ public interface TariffPlanRepository extends JpaRepository<TariffPlanEntity, UU
 
     Optional<TariffPlanEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
-    boolean existsByTenantIdAndCode(UUID tenantId, String code);
+    boolean existsByTenantIdAndCodeAndEffectiveFrom(UUID tenantId, String code, java.time.Instant effectiveFrom);
 
     Page<TariffPlanEntity> findByTenantIdOrderByEffectiveFromDesc(UUID tenantId, Pageable pageable);
 }

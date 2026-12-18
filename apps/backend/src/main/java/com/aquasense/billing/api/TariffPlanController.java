@@ -89,6 +89,41 @@ public class TariffPlanController {
                 request.customerClass()));
     }
 
+    @PostMapping("/{tariffPlanId}/versions")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('tariff.manage')")
+    TariffPlanDetailResponse createVersion(
+            @PathVariable UUID tariffPlanId, @Valid @RequestBody CreateTariffVersionRequest request) {
+        if (request.tiers() != null && !request.tiers().isEmpty()) {
+            List<TariffPlanManagementService.TierDefinition> tierDefinitions = request.tiers().stream()
+                    .map(tier -> new TariffPlanManagementService.TierDefinition(
+                            tier.minimumUsage(), tier.maximumUsage(), tier.unitPrice()))
+                    .toList();
+            return TariffPlanDetailResponse.from(tariffPlanManagementService.createTieredSuccessorVersion(
+                    tariffPlanId,
+                    request.effectiveFrom(),
+                    request.fixedCharge(),
+                    request.name(),
+                    tierDefinitions));
+        }
+        if (request.unitPrice() == null) {
+            throw new InvalidTariffException("unitPrice is required when tiers are not provided");
+        }
+        return TariffPlanDetailResponse.from(tariffPlanManagementService.createLinearSuccessorVersion(
+                tariffPlanId,
+                request.effectiveFrom(),
+                request.unitPrice(),
+                request.fixedCharge(),
+                request.name()));
+    }
+
+    public record CreateTariffVersionRequest(
+            @NotNull @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant effectiveFrom,
+            BigDecimal unitPrice,
+            BigDecimal fixedCharge,
+            @Size(max = 150) String name,
+            List<@Valid TariffTierRequest> tiers) {}
+
     public record CreateTariffPlanRequest(
             @NotBlank @Size(max = 150) String name,
             @NotBlank @Size(max = 100) String code,

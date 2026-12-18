@@ -18,11 +18,15 @@ public class CustomerAccountManagementService {
 
     private final CustomerAccountRepository accountRepository;
     private final CustomerRepository customerRepository;
+    private final CustomerAccountOwnershipService ownershipService;
 
     public CustomerAccountManagementService(
-            CustomerAccountRepository accountRepository, CustomerRepository customerRepository) {
+            CustomerAccountRepository accountRepository,
+            CustomerRepository customerRepository,
+            CustomerAccountOwnershipService ownershipService) {
         this.accountRepository = accountRepository;
         this.customerRepository = customerRepository;
+        this.ownershipService = ownershipService;
     }
 
     @Transactional(readOnly = true)
@@ -44,7 +48,9 @@ public class CustomerAccountManagementService {
         account.setAccountNumber(accountNumber);
         account.setAccountType(ACCOUNT_TYPE_WATER);
         account.setStatus(STATUS_ACTIVE);
-        return accountRepository.save(account);
+        CustomerAccountEntity saved = accountRepository.save(account);
+        ownershipService.recordInitialOwnership(saved);
+        return saved;
     }
 
     @Transactional
@@ -77,7 +83,9 @@ public class CustomerAccountManagementService {
         account.setAccountNumber(accountNumber);
         account.setAccountType(accountType);
         account.setStatus(STATUS_ACTIVE);
-        return accountRepository.save(account);
+        CustomerAccountEntity saved = accountRepository.save(account);
+        ownershipService.recordInitialOwnership(saved);
+        return saved;
     }
 
     private void requireCustomer(UUID tenantId, UUID customerId) {

@@ -131,6 +131,36 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void customerAccountOwnershipHistoryTableIsolatedUnderAquasenseAppRole() throws Exception {
+        createServiceConnectionReturningIds(tenantA, tenantALevelId, "OWN-A");
+        createServiceConnectionReturningIds(tenantB, tenantBLevelId, "OWN-B");
+
+        assertThat(countCustomerAccountOwnershipHistoryAsAppUser(tenantA)).isGreaterThanOrEqualTo(1);
+        assertThat(countCustomerAccountOwnershipHistoryAsAppUser(tenantB)).isGreaterThanOrEqualTo(1);
+        assertThat(countCustomerAccountOwnershipHistoryAsAppUser(null)).isZero();
+    }
+
+    @Test
+    void serviceConnectionOrganizationAssignmentHistoryIsolatedUnderAquasenseAppRole() throws Exception {
+        createServiceConnectionReturningIds(tenantA, tenantALevelId, "ORG-A");
+        createServiceConnectionReturningIds(tenantB, tenantBLevelId, "ORG-B");
+
+        assertThat(countServiceConnectionOrgAssignmentHistoryAsAppUser(tenantA)).isGreaterThanOrEqualTo(1);
+        assertThat(countServiceConnectionOrgAssignmentHistoryAsAppUser(tenantB)).isGreaterThanOrEqualTo(1);
+        assertThat(countServiceConnectionOrgAssignmentHistoryAsAppUser(null)).isZero();
+    }
+
+    @Test
+    void serviceConnectionServiceAreaAssignmentHistoryIsolatedUnderAquasenseAppRole() throws Exception {
+        createServiceConnectionReturningIds(tenantA, tenantALevelId, "AREA-A");
+        createServiceConnectionReturningIds(tenantB, tenantBLevelId, "AREA-B");
+
+        assertThat(countServiceConnectionAreaAssignmentHistoryAsAppUser(tenantA)).isZero();
+        assertThat(countServiceConnectionAreaAssignmentHistoryAsAppUser(tenantB)).isZero();
+        assertThat(countServiceConnectionAreaAssignmentHistoryAsAppUser(null)).isZero();
+    }
+
+    @Test
     void customerAccountsTableIsolatedUnderAquasenseAppRole() throws Exception {
         createCustomer(tenantA, "CUS-AC-A");
         createCustomer(tenantB, "CUS-AC-B");
@@ -320,6 +350,18 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(countInvoicesAsAppUser(null)).isZero();
         assertThat(listInvoiceNumbersAsAppUser(tenantA)).containsExactly(invoiceA);
         assertThat(listInvoiceNumbersAsAppUser(tenantB)).containsExactly(invoiceB);
+    }
+
+    @Test
+    void billingInvoiceSequencesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        issueInvoice(tenantA, tenantALevelId, "SEQ-A");
+        issueInvoice(tenantB, tenantBLevelId, "SEQ-B");
+
+        assertThat(countBillingInvoiceSequencesAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countBillingInvoiceSequencesAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countBillingInvoiceSequencesAsAppUser(null)).isZero();
+        assertThat(billingInvoiceSequenceNextValueAsAppUser(tenantA)).isEqualTo(2L);
+        assertThat(billingInvoiceSequenceNextValueAsAppUser(tenantB)).isEqualTo(2L);
     }
 
     @Test
@@ -858,6 +900,42 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         }
     }
 
+    private int countCustomerAccountOwnershipHistoryAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM customer_account_ownership_history")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countServiceConnectionOrgAssignmentHistoryAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM service_connection_organization_assignment_history")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countServiceConnectionAreaAssignmentHistoryAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM service_connection_service_area_assignment_history")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
     private List<String> listCustomerAccountNumbersAsAppUser(UUID tenantId) throws Exception {
         try (Connection connection = appConnection()) {
             setTenantOnConnection(connection, tenantId);
@@ -1190,6 +1268,27 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 }
             }
             return numbers;
+        }
+    }
+
+    private int countBillingInvoiceSequencesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs =
+                    connection.createStatement().executeQuery("SELECT count(*) FROM billing_invoice_sequences")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private long billingInvoiceSequenceNextValueAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT next_value FROM billing_invoice_sequences")) {
+                rs.next();
+                return rs.getLong(1);
+            }
         }
     }
 

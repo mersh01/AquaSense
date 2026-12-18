@@ -2,6 +2,7 @@
 
 import {
   approveConnectionStatusChangeRequest,
+  rejectConnectionStatusChangeRequest,
   createConnection,
   fetchConnectionStatusHistory,
   listConnections,
@@ -124,6 +125,30 @@ export default function ConnectionsAdminPage() {
                     }}
                   >
                     Approve
+                  </button>
+                ) : null}
+                {tenantId ? (
+                  <button
+                    type="button"
+                    className="rounded border border-amber-900 px-2 py-0.5 text-xs font-medium text-amber-950 hover:bg-amber-100"
+                    onClick={() => {
+                      const reason = window.prompt("Rejection reason (required):");
+                      if (!reason?.trim()) {
+                        return;
+                      }
+                      void rejectConnectionStatusChangeRequest(
+                        tenantId,
+                        req.connectionId,
+                        req.id,
+                        reason.trim(),
+                      )
+                        .then(() => load(tenantId))
+                        .catch((err) =>
+                          setError(err instanceof Error ? err.message : "Reject failed"),
+                        );
+                    }}
+                  >
+                    Reject
                   </button>
                 ) : null}
               </li>

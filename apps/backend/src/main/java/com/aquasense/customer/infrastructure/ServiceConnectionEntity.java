@@ -30,6 +30,9 @@ public class ServiceConnectionEntity {
     @Column(name = "organization_unit_id", nullable = false)
     private UUID organizationUnitId;
 
+    @Column(name = "service_boundary_id")
+    private UUID serviceBoundaryId;
+
     @Column(name = "connection_number", nullable = false, length = 100)
     private String connectionNumber;
 
@@ -112,6 +115,14 @@ public class ServiceConnectionEntity {
 
     public void setOrganizationUnitId(UUID organizationUnitId) {
         this.organizationUnitId = organizationUnitId;
+    }
+
+    public UUID getServiceBoundaryId() {
+        return serviceBoundaryId;
+    }
+
+    public void setServiceBoundaryId(UUID serviceBoundaryId) {
+        this.serviceBoundaryId = serviceBoundaryId;
     }
 
     public String getConnectionNumber() {

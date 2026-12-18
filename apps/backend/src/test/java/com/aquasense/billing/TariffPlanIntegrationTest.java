@@ -95,4 +95,132 @@ class TariffPlanIntegrationTest extends PostgresIntegrationTest {
         assertThat(objectMapper.readTree(list.getResponse().getContentAsString()).get("totalElements").asInt())
                 .isEqualTo(1);
     }
+
+    @Test
+    void createSuccessorTariffVersionDeactivatesPriorPlan() throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/v1/tariff-plans")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "name": "Residential flat v1",
+                                  "code": "RES-VERS-01",
+                                  "effectiveFrom": "2026-01-01T00:00:00Z",
+                                  "unitPrice": 10.00,
+                                  "fixedCharge": 1.00
+                                }
+                                """)
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        UUID planId = UUID.fromString(objectMapper
+                .readTree(created.getResponse().getContentAsString())
+                .get("plan")
+                .get("id")
+                .asText());
+
+        MvcResult versioned = mockMvc.perform(post("/api/v1/tariff-plans/{id}/versions", planId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "effectiveFrom": "2026-07-01T00:00:00Z",
+                                  "unitPrice": 12.00,
+                                  "fixedCharge": 1.50,
+                                  "name": "Residential flat v2"
+                                }
+                                """)
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        UUID successorId = UUID.fromString(objectMapper
+                .readTree(versioned.getResponse().getContentAsString())
+                .get("plan")
+                .get("id")
+                .asText());
+        assertThat(successorId).isNotEqualTo(planId);
+
+        var prior = objectMapper.readTree(mockMvc.perform(get("/api/v1/tariff-plans/{id}", planId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        assertThat(prior.get("plan").get("status").asText()).isEqualTo("INACTIVE");
+        assertThat(prior.get("plan").get("effectiveUntil").asText()).isEqualTo("2026-07-01T00:00:00Z");
+
+        var list = objectMapper.readTree(mockMvc.perform(get("/api/v1/tariff-plans")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        assertThat(list.get("totalElements").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void createSuccessorTieredTariffVersionDeactivatesPriorPlan() throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/v1/tariff-plans")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "name": "Tiered v1",
+                                  "code": "TIER-VERS-01",
+                                  "effectiveFrom": "2026-01-01T00:00:00Z",
+                                  "fixedCharge": 2.00,
+                                  "tiers": [
+                                    {"minimumUsage": 0, "maximumUsage": 10, "unitPrice": 5.00},
+                                    {"minimumUsage": 10, "unitPrice": 8.00}
+                                  ]
+                                }
+                                """)
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        UUID planId = UUID.fromString(objectMapper
+                .readTree(created.getResponse().getContentAsString())
+                .get("plan")
+                .get("id")
+                .asText());
+
+        mockMvc.perform(post("/api/v1/tariff-plans/{id}/versions", planId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "effectiveFrom": "2027-01-01T00:00:00Z",
+                                  "fixedCharge": 2.50,
+                                  "name": "Tiered v2",
+                                  "tiers": [
+                                    {"minimumUsage": 0, "maximumUsage": 15, "unitPrice": 6.00},
+                                    {"minimumUsage": 15, "unitPrice": 9.00}
+                                  ]
+                                }
+                                """)
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+
+        var list = objectMapper.readTree(mockMvc.perform(get("/api/v1/tariff-plans")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        assertThat(list.get("totalElements").asInt()).isEqualTo(2);
+    }
 }

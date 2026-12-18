@@ -5,6 +5,7 @@ export type ServiceConnection = {
   customerId: string;
   accountId: string;
   organizationUnitId: string;
+  serviceBoundaryId: string | null;
   connectionNumber: string;
   serviceType: string;
   status: string;
@@ -189,6 +190,27 @@ export async function approveConnectionStatusChangeRequest(
   return response.json() as Promise<ConnectionStatusChangeRequest>;
 }
 
+export async function rejectConnectionStatusChangeRequest(
+  tenantId: string,
+  connectionId: string,
+  requestId: string,
+  reason: string,
+): Promise<ConnectionStatusChangeRequest> {
+  const response = await tenantFetch(
+    tenantId,
+    `service-connections/${connectionId}/status-change-requests/${requestId}/reject`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to reject status change (${response.status})`);
+  }
+  return response.json() as Promise<ConnectionStatusChangeRequest>;
+}
+
 export async function fetchConnectionStatusHistory(
   tenantId: string,
   connectionId: string,
@@ -201,4 +223,103 @@ export async function fetchConnectionStatusHistory(
     throw new Error(`Failed to load status history (${response.status})`);
   }
   return response.json() as Promise<ConnectionStatusHistory[]>;
+}
+
+export type OrganizationAssignmentPeriod = {
+  id: string;
+  organizationUnitId: string;
+  effectiveFrom: string;
+  effectiveUntil: string | null;
+  assignmentReason: string | null;
+  assignedByUserId: string | null;
+};
+
+export type ServiceAreaAssignmentPeriod = {
+  id: string;
+  serviceBoundaryId: string | null;
+  effectiveFrom: string;
+  effectiveUntil: string | null;
+  assignmentReason: string | null;
+  assignedByUserId: string | null;
+};
+
+export type AssignmentSnapshot = {
+  connectionId: string;
+  effectiveAt: string;
+  organizationUnitId: string | null;
+  serviceBoundaryId: string | null;
+};
+
+export async function listOrganizationAssignmentHistory(
+  tenantId: string,
+  connectionId: string,
+): Promise<OrganizationAssignmentPeriod[]> {
+  const response = await tenantFetch(
+    tenantId,
+    `service-connections/${connectionId}/organization-assignment-history`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load organization assignment history (${response.status})`);
+  }
+  return response.json() as Promise<OrganizationAssignmentPeriod[]>;
+}
+
+export async function listServiceAreaAssignmentHistory(
+  tenantId: string,
+  connectionId: string,
+): Promise<ServiceAreaAssignmentPeriod[]> {
+  const response = await tenantFetch(
+    tenantId,
+    `service-connections/${connectionId}/service-area-assignment-history`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load service area assignment history (${response.status})`);
+  }
+  return response.json() as Promise<ServiceAreaAssignmentPeriod[]>;
+}
+
+export async function transferConnectionOrganization(
+  tenantId: string,
+  connectionId: string,
+  input: { targetOrganizationUnitId: string; effectiveFrom: string; reason?: string },
+): Promise<ServiceConnection> {
+  const response = await tenantFetch(
+    tenantId,
+    `service-connections/${connectionId}/organization-transfers`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Organization transfer failed (${response.status})`);
+  }
+  return response.json() as Promise<ServiceConnection>;
+}
+
+export async function assignConnectionServiceArea(
+  tenantId: string,
+  connectionId: string,
+  input: { serviceBoundaryId: string | null; effectiveFrom: string; reason?: string },
+): Promise<ServiceConnection> {
+  const response = await tenantFetch(
+    tenantId,
+    `service-connections/${connectionId}/service-area-assignments`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        serviceBoundaryId: input.serviceBoundaryId,
+        effectiveFrom: input.effectiveFrom,
+        reason: input.reason?.trim() || undefined,
+      }),
+    },
+  );
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Service area assignment failed (${response.status})`);
+  }
+  return response.json() as Promise<ServiceConnection>;
 }

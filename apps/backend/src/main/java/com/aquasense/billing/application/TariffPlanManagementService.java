@@ -20,6 +20,7 @@ import java.util.UUID;
 public class TariffPlanManagementService {
 
     public static final String STATUS_ACTIVE = "ACTIVE";
+    public static final String STATUS_INACTIVE = "INACTIVE";
 
     private final TariffPlanRepository tariffPlanRepository;
     private final TariffRuleRepository tariffRuleRepository;
@@ -65,7 +66,7 @@ public class TariffPlanManagementService {
             throw new InvalidTariffException("fixedCharge must be zero or positive");
         }
         UUID tenantId = TenantContext.requireTenantId();
-        if (tariffPlanRepository.existsByTenantIdAndCode(tenantId, code)) {
+        if (tariffPlanRepository.existsByTenantIdAndCodeAndEffectiveFrom(tenantId, code, effectiveFrom)) {
             throw new DuplicateTariffCodeException(code);
         }
 
@@ -109,7 +110,7 @@ public class TariffPlanManagementService {
         validateTierDefinitions(tiers);
 
         UUID tenantId = TenantContext.requireTenantId();
-        if (tariffPlanRepository.existsByTenantIdAndCode(tenantId, code)) {
+        if (tariffPlanRepository.existsByTenantIdAndCodeAndEffectiveFrom(tenantId, code, effectiveFrom)) {
             throw new DuplicateTariffCodeException(code);
         }
 
@@ -138,6 +139,121 @@ public class TariffPlanManagementService {
             savedRules.add(tariffRuleRepository.save(rule));
         }
         return new TariffPlanWithRules(savedPlan, savedRules);
+    }
+
+    /**
+     * Creates a successor linear tariff for the same business {@code code}, deactivating the source plan.
+     */
+    @Transactional
+    public TariffPlanWithRules createLinearSuccessorVersion(
+            UUID sourceTariffPlanId,
+            Instant newEffectiveFrom,
+            BigDecimal unitPrice,
+            BigDecimal fixedCharge,
+            String nameOverride) {
+        if (newEffectiveFrom == null) {
+            throw new InvalidTariffException("newEffectiveFrom is required");
+        }
+        if (unitPrice == null || unitPrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new InvalidTariffException("unitPrice must be zero or positive");
+        }
+        BigDecimal safeFixed = fixedCharge != null ? fixedCharge : BigDecimal.ZERO;
+        if (safeFixed.compareTo(BigDecimal.ZERO) < 0) {
+            throw new InvalidTariffException("fixedCharge must be zero or positive");
+        }
+
+        UUID tenantId = TenantContext.requireTenantId();
+        TariffPlanWithRules source = get(sourceTariffPlanId);
+        if (source.rules().size() != 1
+                || !TariffConsumptionChargeCalculator.CALCULATION_LINEAR.equals(
+                        source.rules().getFirst().getCalculationType())) {
+            throw new InvalidTariffException("Only single-rule linear tariffs support versioning");
+        }
+        if (!newEffectiveFrom.isAfter(source.plan().getEffectiveFrom())) {
+            throw new InvalidTariffException("newEffectiveFrom must be after the current version effectiveFrom");
+        }
+        TariffPlanEntity savedSuccessor =
+                beginSuccessorPlan(source, tenantId, newEffectiveFrom, nameOverride);
+
+        TariffRuleEntity rule = new TariffRuleEntity();
+        rule.setTenantId(tenantId);
+        rule.setTariffPlanId(savedSuccessor.getId());
+        rule.setUnitPrice(unitPrice);
+        rule.setFixedCharge(safeFixed);
+        TariffRuleEntity savedRule = tariffRuleRepository.save(rule);
+        return new TariffPlanWithRules(savedSuccessor, List.of(savedRule));
+    }
+
+    @Transactional
+    public TariffPlanWithRules createTieredSuccessorVersion(
+            UUID sourceTariffPlanId,
+            Instant newEffectiveFrom,
+            BigDecimal fixedCharge,
+            String nameOverride,
+            List<TierDefinition> tiers) {
+        if (newEffectiveFrom == null) {
+            throw new InvalidTariffException("newEffectiveFrom is required");
+        }
+        if (tiers == null || tiers.isEmpty()) {
+            throw new InvalidTariffException("At least one tier is required");
+        }
+        BigDecimal safeFixed = fixedCharge != null ? fixedCharge : BigDecimal.ZERO;
+        if (safeFixed.compareTo(BigDecimal.ZERO) < 0) {
+            throw new InvalidTariffException("fixedCharge must be zero or positive");
+        }
+        validateTierDefinitions(tiers);
+
+        UUID tenantId = TenantContext.requireTenantId();
+        TariffPlanWithRules source = get(sourceTariffPlanId);
+        if (source.rules().isEmpty()
+                || source.rules().stream()
+                        .anyMatch(rule -> !TariffConsumptionChargeCalculator.CALCULATION_TIERED.equals(
+                                rule.getCalculationType()))) {
+            throw new InvalidTariffException("Source plan must use tiered calculation rules");
+        }
+        if (!newEffectiveFrom.isAfter(source.plan().getEffectiveFrom())) {
+            throw new InvalidTariffException("newEffectiveFrom must be after the current version effectiveFrom");
+        }
+
+        TariffPlanEntity savedSuccessor =
+                beginSuccessorPlan(source, tenantId, newEffectiveFrom, nameOverride);
+
+        List<TariffRuleEntity> savedRules = new java.util.ArrayList<>();
+        for (int i = 0; i < tiers.size(); i++) {
+            TierDefinition tier = tiers.get(i);
+            TariffRuleEntity rule = new TariffRuleEntity();
+            rule.setTenantId(tenantId);
+            rule.setTariffPlanId(savedSuccessor.getId());
+            rule.setMinimumUsage(tier.minimumUsage());
+            rule.setMaximumUsage(tier.maximumUsage());
+            rule.setUnitPrice(tier.unitPrice());
+            rule.setFixedCharge(i == 0 ? safeFixed : BigDecimal.ZERO);
+            rule.setCalculationType(TariffConsumptionChargeCalculator.CALCULATION_TIERED);
+            savedRules.add(tariffRuleRepository.save(rule));
+        }
+        return new TariffPlanWithRules(savedSuccessor, savedRules);
+    }
+
+    private TariffPlanEntity beginSuccessorPlan(
+            TariffPlanWithRules source, UUID tenantId, Instant newEffectiveFrom, String nameOverride) {
+        if (tariffPlanRepository.existsByTenantIdAndCodeAndEffectiveFrom(
+                tenantId, source.plan().getCode(), newEffectiveFrom)) {
+            throw new DuplicateTariffCodeException(source.plan().getCode());
+        }
+        source.plan().setStatus(STATUS_INACTIVE);
+        source.plan().setEffectiveUntil(newEffectiveFrom);
+        tariffPlanRepository.save(source.plan());
+
+        TariffPlanEntity successor = new TariffPlanEntity();
+        successor.setTenantId(tenantId);
+        successor.setName(nameOverride != null && !nameOverride.isBlank() ? nameOverride : source.plan().getName());
+        successor.setCode(source.plan().getCode());
+        successor.setDescription(source.plan().getDescription());
+        successor.setEffectiveFrom(newEffectiveFrom);
+        successor.setEffectiveUntil(null);
+        successor.setStatus(STATUS_ACTIVE);
+        successor.setCustomerClass(source.plan().getCustomerClass());
+        return tariffPlanRepository.save(successor);
     }
 
     private static void validateTierDefinitions(List<TierDefinition> tiers) {

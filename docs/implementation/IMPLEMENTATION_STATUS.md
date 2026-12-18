@@ -129,19 +129,20 @@
 - **National reporting aggregates (FR-REP-004 partial)**: `V059` participating tenants + `report.national.read`; platform + tenant national indicator APIs; `PATCH /api/v1/platform/tenants/{id}/national-reporting` opt-out with audit; bootstrapped `NATIONAL_REPORT_VIEWER` role; `NationalReportingIntegrationTest`, `NationalReportingParticipantIntegrationTest`; web `/admin/national-reports` (permission-gated).
 - **Report metadata (FR-REP-005 partial)**: `ReportingMetricCatalog`; operational + national indicator payloads expose freshness (`computedAt`), coverage, consumption/currency units, and metric definitions; `GET /api/v1/reports/metric-definitions`; web reports national pages show coverage and definitions.
 
-- **Frontend Phase F1 foundation** (merged from `origin/merga_brach`): unified `AppShell` via `admin/layout.tsx`, `platform/layout.tsx`, `portal/layout.tsx` (removed duplicate subfolder layouts); shared `PageHeader`, feedback/empty/loading states; hardened `useTenantPermissions` (401/403 fail-closed) and `ActiveTenantPicker` (membership-driven); Vitest suite + CI web job; `FRONTEND_IMPLEMENTATION_PLAN.md`.
+- **Frontend Phase F1 foundation** (merged `origin/merga_brach`, 2026-12-18): unified `AppShell` (`admin` / `platform` / `portal` layouts); shared feedback and page header primitives; `useTenantPermissions` fail-closed on 401/403; membership-driven `ActiveTenantPicker`; Vitest + CI web job; `FRONTEND_IMPLEMENTATION_PLAN.md`.
 - **Service connection status approval (FR-CUS-005 partial)**: `V066` + web pending queue (approve/reject); `ServiceConnectionStatusChangeApprovalIntegrationTest`.
+- **Tenant export v45–v47 (FR-TEN-004 partial)**: status change requests, customer class fields, ownership history, connection assignment history; `PlatformTenantDataExportIntegrationTest`.
 - **Tariff customer class & versioning (FR-BIL-001 partial)**: `V067`–`V068`; web tariff list/create + linear version form; `TariffPlanIntegrationTest`.
-- **Customer account ownership (FR-CUS-006 partial)**: `V069`; web customer detail ownership transfer UI; `CustomerAccountOwnershipTransferIntegrationTest`.
-- **FR-ORG-005 (partial)**: `V070` connection org/service-area assignment APIs; web connection detail assignment forms; export v47.
-- **KI-06 RLS**: status-change requests, ownership history, assignment history tables spot-checked under `aquasense_app`.
+- **Customer account ownership (FR-CUS-006 partial)**: `V069`; web ownership transfer + history; `CustomerAccountOwnershipTransferIntegrationTest`.
+- **FR-ORG-005 (partial)**: `V070` assignment APIs + web connection detail forms; `ServiceConnectionAssignmentIntegrationTest`.
+- **KI-06 RLS**: status-change requests, invoice sequences, ownership history, assignment history under `aquasense_app`.
 
 ## Evidence
 
 | Check | Result |
 |---|---|
-| Backend targeted tests (FR-CUS-006, FR-ORG-005, export v47, tariff versioning, KI-06) | **Passed** (2026-12-18); full `./mvnw test` not re-run (local fork OOM risk) |
-| Web `lint`, `typecheck`, `test`, `build` | **Passed** (2026-12-18 post-merge re-verify pending) |
+| Web `lint`, `typecheck`, `test`, `build` | **Passed** (2026-12-18, post-merge with collaborator F1 + feature UI; see TEST_REPORT) |
+| Backend targeted tests (V066–V070, export v47, KI-06) | **Passed** (2026-12-18); full `./mvnw test` not re-run (local fork OOM risk) |
 
 - **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import` + `POST /api/v1/customers/import/csv` (header row, quoted fields); max **200 rows** per request; row-level validation, tenant-scoped duplicate detection, optional connection per row; `CustomerImportIntegrationTest`, `CustomerCsvImportParserTest`; web JSON + CSV import and downloadable template on `/admin/customers`.
 
@@ -150,12 +151,13 @@
 **Backend (continue before full UI pass)**
 
 1. Broaden KI-06 RLS spot-checks for remaining tenant tables.
-2. GIS PostGIS in Compose/CI (KI-09); NRW/distribution domain scaffolding; mobile app scaffold.
-3. **Configure later:** OQ-01/OQ-02 device/MQTT, OQ-07 live payment keys, OQ-06 destructive offboarding.
+2. Optional: effective-dated `user_organization_assignments` (staff history) — not started.
+3. GIS PostGIS in Compose/CI (KI-09); NRW/distribution domain scaffolding; mobile app scaffold.
+4. **Configure later:** OQ-01/OQ-02 device/MQTT, OQ-07 live payment keys, OQ-06 destructive offboarding.
 
 **Frontend (continued)**
 
 1. Production OIDC build flags; adopt `PageHeader`/shared feedback on module pages incrementally.
-2. Tiered tariff version UI; polish ownership/assignment customer-org pickers.
+2. Tiered tariff version UI; polish ownership/assignment pickers (customer/org labels).
 3. Module UIs: billing previews, device telemetry replay, GIS workflows, support lifecycle, portal payments shell.
 4. Expand Vitest coverage for critical forms beyond F1 suite.

@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **45**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **47**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -14,7 +14,7 @@ Current **`formatVersion`** is **45**. Consumers should read this field before i
 | `settings` | All `tenant_settings` rows |
 | `organizationLevels` / `organizationUnits` | Full hierarchy snapshot |
 | `organizationLevelRules` | Parent/child level depth rules (codes, min/max depth; no user ids) |
-| `customers` / `customerAccounts` / `serviceConnections` | CRM subset (`customerAccounts` includes `billingCustomerClass` from V067; `serviceConnections` includes service-site coordinates and accuracy from V061) |
+| `customers` / `customerAccounts` / `customerAccountOwnershipHistory` / `serviceConnections` / `serviceConnectionOrganizationAssignmentHistory` / `serviceConnectionServiceAreaAssignmentHistory` | CRM subset (`customerAccounts` includes `billingCustomerClass` from V067; `customerAccountOwnershipHistory` effective-dated ownership from V069; `serviceConnections` includes `serviceBoundaryId` (V070) plus service-site coordinates from V061; assignment history effective-dated org/service-area from V070; no user ids in history rows) |
 | `customerUserLinks` | Portal user-to-customer links (user id + status; no profile fields) |
 | `serviceConnectionStatusHistory` | Connection lifecycle status transitions (no user ids) |
 | `serviceConnectionStatusChangeRequests` | Maker-checker status change requests (FR-CUS-005 / V066; no user ids) |

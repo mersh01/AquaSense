@@ -21,7 +21,12 @@ public record TenantDataExport(
         ExportCollection<OrganizationLevelRuleExport> organizationLevelRules,
         ExportCollection<CustomerExport> customers,
         ExportCollection<CustomerAccountExport> customerAccounts,
+        ExportCollection<CustomerAccountOwnershipHistoryExport> customerAccountOwnershipHistory,
         ExportCollection<ServiceConnectionExport> serviceConnections,
+        ExportCollection<ServiceConnectionOrganizationAssignmentHistoryExport>
+                serviceConnectionOrganizationAssignmentHistory,
+        ExportCollection<ServiceConnectionServiceAreaAssignmentHistoryExport>
+                serviceConnectionServiceAreaAssignmentHistory,
         ExportCollection<DeviceExport> devices,
         ExportCollection<SupportTicketExport> supportTickets,
         ExportCollection<InvoiceExport> invoices,
@@ -75,7 +80,7 @@ public record TenantDataExport(
         ExportCollection<TenantAuditLogExport> tenantAuditLogs,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 45;
+    public static final int CURRENT_FORMAT_VERSION = 47;
 
     public record TenantExportSection(
             UUID id,
@@ -124,11 +129,20 @@ public record TenantDataExport(
             String billingCustomerClass
     ) {}
 
+    public record CustomerAccountOwnershipHistoryExport(
+            UUID id,
+            UUID accountId,
+            UUID customerId,
+            Instant effectiveFrom,
+            Instant effectiveUntil,
+            String transferReason) {}
+
     public record ServiceConnectionExport(
             UUID id,
             UUID customerId,
             UUID accountId,
             UUID organizationUnitId,
+            UUID serviceBoundaryId,
             String connectionNumber,
             String serviceType,
             String status,
@@ -137,6 +151,22 @@ public record TenantDataExport(
             BigDecimal serviceLongitude,
             String serviceLocationSource,
             BigDecimal serviceLocationAccuracyMeters) {}
+
+    public record ServiceConnectionOrganizationAssignmentHistoryExport(
+            UUID id,
+            UUID connectionId,
+            UUID organizationUnitId,
+            Instant effectiveFrom,
+            Instant effectiveUntil,
+            String assignmentReason) {}
+
+    public record ServiceConnectionServiceAreaAssignmentHistoryExport(
+            UUID id,
+            UUID connectionId,
+            UUID serviceBoundaryId,
+            Instant effectiveFrom,
+            Instant effectiveUntil,
+            String assignmentReason) {}
 
     public record DeviceExport(
             UUID id,

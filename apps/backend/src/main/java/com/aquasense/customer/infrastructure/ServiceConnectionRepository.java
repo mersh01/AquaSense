@@ -32,6 +32,8 @@ public interface ServiceConnectionRepository extends JpaRepository<ServiceConnec
 
     Optional<ServiceConnectionEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
+    List<ServiceConnectionEntity> findByTenantIdAndAccountId(UUID tenantId, UUID accountId);
+
     boolean existsByTenantIdAndConnectionNumber(UUID tenantId, String connectionNumber);
 
     @Query(

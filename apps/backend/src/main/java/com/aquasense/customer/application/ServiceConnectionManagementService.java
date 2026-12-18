@@ -37,6 +37,7 @@ public class ServiceConnectionManagementService {
     private final CustomerAccessContext accessContext;
     private final TenantWorkloadQuotaApi workloadQuotaApi;
     private final ServiceConnectionStatusChangePolicyService statusChangePolicyService;
+    private final ServiceConnectionAssignmentService assignmentService;
 
     public ServiceConnectionManagementService(
             ServiceConnectionRepository connectionRepository,
@@ -48,7 +49,8 @@ public class ServiceConnectionManagementService {
             OrganizationUnitAccessEvaluator unitAccessEvaluator,
             CustomerAccessContext accessContext,
             TenantWorkloadQuotaApi workloadQuotaApi,
-            ServiceConnectionStatusChangePolicyService statusChangePolicyService) {
+            ServiceConnectionStatusChangePolicyService statusChangePolicyService,
+            ServiceConnectionAssignmentService assignmentService) {
         this.connectionRepository = connectionRepository;
         this.statusHistoryRepository = statusHistoryRepository;
         this.statusChangeRequestRepository = statusChangeRequestRepository;
@@ -59,6 +61,7 @@ public class ServiceConnectionManagementService {
         this.accessContext = accessContext;
         this.workloadQuotaApi = workloadQuotaApi;
         this.statusChangePolicyService = statusChangePolicyService;
+        this.assignmentService = assignmentService;
     }
 
     @Transactional(readOnly = true)
@@ -124,6 +127,7 @@ public class ServiceConnectionManagementService {
         entity.setServiceAddress(serviceAddress);
         entity.setInstalledAt(java.time.Instant.now());
         ServiceConnectionEntity saved = connectionRepository.save(entity);
+        assignmentService.recordInitialOrganizationAssignment(saved);
         recordStatusChange(tenantId, saved.getId(), null, STATUS_ACTIVE, userId, "Connection registered");
         return saved;
     }

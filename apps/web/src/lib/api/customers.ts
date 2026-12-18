@@ -61,6 +61,7 @@ export type CustomerAccount = {
   accountNumber: string;
   accountType: string;
   status: string;
+  billingCustomerClass: string | null;
 };
 
 export async function getCustomer(tenantId: string, customerId: string): Promise<Customer> {
@@ -80,6 +81,69 @@ export async function listCustomerAccounts(
     throw new Error(`Failed to load accounts (${response.status})`);
   }
   return response.json() as Promise<CustomerAccount[]>;
+}
+
+export type AccountOwnershipPeriod = {
+  id: string;
+  customerId: string;
+  effectiveFrom: string;
+  effectiveUntil: string | null;
+  transferReason: string | null;
+  transferredByUserId: string | null;
+};
+
+export async function listAccountOwnershipHistory(
+  tenantId: string,
+  accountId: string,
+): Promise<AccountOwnershipPeriod[]> {
+  const response = await tenantFetch(tenantId, `customer-accounts/${accountId}/ownership-history`);
+  if (!response.ok) {
+    throw new Error(`Failed to load ownership history (${response.status})`);
+  }
+  return response.json() as Promise<AccountOwnershipPeriod[]>;
+}
+
+export async function transferAccountOwnership(
+  tenantId: string,
+  customerId: string,
+  accountId: string,
+  input: { targetCustomerId: string; effectiveFrom: string; reason?: string },
+): Promise<CustomerAccount> {
+  const response = await tenantFetch(
+    tenantId,
+    `customers/${customerId}/accounts/${accountId}/ownership-transfers`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        targetCustomerId: input.targetCustomerId,
+        effectiveFrom: input.effectiveFrom,
+        reason: input.reason?.trim() || undefined,
+      }),
+    },
+  );
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Ownership transfer failed (${response.status})`);
+  }
+  return response.json() as Promise<CustomerAccount>;
+}
+
+export async function updateCustomerAccountBillingClass(
+  tenantId: string,
+  customerId: string,
+  accountId: string,
+  billingCustomerClass: string,
+): Promise<CustomerAccount> {
+  const response = await tenantFetch(tenantId, `customers/${customerId}/accounts/${accountId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ billingCustomerClass }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update billing class (${response.status})`);
+  }
+  return response.json() as Promise<CustomerAccount>;
 }
 
 export async function createCustomer(

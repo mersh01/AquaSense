@@ -2,12 +2,20 @@
 
 import { AuditTimeline, StatisticsCard, StatusBadge } from "@/components/shared";
 import {
+  assignConnectionServiceArea,
   fetchConnectionStatusHistory,
   getConnection,
+  listOrganizationAssignmentHistory,
+  listServiceAreaAssignmentHistory,
+  transferConnectionOrganization,
   updateConnectionServiceLocation,
   type ConnectionStatusHistory,
+  type OrganizationAssignmentPeriod,
+  type ServiceAreaAssignmentPeriod,
   type ServiceConnection,
 } from "@/lib/api/connections";
+import { listServiceBoundaries } from "@/lib/api/gis";
+import { listOrganizationUnits, type OrganizationUnit } from "@/lib/api/organization";
 import { listConnectionInstallations, type DeviceInstallation } from "@/lib/api/devices";
 import { syncServiceConnectionToMap } from "@/lib/api/gis";
 import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
@@ -32,6 +40,25 @@ export default function ConnectionDetailPage() {
   const [serviceLon, setServiceLon] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [billableConsumption, setBillableConsumption] = useState<string | null>(null);
+  const [orgUnits, setOrgUnits] = useState<OrganizationUnit[]>([]);
+  const [boundaryOptions, setBoundaryOptions] = useState<{ id: string; name: string }[]>([]);
+  const [orgHistory, setOrgHistory] = useState<OrganizationAssignmentPeriod[]>([]);
+  const [areaHistory, setAreaHistory] = useState<ServiceAreaAssignmentPeriod[]>([]);
+  const [targetOrgUnitId, setTargetOrgUnitId] = useState("");
+  const [orgEffectiveFrom, setOrgEffectiveFrom] = useState("2027-01-01");
+  const [orgTransferReason, setOrgTransferReason] = useState("");
+  const [targetBoundaryId, setTargetBoundaryId] = useState("");
+  const [areaEffectiveFrom, setAreaEffectiveFrom] = useState("2027-02-01");
+  const [areaReason, setAreaReason] = useState("");
+
+  const reloadAssignments = async (activeTenantId: string, activeConnectionId: string) => {
+    const [orgHist, areaHist] = await Promise.all([
+      listOrganizationAssignmentHistory(activeTenantId, activeConnectionId),
+      listServiceAreaAssignmentHistory(activeTenantId, activeConnectionId),
+    ]);
+    setOrgHistory(orgHist);
+    setAreaHistory(areaHist);
+  };
 
   useEffect(() => {
     if (!tenantId || !connectionId) {
@@ -42,8 +69,9 @@ export default function ConnectionDetailPage() {
       listConnectionInstallations(tenantId, connectionId),
       fetchConnectionStatusHistory(tenantId, connectionId),
       fetchCurrentUserPermissions(tenantId).catch(() => null),
+      listOrganizationUnits(tenantId).catch(() => []),
     ])
-      .then(async ([conn, inst, hist, permissions]) => {
+      .then(async ([conn, inst, hist, permissions, units]) => {
         setConnection(conn);
         if (conn) {
           setServiceLat(conn.serviceLatitude != null ? String(conn.serviceLatitude) : "");
@@ -58,6 +86,22 @@ export default function ConnectionDetailPage() {
         );
         setInstallations(inst);
         setHistory(hist);
+        setOrgUnits(units);
+        if (units.length > 0) {
+          setTargetOrgUnitId((current) => current || units[0]?.id || "");
+        }
+        await reloadAssignments(tenantId, connectionId);
+        if (conn) {
+          const boundaries = await listServiceBoundaries(tenantId, {
+            organizationUnitId: conn.organizationUnitId,
+            size: 100,
+          }).catch(() => ({ content: [] }));
+          const opts = boundaries.content.map((b) => ({ id: b.id, name: b.name }));
+          setBoundaryOptions(opts);
+          if (opts.length > 0) {
+            setTargetBoundaryId((current) => current || opts[0]?.id || "");
+          }
+        }
 
         const hasActive = inst.some((row) => row.installationStatus === "ACTIVE");
         if (hasActive) {
@@ -97,6 +141,20 @@ export default function ConnectionDetailPage() {
       <p className="font-mono text-xs text-slate-500">{connectionId}</p>
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
       {!tenantId ? <p className="text-sm text-slate-600">Select a tenant in the header.</p> : null}
+
+      {connection ? (
+        <p className="text-sm text-slate-600">
+          Organization unit:{" "}
+          <span className="font-mono text-xs">{connection.organizationUnitId}</span>
+          {connection.serviceBoundaryId ? (
+            <>
+              {" "}
+              · Service area:{" "}
+              <span className="font-mono text-xs">{connection.serviceBoundaryId}</span>
+            </>
+          ) : null}
+        </p>
+      ) : null}
 
       {connection || billableConsumption ? (
         <div className="grid gap-4 sm:grid-cols-3">
@@ -201,6 +259,151 @@ export default function ConnectionDetailPage() {
           <p className="mt-2 text-sm text-slate-500">No device installations linked.</p>
         ) : null}
       </section>
+
+      {canUpdate && tenantId && connection ? (
+        <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm text-sm">
+          <h2 className="text-base font-semibold text-slate-900">Organization &amp; service area</h2>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+              Transfer to org unit
+              <select
+                className="rounded-md border border-slate-300 px-2 py-1.5"
+                value={targetOrgUnitId}
+                onChange={(e) => setTargetOrgUnitId(e.target.value)}
+              >
+                {orgUnits.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.code} — {u.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+              Effective from
+              <input
+                type="date"
+                className="rounded-md border border-slate-300 px-2 py-1.5"
+                value={orgEffectiveFrom}
+                onChange={(e) => setOrgEffectiveFrom(e.target.value)}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+              Reason
+              <input
+                className="rounded-md border border-slate-300 px-2 py-1.5"
+                value={orgTransferReason}
+                onChange={(e) => setOrgTransferReason(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="rounded-md bg-slate-800 px-3 py-1.5 text-sm font-medium text-white"
+              onClick={() => {
+                void transferConnectionOrganization(tenantId, connectionId, {
+                  targetOrganizationUnitId: targetOrgUnitId,
+                  effectiveFrom: `${orgEffectiveFrom}T00:00:00Z`,
+                  reason: orgTransferReason,
+                })
+                  .then(async (updated) => {
+                    setConnection(updated);
+                    await reloadAssignments(tenantId, connectionId);
+                    setError(null);
+                  })
+                  .catch((err) =>
+                    setError(err instanceof Error ? err.message : "Organization transfer failed"),
+                  );
+              }}
+            >
+              Transfer org unit
+            </button>
+          </div>
+          {boundaryOptions.length > 0 ? (
+            <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
+              <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+                Service boundary
+                <select
+                  className="rounded-md border border-slate-300 px-2 py-1.5"
+                  value={targetBoundaryId}
+                  onChange={(e) => setTargetBoundaryId(e.target.value)}
+                >
+                  {boundaryOptions.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+                Effective from
+                <input
+                  type="date"
+                  className="rounded-md border border-slate-300 px-2 py-1.5"
+                  value={areaEffectiveFrom}
+                  onChange={(e) => setAreaEffectiveFrom(e.target.value)}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+                Reason
+                <input
+                  className="rounded-md border border-slate-300 px-2 py-1.5"
+                  value={areaReason}
+                  onChange={(e) => setAreaReason(e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white"
+                onClick={() => {
+                  void assignConnectionServiceArea(tenantId, connectionId, {
+                    serviceBoundaryId: targetBoundaryId || null,
+                    effectiveFrom: `${areaEffectiveFrom}T00:00:00Z`,
+                    reason: areaReason,
+                  })
+                    .then(async (updated) => {
+                      setConnection(updated);
+                      await reloadAssignments(tenantId, connectionId);
+                      setError(null);
+                    })
+                    .catch((err) =>
+                      setError(err instanceof Error ? err.message : "Service area assignment failed"),
+                    );
+                }}
+              >
+                Assign service area
+              </button>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">
+              No service boundaries for this org unit — create one under GIS → service boundaries.
+            </p>
+          )}
+          {orgHistory.length > 0 ? (
+            <div>
+              <h3 className="text-xs font-semibold uppercase text-slate-500">Org assignment history</h3>
+              <ul className="mt-1 space-y-0.5 font-mono text-xs text-slate-700">
+                {orgHistory.map((row) => (
+                  <li key={row.id}>
+                    {row.organizationUnitId} · {row.effectiveFrom} → {row.effectiveUntil ?? "open"}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {areaHistory.length > 0 ? (
+            <div>
+              <h3 className="text-xs font-semibold uppercase text-slate-500">Service area history</h3>
+              <ul className="mt-1 space-y-0.5 font-mono text-xs text-slate-700">
+                {areaHistory.map((row) => (
+                  <li key={row.id}>
+                    {row.serviceBoundaryId ?? "none"} · {row.effectiveFrom} →{" "}
+                    {row.effectiveUntil ?? "open"}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="mb-3 text-base font-semibold text-slate-900">Status history</h2>

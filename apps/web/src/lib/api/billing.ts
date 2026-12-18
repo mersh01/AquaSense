@@ -24,6 +24,7 @@ export type TariffPlanSummary = {
   status: string;
   effectiveFrom: string;
   effectiveUntil: string | null;
+  customerClass: string | null;
   createdAt: string;
 };
 
@@ -170,6 +171,69 @@ export async function listTariffPlans(
     throw new Error(`Failed to load tariff plans (${response.status})`);
   }
   return response.json() as Promise<PagedTariffPlans>;
+}
+
+export type CreateTariffPlanInput = {
+  name: string;
+  code: string;
+  effectiveFrom: string;
+  unitPrice: number;
+  fixedCharge?: number;
+  customerClass?: string;
+};
+
+export async function createTariffPlan(
+  tenantId: string,
+  input: CreateTariffPlanInput,
+): Promise<TariffPlanSummary> {
+  const response = await tenantFetch(tenantId, "tariff-plans", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: input.name,
+      code: input.code,
+      effectiveFrom: input.effectiveFrom,
+      unitPrice: input.unitPrice,
+      fixedCharge: input.fixedCharge ?? 0,
+      customerClass: input.customerClass?.trim() || undefined,
+    }),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Failed to create tariff plan (${response.status})`);
+  }
+  const body = (await response.json()) as { plan: TariffPlanSummary };
+  return body.plan;
+}
+
+export type CreateTariffVersionInput = {
+  effectiveFrom: string;
+  unitPrice: number;
+  fixedCharge?: number;
+  name?: string;
+};
+
+export async function createTariffPlanVersion(
+  tenantId: string,
+  tariffPlanId: string,
+  input: CreateTariffVersionInput,
+): Promise<TariffPlanSummary> {
+  const response = await tenantFetch(tenantId, `tariff-plans/${tariffPlanId}/versions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      effectiveFrom: input.effectiveFrom,
+      unitPrice: input.unitPrice,
+      fixedCharge: input.fixedCharge ?? 0,
+      name: input.name?.trim() || undefined,
+    }),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Failed to create tariff version (${response.status})`);
+  }
+  const body = (await response.json()) as { plan: TariffPlanSummary };
+  return body.plan;
 }
 
 export async function listInvoices(

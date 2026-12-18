@@ -3,6 +3,8 @@
 import {
   bulkIssueInvoices,
   createBulkIssuanceJob,
+  createTariffPlan,
+  createTariffPlanVersion,
   waitForBulkIssuanceJob,
   fetchIssuanceExceptions,
   issueInvoice,
@@ -28,7 +30,15 @@ export default function BillingAdminPage() {
   const [invoices, setInvoices] = useState<InvoiceSummary[]>([]);
   const [exceptions, setExceptions] = useState<IssuanceException[]>([]);
   const [canIssue, setCanIssue] = useState(false);
+  const [canManageTariff, setCanManageTariff] = useState(false);
   const [canRead, setCanRead] = useState(true);
+  const [newTariffName, setNewTariffName] = useState("");
+  const [newTariffCode, setNewTariffCode] = useState("");
+  const [newTariffClass, setNewTariffClass] = useState("");
+  const [newTariffUnitPrice, setNewTariffUnitPrice] = useState("10");
+  const [versionSourceTariffId, setVersionSourceTariffId] = useState("");
+  const [versionEffectiveFrom, setVersionEffectiveFrom] = useState("2027-01-01");
+  const [versionUnitPrice, setVersionUnitPrice] = useState("12");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [issueConnectionId, setIssueConnectionId] = useState("");
@@ -47,6 +57,7 @@ export default function BillingAdminPage() {
         permissions === null || hasPermission(codes, Permission.billingPreviewRead);
       setCanRead(readInvoices);
       setCanIssue(permissions === null || hasPermission(codes, Permission.billingInvoiceIssue));
+      setCanManageTariff(permissions === null || hasPermission(codes, Permission.tariffManage));
 
       const [periodPage, tariffPage] = await Promise.all([
         listBillingPeriods(activeTenantId),
@@ -56,6 +67,10 @@ export default function BillingAdminPage() {
       setTariffs(tariffPage.content);
       if (tariffPage.content.length > 0) {
         setIssueTariffId((current) => current || tariffPage.content[0]?.id || "");
+        setVersionSourceTariffId(
+          (current) =>
+            current || tariffPage.content.find((t) => t.status === "ACTIVE")?.id || tariffPage.content[0]?.id || "",
+        );
       }
 
       let effectivePeriodId = periodId;
@@ -130,6 +145,170 @@ export default function BillingAdminPage() {
         </p>
       ) : null}
       {loading ? <p className="text-sm text-slate-500">Loading…</p> : null}
+
+      {tenantId && tariffs.length > 0 ? (
+        <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
+          <h2 className="text-lg font-medium text-slate-800">Tariff plans</h2>
+          <table className="w-full border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-left text-slate-600">
+                <th className="py-2 pr-2">Code</th>
+                <th className="py-2 pr-2">Name</th>
+                <th className="py-2 pr-2">Customer class</th>
+                <th className="py-2 pr-2">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tariffs.map((tariff) => (
+                <tr key={tariff.id} className="border-b border-slate-100">
+                  <td className="py-2 pr-2">{tariff.code}</td>
+                  <td className="py-2 pr-2">{tariff.name}</td>
+                  <td className="py-2 pr-2">{tariff.customerClass ?? "—"}</td>
+                  <td className="py-2 pr-2">{tariff.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+
+      {tenantId && canManageTariff ? (
+        <section className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
+          <h2 className="text-lg font-medium text-slate-800">Create linear tariff</h2>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1">
+              Name
+              <input
+                className="rounded border border-slate-300 px-2 py-1"
+                value={newTariffName}
+                onChange={(e) => setNewTariffName(e.target.value)}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              Code
+              <input
+                className="rounded border border-slate-300 px-2 py-1"
+                value={newTariffCode}
+                onChange={(e) => setNewTariffCode(e.target.value)}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              Customer class
+              <input
+                className="w-32 rounded border border-slate-300 px-2 py-1"
+                value={newTariffClass}
+                onChange={(e) => setNewTariffClass(e.target.value)}
+                placeholder="optional"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              Unit price
+              <input
+                className="w-24 rounded border border-slate-300 px-2 py-1"
+                value={newTariffUnitPrice}
+                onChange={(e) => setNewTariffUnitPrice(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="rounded bg-sky-700 px-3 py-1.5 text-white hover:bg-sky-800"
+              onClick={() => {
+                if (!tenantId || !newTariffName.trim() || !newTariffCode.trim()) {
+                  return;
+                }
+                const unitPrice = Number.parseFloat(newTariffUnitPrice);
+                if (Number.isNaN(unitPrice)) {
+                  setError("Unit price must be a number");
+                  return;
+                }
+                void createTariffPlan(tenantId, {
+                  name: newTariffName.trim(),
+                  code: newTariffCode.trim(),
+                  effectiveFrom: "2026-01-01T00:00:00Z",
+                  unitPrice,
+                  customerClass: newTariffClass.trim() || undefined,
+                })
+                  .then(() => load(tenantId, selectedPeriodId))
+                  .then(() => {
+                    setNewTariffName("");
+                    setNewTariffCode("");
+                    setNewTariffClass("");
+                  })
+                  .catch((err) =>
+                    setError(err instanceof Error ? err.message : "Create tariff failed"),
+                  );
+              }}
+            >
+              Create tariff
+            </button>
+          </div>
+          {tariffs.length > 0 ? (
+            <div className="mt-4 border-t border-slate-200 pt-4">
+              <h3 className="font-medium text-slate-800">New linear version (same code)</h3>
+              <p className="text-xs text-slate-600">
+                Creates a successor plan, deactivates the prior row for the same code, and sets effective dates.
+              </p>
+              <div className="mt-2 flex flex-wrap items-end gap-2">
+                <label className="flex flex-col gap-1">
+                  Source plan
+                  <select
+                    className="rounded border border-slate-300 px-2 py-1"
+                    value={versionSourceTariffId}
+                    onChange={(e) => setVersionSourceTariffId(e.target.value)}
+                  >
+                    {tariffs.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.code} — {t.name} ({t.status})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  Effective from (UTC date)
+                  <input
+                    type="date"
+                    className="rounded border border-slate-300 px-2 py-1"
+                    value={versionEffectiveFrom}
+                    onChange={(e) => setVersionEffectiveFrom(e.target.value)}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  New unit price
+                  <input
+                    className="w-24 rounded border border-slate-300 px-2 py-1"
+                    value={versionUnitPrice}
+                    onChange={(e) => setVersionUnitPrice(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="rounded bg-emerald-700 px-3 py-1.5 text-white hover:bg-emerald-800"
+                  onClick={() => {
+                    if (!tenantId || !versionSourceTariffId) {
+                      return;
+                    }
+                    const unitPrice = Number.parseFloat(versionUnitPrice);
+                    if (Number.isNaN(unitPrice)) {
+                      setError("Version unit price must be a number");
+                      return;
+                    }
+                    void createTariffPlanVersion(tenantId, versionSourceTariffId, {
+                      effectiveFrom: `${versionEffectiveFrom}T00:00:00Z`,
+                      unitPrice,
+                    })
+                      .then(() => load(tenantId, selectedPeriodId))
+                      .catch((err) =>
+                        setError(err instanceof Error ? err.message : "Tariff version failed"),
+                      );
+                  }}
+                >
+                  Create version
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {tenantId && canRead ? (
         <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
@@ -296,7 +475,8 @@ export default function BillingAdminPage() {
                 <option value="">Select tariff</option>
                 {tariffs.map((tariff) => (
                   <option key={tariff.id} value={tariff.id}>
-                    {tariff.name} ({tariff.code})
+                    {tariff.name} ({tariff.code}
+                    {tariff.customerClass ? ` · ${tariff.customerClass}` : ""})
                   </option>
                 ))}
               </select>

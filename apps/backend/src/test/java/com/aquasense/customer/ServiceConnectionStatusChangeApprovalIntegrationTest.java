@@ -169,6 +169,53 @@ class ServiceConnectionStatusChangeApprovalIntegrationTest extends PostgresInteg
     }
 
     @Test
+    void checkerCanRejectPendingStatusChangeWithoutApplyingStatus() throws Exception {
+        MvcResult patch = mockMvc.perform(patch("/api/v1/service-connections/{id}", connectionId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, makerPrincipal))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"SUSPENDED","notes":"Reject me"}
+                                """)
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andReturn();
+        UUID requestId = UUID.fromString(objectMapper
+                .readTree(patch.getResponse().getContentAsString())
+                .get("pendingStatusChangeRequest")
+                .get("id")
+                .asText());
+
+        MvcResult rejected = mockMvc.perform(post(
+                                "/api/v1/service-connections/{id}/status-change-requests/{requestId}/reject",
+                                connectionId,
+                                requestId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, checkerPrincipal))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"reason":"Insufficient documentation"}
+                                """)
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        assertThat(objectMapper
+                        .readTree(rejected.getResponse().getContentAsString())
+                        .get("status")
+                        .asText())
+                .isEqualTo("REJECTED");
+
+        MvcResult conn = mockMvc.perform(get("/api/v1/service-connections/{id}", connectionId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, checkerPrincipal))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(conn.getResponse().getContentAsString()).get("status").asText())
+                .isEqualTo("ACTIVE");
+    }
+
+    @Test
     void makerCannotApproveOwnStatusChangeRequest() throws Exception {
         MvcResult patch = mockMvc.perform(patch("/api/v1/service-connections/{id}", connectionId)
                         .with(TenantTestAuthentication.memberOfTenantAs(tenantId, makerPrincipal))
