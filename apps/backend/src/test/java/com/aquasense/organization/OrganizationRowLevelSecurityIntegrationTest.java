@@ -1,5 +1,8 @@
 package com.aquasense.organization;
 
+import com.aquasense.authorization.application.AuthorizationService;
+import com.aquasense.identity.application.TenantMembershipService;
+import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.platform.application.PlatformTenantLifecycleService;
 import com.aquasense.platform.application.TenantManagementService;
 import com.aquasense.support.PostgresIntegrationTest;
@@ -34,6 +37,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -62,6 +66,12 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private UserIdentityService userIdentityService;
+
+    @Autowired
+    private TenantMembershipService tenantMembershipService;
+
     @Value("${spring.datasource.url}")
     private String jdbcUrl;
 
@@ -80,6 +90,12 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 .getId();
         tenantALevelId = createRootLevel(tenantA, "Zone-A", "ZONE-A");
         tenantBLevelId = createRootLevel(tenantB, "Zone-B", "ZONE-B");
+        var testAdmin =
+                userIdentityService.findOrCreate("tenant-user", "tenant-user@aquasense.test", "RLS default admin");
+        tenantMembershipService.grantMembership(
+                tenantA, testAdmin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
+        tenantMembershipService.grantMembership(
+                tenantB, testAdmin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
     }
 
     @Test
@@ -854,6 +870,48 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
         assertThat(countSupportTicketStatusHistoryAsAppUser(tenantA)).isGreaterThanOrEqualTo(1);
         assertThat(countSupportTicketStatusHistoryAsAppUser(tenantB)).isGreaterThanOrEqualTo(1);
         assertThat(countSupportTicketStatusHistoryAsAppUser(null)).isZero();
+    }
+
+    @Test
+    void rolesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID roleA = createTenantRoleReturningId(tenantA, "RLS-ROLE-A", "RLS role A");
+        UUID roleB = createTenantRoleReturningId(tenantB, "RLS-ROLE-B", "RLS role B");
+
+        assertThat(countRoleByIdAsAppUser(tenantA, roleA)).isEqualTo(1);
+        assertThat(countRoleByIdAsAppUser(tenantA, roleB)).isZero();
+        assertThat(countRoleByIdAsAppUser(tenantB, roleB)).isEqualTo(1);
+        assertThat(countRoleByIdAsAppUser(tenantB, roleA)).isZero();
+        assertThat(countRoleByIdAsAppUser(null, roleA)).isZero();
+    }
+
+    @Test
+    void userRolesTableIsolatedUnderAquasenseAppRole() throws Exception {
+        var userA = userIdentityService.findOrCreate("rls-ur-user-a", "rls-ura@example.com", "RLS User A");
+        var userB = userIdentityService.findOrCreate("rls-ur-user-b", "rls-urb@example.com", "RLS User B");
+        tenantMembershipService.grantMembership(tenantA, userA.getId());
+        tenantMembershipService.grantMembership(tenantB, userB.getId());
+        UUID roleA = createTenantRoleReturningId(tenantA, "RLS-UR-ROLE-A", "RLS UR role A");
+        UUID roleB = createTenantRoleReturningId(tenantB, "RLS-UR-ROLE-B", "RLS UR role B");
+        UUID assignmentA = assignUserRoleReturningId(tenantA, userA.getId(), roleA);
+        UUID assignmentB = assignUserRoleReturningId(tenantB, userB.getId(), roleB);
+
+        assertThat(countUserRoleByIdAsAppUser(tenantA, assignmentA)).isEqualTo(1);
+        assertThat(countUserRoleByIdAsAppUser(tenantA, assignmentB)).isZero();
+        assertThat(countUserRoleByIdAsAppUser(tenantB, assignmentB)).isEqualTo(1);
+        assertThat(countUserRoleByIdAsAppUser(null, assignmentA)).isZero();
+    }
+
+    @Test
+    void rolePermissionsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        UUID roleA = createTenantRoleReturningId(tenantA, "RLS-RP-A", "RLS RP A");
+        UUID roleB = createTenantRoleReturningId(tenantB, "RLS-RP-B", "RLS RP B");
+        replaceRolePermissions(tenantA, roleA, List.of("organization.read"));
+        replaceRolePermissions(tenantB, roleB, List.of("organization.read"));
+
+        assertThat(countRolePermissionsForRoleAsAppUser(tenantA, roleA)).isGreaterThanOrEqualTo(1);
+        assertThat(countRolePermissionsForRoleAsAppUser(tenantA, roleB)).isZero();
+        assertThat(countRolePermissionsForRoleAsAppUser(tenantB, roleB)).isGreaterThanOrEqualTo(1);
+        assertThat(countRolePermissionsForRoleAsAppUser(null, roleA)).isZero();
     }
 
     @Test
@@ -3522,6 +3580,93 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                     .executeQuery("SELECT count(*) FROM organization_level_rules")) {
                 rs.next();
                 return rs.getInt(1);
+            }
+        }
+    }
+
+    private UUID createTenantRoleReturningId(UUID tenantId, String codePrefix, String name) throws Exception {
+        String code = codePrefix + "-" + UUID.randomUUID().toString().substring(0, 8);
+        MvcResult result = mockMvc.perform(post("/api/v1/roles")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "%s",
+                                  "code": "%s",
+                                  "description": "RLS isolation role"
+                                }
+                                """
+                                .formatted(name, code)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private UUID assignUserRoleReturningId(UUID tenantId, UUID userId, UUID roleId) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/user-roles")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"%s\",\"roleId\":\"%s\"}".formatted(userId, roleId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void replaceRolePermissions(UUID tenantId, UUID roleId, List<String> permissionCodes) throws Exception {
+        String json =
+                objectMapper.writeValueAsString(java.util.Map.of("permissionCodes", permissionCodes));
+        mockMvc.perform(put("/api/v1/roles/{roleId}/permissions", roleId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isOk());
+    }
+
+    private int countRoleByIdAsAppUser(UUID tenantId, UUID roleId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps = connection.prepareStatement("SELECT count(*) FROM roles WHERE id = ?")) {
+                ps.setObject(1, roleId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
+    }
+
+    private int countUserRoleByIdAsAppUser(UUID tenantId, UUID userRoleId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps =
+                    connection.prepareStatement("SELECT count(*) FROM user_roles WHERE id = ?")) {
+                ps.setObject(1, userRoleId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
+    }
+
+    private int countRolePermissionsForRoleAsAppUser(UUID tenantId, UUID roleId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps =
+                    connection.prepareStatement("SELECT count(*) FROM role_permissions WHERE role_id = ?")) {
+                ps.setObject(1, roleId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
             }
         }
     }

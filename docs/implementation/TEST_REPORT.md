@@ -7,6 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test -Dtest=OrganizationRowLevelSecurityIntegrationTest#rolesTableIsolatedUnderAquasenseAppRole+userRolesTableIsolatedUnderAquasenseAppRole+rolePermissionsTableIsolatedUnderAquasenseAppRole` | Microsoft OpenJDK 21.0.13, embedded PostgreSQL | **PASS** (2026-12-19, KI-06 `roles` / `user_roles` / `role_permissions` RLS) |
 | Backend | `./mvnw test -Dtest=TenantMembershipAccessIntegrationTest,CustomerImportIntegrationTest#importsCustomerWithConnectionCoordinates,CustomerImportIntegrationTest#importsConnectionCoordinatesFromCsv,ServiceConnectionIntegrationTest` | JDK 21, embedded PostgreSQL | **PASS** (2026-12-19, FR-TEN-003 `/users/me/permissions` + FR-CUS-007 import coords) |
 | Web | `npm test -- src/components/layout/sidebar-nav.test.tsx` | Vitest | **PASS** (2026-12-19, OIDC fail-closed nav) |
 | Backend | `./mvnw test -Dtest=CustomerImportIntegrationTest#importsCustomerWithConnectionCoordinates` | JDK 21, embedded PostgreSQL | **PASS** (2026-12-19, FR-CUS-007 import coords) |
