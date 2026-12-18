@@ -58,7 +58,16 @@ public class CustomerQueryService implements CustomerQueryApi {
                         a.getAccountNumber(),
                         a.getAccountType(),
                         a.getStatus(),
-                        a.getOpenedAt()))
+                        a.getOpenedAt(),
+                        a.getBillingCustomerClass()))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<CustomerAccountBillingRef> findCustomerAccount(UUID tenantId, UUID accountId) {
+        return customerAccountRepository
+                .findByTenantIdAndId(tenantId, accountId)
+                .map(a -> new CustomerAccountBillingRef(a.getId(), a.getCustomerId(), a.getBillingCustomerClass()));
     }
 }

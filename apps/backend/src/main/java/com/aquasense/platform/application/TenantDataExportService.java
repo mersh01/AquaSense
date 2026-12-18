@@ -72,6 +72,7 @@ public class TenantDataExportService {
                 loadPaymentAllocations(limited),
                 loadFinancialLedgerEntries(limited),
                 loadServiceConnectionStatusHistory(limited),
+                loadServiceConnectionStatusChangeRequests(limited),
                 loadInvoiceAdjustments(limited),
                 loadCustomerUserLinks(limited),
                 loadPaymentRefunds(limited),
@@ -225,7 +226,7 @@ public class TenantDataExportService {
         long total = countTable("customer_accounts", params.getValue("tenantId"));
         List<TenantDataExport.CustomerAccountExport> items = jdbc.query(
                 """
-                        SELECT id, customer_id, account_number, account_type, status
+                        SELECT id, customer_id, account_number, account_type, status, billing_customer_class
                         FROM customer_accounts
                         WHERE tenant_id = :tenantId
                         ORDER BY account_number
@@ -238,7 +239,8 @@ public class TenantDataExportService {
                                 rs.getObject("customer_id", UUID.class),
                                 rs.getString("account_number"),
                                 rs.getString("account_type"),
-                                rs.getString("status")));
+                                rs.getString("status"),
+                                rs.getString("billing_customer_class")));
         return collection(total, items);
     }
 
@@ -547,7 +549,7 @@ public class TenantDataExportService {
         long total = countTable("tariff_plans", params.getValue("tenantId"));
         List<TenantDataExport.TariffPlanExport> items = jdbc.query(
                 """
-                        SELECT id, code, name, status, effective_from
+                        SELECT id, code, name, status, effective_from, customer_class
                         FROM tariff_plans
                         WHERE tenant_id = :tenantId
                         ORDER BY code
@@ -560,7 +562,8 @@ public class TenantDataExportService {
                                 rs.getString("code"),
                                 rs.getString("name"),
                                 rs.getString("status"),
-                                rs.getTimestamp("effective_from").toInstant()));
+                                rs.getTimestamp("effective_from").toInstant(),
+                                rs.getString("customer_class")));
         return collection(total, items);
     }
 
@@ -781,6 +784,35 @@ public class TenantDataExportService {
                                 rs.getString("to_status"),
                                 rs.getTimestamp("changed_at").toInstant(),
                                 rs.getString("notes")));
+        return collection(total, items);
+    }
+
+    private TenantDataExport.ExportCollection<TenantDataExport.ServiceConnectionStatusChangeRequestExport>
+            loadServiceConnectionStatusChangeRequests(MapSqlParameterSource params) {
+        long total = countTable("service_connection_status_change_requests", params.getValue("tenantId"));
+        List<TenantDataExport.ServiceConnectionStatusChangeRequestExport> items = jdbc.query(
+                """
+                        SELECT id, connection_id, from_status, to_status, status, notes,
+                               requested_at, decided_at, decision_reason
+                        FROM service_connection_status_change_requests
+                        WHERE tenant_id = :tenantId
+                        ORDER BY requested_at DESC, id
+                        LIMIT :limit
+                        """,
+                params,
+                (rs, rowNum) ->
+                        new TenantDataExport.ServiceConnectionStatusChangeRequestExport(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("connection_id", UUID.class),
+                                rs.getString("from_status"),
+                                rs.getString("to_status"),
+                                rs.getString("status"),
+                                rs.getString("notes"),
+                                rs.getTimestamp("requested_at").toInstant(),
+                                rs.getTimestamp("decided_at") != null
+                                        ? rs.getTimestamp("decided_at").toInstant()
+                                        : null,
+                                rs.getString("decision_reason")));
         return collection(total, items);
     }
 
@@ -1614,6 +1646,7 @@ public class TenantDataExportService {
                         "device_credentials",
                         "service_connections",
                         "service_connection_status_history",
+                        "service_connection_status_change_requests",
                         "invoices",
                         "invoice_items",
                         "invoice_adjustments",

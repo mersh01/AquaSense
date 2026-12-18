@@ -37,6 +37,9 @@ public class CustomerAccountEntity {
     @Column(name = "closed_at")
     private Instant closedAt;
 
+    @Column(name = "billing_customer_class", length = 50)
+    private String billingCustomerClass;
+
     @PrePersist
     void onCreate() {
         if (id == null) {
@@ -93,5 +96,13 @@ public class CustomerAccountEntity {
 
     public Instant getOpenedAt() {
         return openedAt;
+    }
+
+    public String getBillingCustomerClass() {
+        return billingCustomerClass;
+    }
+
+    public void setBillingCustomerClass(String billingCustomerClass) {
+        this.billingCustomerClass = billingCustomerClass;
     }
 }

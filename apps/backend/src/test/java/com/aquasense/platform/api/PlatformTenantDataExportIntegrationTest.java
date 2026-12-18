@@ -61,6 +61,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
 
     private UUID tenantId;
     private UUID customerId;
+    private UUID accountId;
     private UUID connectionId;
     private UUID deviceId;
     private UUID orgUnitId;
@@ -156,7 +157,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
                 .andExpect(status().isOk())
                 .andReturn();
-        UUID accountId = UUID.fromString(objectMapper
+        accountId = UUID.fromString(objectMapper
                 .readTree(accounts.getResponse().getContentAsString())
                 .get(0)
                 .get("id")
@@ -181,6 +182,42 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .andReturn();
         connectionId = UUID.fromString(
                 objectMapper.readTree(connection.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(patch("/api/v1/tenant/settings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "settings": {
+                                    "general": {
+                                      "connectionStatusChangesRequireApproval": true
+                                    }
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/v1/service-connections/{id}", connectionId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"SUSPENDED","notes":"Export pending status workflow"}
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/v1/customers/{customerId}/accounts/{accountId}", customerId, accountId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"billingCustomerClass": "RESIDENTIAL"}
+                                """))
+                .andExpect(status().isOk());
 
         mockMvc.perform(patch("/api/v1/service-connections/{id}/service-location", connectionId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -698,7 +735,8 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                   "code": "EXP-FLAT",
                                   "effectiveFrom": "2026-01-01T00:00:00Z",
                                   "unitPrice": 12.00,
-                                  "fixedCharge": 1.00
+                                  "fixedCharge": 1.00,
+                                  "customerClass": "RESIDENTIAL"
                                 }
                                 """))
                 .andExpect(status().isCreated())
@@ -1032,6 +1070,15 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("recordCounts").get("maintenance_requests").asLong()).isEqualTo(1);
         assertThat(root.get("tariffPlans").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("tariffPlans").get("items").get(0).get("code").asText()).isEqualTo("EXP-FLAT");
+        assertThat(root.get("tariffPlans").get("items").get(0).get("customerClass").asText())
+                .isEqualTo("RESIDENTIAL");
+        assertThat(root.get("customerAccounts").get("items").get(0).get("billingCustomerClass").asText())
+                .isEqualTo("RESIDENTIAL");
+        assertThat(root.get("serviceConnectionStatusChangeRequests").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(root.get("serviceConnectionStatusChangeRequests").get("items").get(0).get("status").asText())
+                .isEqualTo("PENDING");
+        assertThat(root.get("recordCounts").get("service_connection_status_change_requests").asLong())
+                .isEqualTo(1);
         assertThat(root.get("alerts").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("alerts").get("items").get(0).get("title").asText()).isEqualTo("Export bundle alert");
         assertThat(root.get("recordCounts").get("tariff_plans").asLong()).isEqualTo(1);

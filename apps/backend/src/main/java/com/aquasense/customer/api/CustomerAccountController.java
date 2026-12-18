@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -47,6 +48,19 @@ public class CustomerAccountController {
         return CustomerAccountResponse.from(created);
     }
 
+    @PatchMapping("/{accountId}")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('customer.update')")
+    CustomerAccountResponse updateBillingClass(
+            @PathVariable UUID customerId,
+            @PathVariable UUID accountId,
+            @Valid @RequestBody UpdateCustomerAccountBillingClassRequest request) {
+        CustomerAccountEntity updated = accountManagementService.updateBillingCustomerClass(
+                customerId, accountId, request.billingCustomerClass());
+        return CustomerAccountResponse.from(updated);
+    }
+
+    public record UpdateCustomerAccountBillingClassRequest(@Size(max = 50) String billingCustomerClass) {}
+
     public record CreateCustomerAccountRequest(
             @NotBlank @Size(max = 100) String accountNumber,
             @NotBlank @Pattern(regexp = "WATER|SEWER|COMBINED") String accountType) {
@@ -57,14 +71,16 @@ public class CustomerAccountController {
             UUID customerId,
             String accountNumber,
             String accountType,
-            String status) {
+            String status,
+            String billingCustomerClass) {
         static CustomerAccountResponse from(CustomerAccountEntity entity) {
             return new CustomerAccountResponse(
                     entity.getId(),
                     entity.getCustomerId(),
                     entity.getAccountNumber(),
                     entity.getAccountType(),
-                    entity.getStatus());
+                    entity.getStatus(),
+                    entity.getBillingCustomerClass());
         }
     }
 }

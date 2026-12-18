@@ -4,7 +4,7 @@ Platform operators download a JSON attachment from `GET /api/v1/platform/tenants
 
 ## Format version
 
-Current **`formatVersion`** is **44**. Consumers should read this field before interpreting collections.
+Current **`formatVersion`** is **45**. Consumers should read this field before interpreting collections.
 
 ## Collections (capped at 1,000 items each)
 
@@ -14,9 +14,10 @@ Current **`formatVersion`** is **44**. Consumers should read this field before i
 | `settings` | All `tenant_settings` rows |
 | `organizationLevels` / `organizationUnits` | Full hierarchy snapshot |
 | `organizationLevelRules` | Parent/child level depth rules (codes, min/max depth; no user ids) |
-| `customers` / `customerAccounts` / `serviceConnections` | CRM subset (`serviceConnections` includes service-site coordinates and accuracy from V061) |
+| `customers` / `customerAccounts` / `serviceConnections` | CRM subset (`customerAccounts` includes `billingCustomerClass` from V067; `serviceConnections` includes service-site coordinates and accuracy from V061) |
 | `customerUserLinks` | Portal user-to-customer links (user id + status; no profile fields) |
 | `serviceConnectionStatusHistory` | Connection lifecycle status transitions (no user ids) |
+| `serviceConnectionStatusChangeRequests` | Maker-checker status change requests (FR-CUS-005 / V066; no user ids) |
 | `devices` | Device registry fields including install-site coordinates (V058; no secrets) |
 | `deviceInstallations` | Active/removed installs linked to connections (no credentials) |
 | `deviceCredentials` | Per-device credential registry metadata (type, created/revoked times; **no** secrets or secret-store references) |
@@ -44,7 +45,7 @@ Current **`formatVersion`** is **44**. Consumers should read this field before i
 | `billingBulkIssuanceJobResults` | Per-connection outcome: issued/skipped/failed, reason, linked invoice id/number |
 | `maintenanceRequests` | Request type, priority, status |
 | `preventiveMaintenanceSchedules` | Preventive schedule title, interval, due dates, status (no credentials) |
-| `tariffPlans` | Plan code, name, status, effective-from |
+| `tariffPlans` | Plan code, name, status, effective-from, optional `customerClass` (V067) |
 | `tariffRules` | Tier bounds, unit price, fixed charge, calculation type |
 | `alerts` | Alert type, severity, status, title, dedupe key |
 | `alertHistory` | Alert lifecycle actions and status transitions (no user ids) |

@@ -41,6 +41,7 @@ public record TenantDataExport(
         ExportCollection<PaymentAllocationExport> paymentAllocations,
         ExportCollection<FinancialLedgerEntryExport> financialLedgerEntries,
         ExportCollection<ServiceConnectionStatusHistoryExport> serviceConnectionStatusHistory,
+        ExportCollection<ServiceConnectionStatusChangeRequestExport> serviceConnectionStatusChangeRequests,
         ExportCollection<InvoiceAdjustmentExport> invoiceAdjustments,
         ExportCollection<CustomerUserLinkExport> customerUserLinks,
         ExportCollection<PaymentRefundExport> paymentRefunds,
@@ -74,7 +75,7 @@ public record TenantDataExport(
         ExportCollection<TenantAuditLogExport> tenantAuditLogs,
         Map<String, Long> recordCounts
 ) {
-    public static final int CURRENT_FORMAT_VERSION = 44;
+    public static final int CURRENT_FORMAT_VERSION = 45;
 
     public record TenantExportSection(
             UUID id,
@@ -119,7 +120,8 @@ public record TenantDataExport(
             UUID customerId,
             String accountNumber,
             String accountType,
-            String status
+            String status,
+            String billingCustomerClass
     ) {}
 
     public record ServiceConnectionExport(
@@ -240,7 +242,7 @@ public record TenantDataExport(
             String status) {}
 
     public record TariffPlanExport(
-            UUID id, String code, String name, String status, Instant effectiveFrom) {}
+            UUID id, String code, String name, String status, Instant effectiveFrom, String customerClass) {}
 
     public record AlertExport(
             UUID id,
@@ -318,6 +320,17 @@ public record TenantDataExport(
             String toStatus,
             Instant changedAt,
             String notes) {}
+
+    public record ServiceConnectionStatusChangeRequestExport(
+            UUID id,
+            UUID connectionId,
+            String fromStatus,
+            String toStatus,
+            String status,
+            String notes,
+            Instant requestedAt,
+            Instant decidedAt,
+            String decisionReason) {}
 
     public record InvoiceAdjustmentExport(
             UUID id,

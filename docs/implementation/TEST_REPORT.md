@@ -7,6 +7,7 @@
 
 | Component | Command | Environment | Result |
 |---|---|---|---|
+| Backend | `./mvnw test -Dtest=PlatformTenantDataExportIntegrationTest,BillingTariffCustomerClassInvoiceIntegrationTest,OrganizationRowLevelSecurityIntegrationTest#serviceConnectionStatusChangeRequestsTableIsolatedUnderAquasenseAppRole` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-TEN-004 export **v45** + FR-BIL-001 customer class + KI-06 status-change requests RLS) |
 | Backend | `./mvnw test -Dtest=ServiceConnectionStatusChangeApprovalIntegrationTest,ServiceConnectionIntegrationTest,OrganizationRowLevelSecurityIntegrationTest#workOrderPartsUsedTableIsolatedUnderAquasenseAppRole` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, FR-CUS-005 status approval + KI-06 `work_order_parts_used`) |
 | Backend | `./mvnw test -Dtest=OrganizationRowLevelSecurityIntegrationTest#workOrderPartsUsedTableIsolatedUnderAquasenseAppRole` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, KI-06 RLS on `work_order_parts_used`; FR-MNT-004) |
 | Backend | `./mvnw test -Dtest=OrganizationRowLevelSecurityIntegrationTest#paymentReconciliationsTableIsolatedUnderAquasenseAppRole,OrganizationRowLevelSecurityIntegrationTest#workOrderEvidencePhotosTableIsolatedUnderAquasenseAppRole` | JDK 21, Zonky embedded PostgreSQL | **PASS** (2026-12-18, KI-06 RLS on `payment_reconciliations` + `work_order_evidence_photos`; FR-PAY-004 / FR-MNT-004) |

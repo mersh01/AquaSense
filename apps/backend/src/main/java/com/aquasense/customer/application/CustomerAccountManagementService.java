@@ -48,6 +48,21 @@ public class CustomerAccountManagementService {
     }
 
     @Transactional
+    public CustomerAccountEntity updateBillingCustomerClass(
+            UUID customerId, UUID accountId, String billingCustomerClass) {
+        UUID tenantId = TenantContext.requireTenantId();
+        requireCustomer(tenantId, customerId);
+        CustomerAccountEntity account = accountRepository
+                .findByTenantIdAndId(tenantId, accountId)
+                .orElseThrow(() -> new CustomerAccountNotFoundException(accountId));
+        if (!account.getCustomerId().equals(customerId)) {
+            throw new CustomerAccountMismatchException(accountId, customerId);
+        }
+        account.setBillingCustomerClass(normalizeBillingClass(billingCustomerClass));
+        return account;
+    }
+
+    @Transactional
     public CustomerAccountEntity openAdditionalAccount(
             UUID customerId, String accountNumber, String accountType) {
         UUID tenantId = TenantContext.requireTenantId();
@@ -75,5 +90,19 @@ public class CustomerAccountManagementService {
         if (!accountType.equals("WATER") && !accountType.equals("SEWER") && !accountType.equals("COMBINED")) {
             throw new IllegalArgumentException("Invalid account type: " + accountType);
         }
+    }
+
+    static String normalizeBillingClass(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > 50) {
+            throw new IllegalArgumentException("billingCustomerClass must be at most 50 characters");
+        }
+        return trimmed.toUpperCase();
     }
 }

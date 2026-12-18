@@ -37,6 +37,9 @@ public class TariffPlanEntity {
     @Column(nullable = false, length = 30)
     private String status;
 
+    @Column(name = "customer_class", length = 50)
+    private String customerClass;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -98,6 +101,14 @@ public class TariffPlanEntity {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getCustomerClass() {
+        return customerClass;
+    }
+
+    public void setCustomerClass(String customerClass) {
+        this.customerClass = customerClass;
     }
 
     public Instant getCreatedAt() {

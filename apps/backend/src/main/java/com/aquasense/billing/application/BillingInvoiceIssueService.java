@@ -1,10 +1,14 @@
 package com.aquasense.billing.application;
 
+import com.aquasense.billing.api.UnknownTariffPlanException;
 import com.aquasense.billing.infrastructure.BillingPeriodEntity;
 import com.aquasense.billing.infrastructure.InvoiceEntity;
 import com.aquasense.billing.infrastructure.InvoiceItemEntity;
 import com.aquasense.billing.infrastructure.InvoiceItemRepository;
 import com.aquasense.billing.infrastructure.InvoiceRepository;
+import com.aquasense.billing.infrastructure.TariffPlanEntity;
+import com.aquasense.billing.infrastructure.TariffPlanRepository;
+import com.aquasense.customer.api.CustomerQueryApi;
 import com.aquasense.customer.api.ServiceConnectionQueryApi;
 import com.aquasense.device.api.UnknownServiceConnectionException;
 import com.aquasense.platform.api.TenantQueryApi;
@@ -30,6 +34,8 @@ public class BillingInvoiceIssueService {
     private final BillingPeriodManagementService billingPeriodManagementService;
     private final BillingChargeCalculationService chargeCalculationService;
     private final ServiceConnectionQueryApi serviceConnectionQueryApi;
+    private final CustomerQueryApi customerQueryApi;
+    private final TariffPlanRepository tariffPlanRepository;
     private final TenantQueryApi tenantQueryApi;
     private final BillingInvoiceNumberAllocator invoiceNumberAllocator;
     private final InvoiceRepository invoiceRepository;
@@ -40,6 +46,8 @@ public class BillingInvoiceIssueService {
             BillingPeriodManagementService billingPeriodManagementService,
             BillingChargeCalculationService chargeCalculationService,
             ServiceConnectionQueryApi serviceConnectionQueryApi,
+            CustomerQueryApi customerQueryApi,
+            TariffPlanRepository tariffPlanRepository,
             TenantQueryApi tenantQueryApi,
             BillingInvoiceNumberAllocator invoiceNumberAllocator,
             InvoiceRepository invoiceRepository,
@@ -48,6 +56,8 @@ public class BillingInvoiceIssueService {
         this.billingPeriodManagementService = billingPeriodManagementService;
         this.chargeCalculationService = chargeCalculationService;
         this.serviceConnectionQueryApi = serviceConnectionQueryApi;
+        this.customerQueryApi = customerQueryApi;
+        this.tariffPlanRepository = tariffPlanRepository;
         this.tenantQueryApi = tenantQueryApi;
         this.invoiceNumberAllocator = invoiceNumberAllocator;
         this.invoiceRepository = invoiceRepository;
@@ -75,6 +85,7 @@ public class BillingInvoiceIssueService {
         var connection = serviceConnectionQueryApi
                 .findConnection(tenantId, serviceConnectionId)
                 .orElseThrow(() -> new UnknownServiceConnectionException(serviceConnectionId));
+        assertTariffCustomerClassMatchesAccount(tenantId, tariffPlanId, connection.customerAccountId());
 
         ZoneId zone = ZoneId.of(tenantQueryApi.getTimezone(tenantId));
         LocalDate resolvedIssueDate = issueDate != null ? issueDate : LocalDate.now(zone);
@@ -167,6 +178,25 @@ public class BillingInvoiceIssueService {
                 effectiveAt));
 
         return new IssuedInvoice(invoice, items);
+    }
+
+    private void assertTariffCustomerClassMatchesAccount(UUID tenantId, UUID tariffPlanId, UUID accountId) {
+        TariffPlanEntity plan = tariffPlanRepository
+                .findByTenantIdAndId(tenantId, tariffPlanId)
+                .orElseThrow(() -> new UnknownTariffPlanException(tariffPlanId));
+        String planClass = TariffCustomerClassSupport.normalize(plan.getCustomerClass());
+        if (planClass == null) {
+            return;
+        }
+        String accountClass = customerQueryApi
+                .findCustomerAccount(tenantId, accountId)
+                .map(CustomerQueryApi.CustomerAccountBillingRef::billingCustomerClass)
+                .map(TariffCustomerClassSupport::normalize)
+                .orElse(null);
+        if (accountClass == null || !planClass.equals(accountClass)) {
+            throw new InvalidTariffException(
+                    "Tariff plan customer class does not match account billing class");
+        }
     }
 
     private void validateRebillReference(

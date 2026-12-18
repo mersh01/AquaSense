@@ -181,6 +181,22 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void serviceConnectionStatusChangeRequestsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        enableConnectionStatusChangesRequireApproval(tenantA);
+        enableConnectionStatusChangesRequireApproval(tenantB);
+        CustomerConnectionIds idsA = createServiceConnectionReturningIds(tenantA, tenantALevelId, "SCREQ-A");
+        CustomerConnectionIds idsB = createServiceConnectionReturningIds(tenantB, tenantBLevelId, "SCREQ-B");
+        submitPendingConnectionStatusChange(tenantA, idsA.connectionId());
+        submitPendingConnectionStatusChange(tenantB, idsB.connectionId());
+
+        assertThat(countConnectionStatusChangeRequestsAsAppUser(tenantA)).isEqualTo(1);
+        assertThat(countConnectionStatusChangeRequestsAsAppUser(tenantB)).isEqualTo(1);
+        assertThat(countConnectionStatusChangeRequestsAsAppUser(null)).isZero();
+        assertThat(listConnectionStatusChangeRequestToStatusesAsAppUser(tenantA)).containsExactly("SUSPENDED");
+        assertThat(listConnectionStatusChangeRequestToStatusesAsAppUser(tenantB)).containsExactly("SUSPENDED");
+    }
+
+    @Test
     void devicesTableIsolatedUnderAquasenseAppRole() throws Exception {
         registerDevice(tenantA, "SN-RLS-A", "mqtt/rls/a");
         registerDevice(tenantB, "SN-RLS-B", "mqtt/rls/b");
@@ -906,6 +922,64 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                     return rs.getInt(1);
                 }
             }
+        }
+    }
+
+    private void enableConnectionStatusChangesRequireApproval(UUID tenantId) throws Exception {
+        mockMvc.perform(patch("/api/v1/tenant/settings")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "settings": {
+                                    "general": {
+                                      "connectionStatusChangesRequireApproval": true
+                                    }
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk());
+    }
+
+    private void submitPendingConnectionStatusChange(UUID tenantId, UUID connectionId) throws Exception {
+        mockMvc.perform(patch("/api/v1/service-connections/{id}", connectionId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"SUSPENDED","notes":"RLS pending status change"}
+                                """))
+                .andExpect(status().isOk());
+    }
+
+    private int countConnectionStatusChangeRequestsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery("SELECT count(*) FROM service_connection_status_change_requests")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private List<String> listConnectionStatusChangeRequestToStatusesAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            List<String> statuses = new ArrayList<>();
+            try (ResultSet rs = connection
+                    .createStatement()
+                    .executeQuery(
+                            "SELECT to_status FROM service_connection_status_change_requests ORDER BY to_status")) {
+                while (rs.next()) {
+                    statuses.add(rs.getString(1));
+                }
+            }
+            return statuses;
         }
     }
 

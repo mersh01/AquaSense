@@ -130,21 +130,32 @@
 - **Report metadata (FR-REP-005 partial)**: `ReportingMetricCatalog`; operational + national indicator payloads expose freshness (`computedAt`), coverage, consumption/currency units, and metric definitions; `GET /api/v1/reports/metric-definitions`; web reports national pages show coverage and definitions.
 
 - **Service connection status approval (FR-CUS-005 partial)**: `V066` `service_connection_status_change_requests` + RLS; tenant `connectionStatusChangesRequireApproval`; approve/reject + pending list APIs; web `/admin/connections` pending queue; `ServiceConnectionStatusChangeApprovalIntegrationTest`.
+- **Tenant export v45 (FR-TEN-004 partial)**: `serviceConnectionStatusChangeRequests` collection; `customerAccounts.billingCustomerClass`; `tariffPlans.customerClass`; `PlatformTenantDataExportIntegrationTest`.
+- **Tariff customer class (FR-BIL-001 partial)**: `V067`; account `PATCH .../accounts/{id}` for `billingCustomerClass`; invoice issuance class match; `BillingTariffCustomerClassInvoiceIntegrationTest`.
+- **KI-06 RLS**: `service_connection_status_change_requests` verified under `aquasense_app` in `OrganizationRowLevelSecurityIntegrationTest`.
 
 ## Evidence
 
 | Check | Result |
 |---|---|
-| Backend targeted tests (FR-CUS-005 approval + KI-06 `work_order_parts_used` RLS) | **Passed** (2026-12-18); full `./mvnw test` not re-run (local fork OOM risk) |
-| Web `typecheck` | **Passed** (2026-12-18) |
+| Backend targeted tests (export v45, FR-BIL-001 class, KI-06 status-change RLS) | **Passed** (2026-12-18); full `./mvnw test` not re-run (local fork OOM risk) |
+| Web `typecheck` | **Passed** (2026-12-18, prior slice) |
 
 - **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import` + `POST /api/v1/customers/import/csv` (header row, quoted fields); max **200 rows** per request; row-level validation, tenant-scoped duplicate detection, optional connection per row; `CustomerImportIntegrationTest`, `CustomerCsvImportParserTest`; web JSON + CSV import and downloadable template on `/admin/customers`.
 
-## Next tasks (finishable in code; hardware/payment = configure later per OPEN_QUESTIONS)
+## Next tasks (backend remainder, then frontend pass)
 
-1. **IAM / web:** OIDC login path end-to-end (Auth.js + backend `oidc` profile + Keycloak realm role → `KeycloakJwtGrantedAuthoritiesConverter`); complete roles/ABAC coverage and tests.
-2. **Tenancy & data:** Extend tenant export (e.g. invoice line items, reading summaries); broaden KI-06 RLS; retention hooks without destructive delete until OQ-06.
-3. **Billing & ops:** Close PARTIAL/IN_PROGRESS RTM rows (imports, connection workflows, tariff customer class, bulk job hardening).
-4. **GIS:** PostGIS in Compose/CI (KI-09) while keeping lat/lon fallback in embedded tests.
-5. **NOT_STARTED (software-only):** NRW/distribution models, mobile app scaffold, portal payment UX shell (provider wired when OQ-07 closes).
-6. **Configure later:** OQ-01/OQ-02 device/MQTT, OQ-07 live payment keys (stakeholder supplies after dev complete).
+**Backend (continue before full UI pass)**
+
+1. Broaden KI-06 RLS spot-checks for remaining tenant tables; reading-summary slice in tenant export if still missing.
+2. Connection status reject UI + tariff customer-class fields on web admin (APIs exist).
+3. Tariff plan effective-dated versioning workflow; FR-CUS-006 account ownership history; FR-ORG-005 effective-dated org assignments.
+4. GIS PostGIS in Compose/CI (KI-09); NRW/distribution domain scaffolding; mobile app scaffold.
+5. **Configure later:** OQ-01/OQ-02 device/MQTT, OQ-07 live payment keys, OQ-06 destructive offboarding.
+
+**Frontend (after core backend slices above)**
+
+1. Shell/RBAC polish (tenant picker, permission-driven nav, production OIDC build flags).
+2. Module UIs for remaining PARTIAL RTM rows: billing previews, device telemetry replay, GIS map workflows, support lifecycle, portal payments shell.
+3. Collaborator branch review (`origin/merga_brach`) before merge.
+4. Vitest/component coverage for shared components and critical forms.

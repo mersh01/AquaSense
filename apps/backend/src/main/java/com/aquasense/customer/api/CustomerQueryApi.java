@@ -13,6 +13,8 @@ public interface CustomerQueryApi {
 
     List<CustomerAccountRef> listCustomerAccounts(UUID tenantId, UUID customerId);
 
+    java.util.Optional<CustomerAccountBillingRef> findCustomerAccount(UUID tenantId, UUID accountId);
+
     record CustomerSummaryRef(
             UUID id,
             String customerNumber,
@@ -29,5 +31,8 @@ public interface CustomerQueryApi {
             String accountNumber,
             String accountType,
             String status,
-            Instant openedAt) {}
+            Instant openedAt,
+            String billingCustomerClass) {}
+
+    record CustomerAccountBillingRef(UUID id, UUID customerId, String billingCustomerClass) {}
 }

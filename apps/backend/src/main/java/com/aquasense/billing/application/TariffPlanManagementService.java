@@ -55,7 +55,8 @@ public class TariffPlanManagementService {
             Instant effectiveFrom,
             Instant effectiveUntil,
             BigDecimal unitPrice,
-            BigDecimal fixedCharge) {
+            BigDecimal fixedCharge,
+            String customerClass) {
         if (unitPrice == null || unitPrice.compareTo(BigDecimal.ZERO) < 0) {
             throw new InvalidTariffException("unitPrice must be zero or positive");
         }
@@ -76,6 +77,7 @@ public class TariffPlanManagementService {
         plan.setEffectiveFrom(effectiveFrom);
         plan.setEffectiveUntil(effectiveUntil);
         plan.setStatus(STATUS_ACTIVE);
+        plan.setCustomerClass(TariffCustomerClassSupport.normalize(customerClass));
         TariffPlanEntity savedPlan = tariffPlanRepository.save(plan);
 
         TariffRuleEntity rule = new TariffRuleEntity();
@@ -95,6 +97,7 @@ public class TariffPlanManagementService {
             Instant effectiveFrom,
             Instant effectiveUntil,
             BigDecimal fixedCharge,
+            String customerClass,
             List<TierDefinition> tiers) {
         if (tiers == null || tiers.isEmpty()) {
             throw new InvalidTariffException("At least one tier is required");
@@ -118,6 +121,7 @@ public class TariffPlanManagementService {
         plan.setEffectiveFrom(effectiveFrom);
         plan.setEffectiveUntil(effectiveUntil);
         plan.setStatus(STATUS_ACTIVE);
+        plan.setCustomerClass(TariffCustomerClassSupport.normalize(customerClass));
         TariffPlanEntity savedPlan = tariffPlanRepository.save(plan);
 
         List<TariffRuleEntity> savedRules = new java.util.ArrayList<>();

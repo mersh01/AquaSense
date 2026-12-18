@@ -72,6 +72,7 @@ public class TariffPlanController {
                     request.effectiveFrom(),
                     request.effectiveUntil(),
                     request.fixedCharge(),
+                    request.customerClass(),
                     tierDefinitions));
         }
         if (request.unitPrice() == null) {
@@ -84,7 +85,8 @@ public class TariffPlanController {
                 request.effectiveFrom(),
                 request.effectiveUntil(),
                 request.unitPrice(),
-                request.fixedCharge()));
+                request.fixedCharge(),
+                request.customerClass()));
     }
 
     public record CreateTariffPlanRequest(
@@ -95,6 +97,7 @@ public class TariffPlanController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant effectiveUntil,
             BigDecimal unitPrice,
             BigDecimal fixedCharge,
+            @Size(max = 50) String customerClass,
             List<@Valid TariffTierRequest> tiers) {}
 
     public record TariffTierRequest(
@@ -109,6 +112,7 @@ public class TariffPlanController {
             String status,
             Instant effectiveFrom,
             Instant effectiveUntil,
+            String customerClass,
             Instant createdAt) {
         static TariffPlanResponse from(TariffPlanEntity entity) {
             return new TariffPlanResponse(
@@ -118,6 +122,7 @@ public class TariffPlanController {
                     entity.getStatus(),
                     entity.getEffectiveFrom(),
                     entity.getEffectiveUntil(),
+                    entity.getCustomerClass(),
                     entity.getCreatedAt());
         }
     }
