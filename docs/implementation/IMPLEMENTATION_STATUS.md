@@ -146,6 +146,14 @@
 
 - **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import` + `POST /api/v1/customers/import/csv` (header row, quoted fields); max **200 rows** per request; row-level validation, tenant-scoped duplicate detection, optional connection per row (optional `serviceLatitude`/`serviceLongitude` CSV columns); `CustomerImportIntegrationTest`, `CustomerCsvImportParserTest`; web JSON + CSV import and downloadable template on `/admin/customers`.
 
+## OIDC + tenant access (2026-12-19)
+
+- JWT-backed user resolution for permissions and module access contexts; `TenantContextFilter` sets tenant before `OrganizationTenantAccessVerifier` membership queries (RLS).
+- Exempt `GET /api/v1/users/me` and `/users/me/tenants` from `X-Tenant-ID`; `/users/me/permissions` requires tenant header.
+- Web: fail-closed sidebar/home links when OIDC enabled; `useActiveTenantId` across admin + portal; `use-session-roles` for realm role hints (UI only).
+- **FR-CUS-003/007**: optional service coordinates on connection create + customer import (JSON/CSV); integration tests.
+- **FR-BIL-001 (partial)**: web tiered tariff create/version + tariff rules viewer.
+
 ## Next tasks (backend remainder, then frontend pass)
 
 **Backend (continue before full UI pass)**

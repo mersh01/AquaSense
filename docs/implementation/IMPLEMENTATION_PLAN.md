@@ -1,6 +1,6 @@
 # AquaSense Implementation Plan
 
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-19
 
 ## Current focus
 
@@ -68,7 +68,7 @@
 | Web organization selector + read-only admin page | Done | `/admin/organization`, `OrganizationSelector` |
 | Web forms for level/unit CRUD | Done | `/admin/organization` |
 | Organization hierarchy integration tests | Done | `OrganizationHierarchyIntegrationTest` |
-| FR-CUS-007 customer import | In progress | JSON + CSV (`POST .../import/csv`) APIs; `/admin/customers` JSON + CSV upload; validation + duplicate reports |
+| FR-CUS-007 customer import | In progress | JSON + CSV APIs; optional connection coordinates on import; web template + upload; partial-success reports |
 | FR-TEN-002 suspend audit workflow | In progress | Audit; billing recovery while suspended; optional lifecycle maker-checker (`V062`) |
 | FR-TEN-004 tenant data export | In progress | Platform JSON export v47 (connection assignment history); v46 ownership history; `TENANT_DATA_EXPORT.md`; deletion/retention configure-later (OQ-06) |
 | FR-TEN-005 workload quotas | In progress | Near-limit % tenant setting (`V064`); platform caps + enforcement |
@@ -81,7 +81,7 @@
 |---|---|---|
 | Keycloak in Docker Compose | Done | `compose.yaml`, realm import |
 | OAuth2 resource server profile | Done | `application-oidc.yml`, `OidcSecurityConfig` |
-| Web OIDC login | In progress | Auth.js + Keycloak provider; `/admin` middleware; API bearer via `backend-auth.ts`; E2E tenant session UX partial |
+| Web OIDC login | In progress | Auth.js + Keycloak; fail-closed permission nav; `useActiveTenantId`; tenant picker → session storage; production build flags pending |
 | Users + tenant memberships (`V005`) | Done | `TenantMembershipAccessIntegrationTest` |
 | `GET /api/v1/users/me` | Done | Profile linked to IdP subject |
 | Platform membership grant API | Done | `PlatformTenantMembershipControllerTest` |

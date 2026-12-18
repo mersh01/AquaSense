@@ -262,6 +262,43 @@ class CustomerImportIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void importsConnectionCoordinatesFromCsv() throws Exception {
+        String csv =
+                """
+                customer_number,customer_type,full_name,connection_number,organization_unit_id,service_type,service_latitude,service_longitude
+                CSV-GEO-1,INDIVIDUAL,CSV Geo,SC-CSV-GEO,%s,POTABLE_WATER,9.03,38.78
+                """
+                        .formatted(organizationUnitId);
+
+        MvcResult result = mockMvc.perform(post("/api/v1/customers/import/csv")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType("text/csv")
+                        .content(csv))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        UUID connectionId = UUID.fromString(objectMapper
+                .readTree(result.getResponse().getContentAsString())
+                .get("successes")
+                .get(0)
+                .get("serviceConnectionId")
+                .asText());
+
+        JsonNode connection = objectMapper.readTree(mockMvc.perform(get("/api/v1/service-connections/{id}", connectionId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+
+        assertThat(connection.get("serviceLatitude").decimalValue()).isEqualByComparingTo("9.03");
+        assertThat(connection.get("serviceLongitude").decimalValue()).isEqualByComparingTo("38.78");
+    }
+
+    @Test
     void csvImportReturnsBadRequestForInvalidHeader() throws Exception {
         mockMvc.perform(post("/api/v1/customers/import/csv")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))

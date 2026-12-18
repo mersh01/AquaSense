@@ -1,6 +1,6 @@
 # Known Issues and Limitations
 
-**Last updated:** 2026-12-18 (FR-CUS-006 account ownership `V069`; KI-06 `customer_account_ownership_history`)
+**Last updated:** 2026-12-19 (OIDC tenant permissions + FR-CUS-007 import coordinates)
 
 | ID | Severity | Description | Workaround |
 |---|---|---|---|

@@ -91,4 +91,12 @@ class TenantMembershipAccessIntegrationTest extends PostgresIntegrationTest {
         mockMvc.perform(get("/api/v1/users/me"))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    @WithMockUser(username = SUBJECT)
+    void memberCanLoadTenantPermissionsWhenTenantHeaderProvided() throws Exception {
+        mockMvc.perform(get("/api/v1/users/me/permissions")
+                        .header("X-Tenant-ID", tenantId.toString()))
+                .andExpect(status().isOk());
+    }
 }
