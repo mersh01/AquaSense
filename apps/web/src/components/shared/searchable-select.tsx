@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { Check, ChevronDown, Search, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 export type SelectOption = {
   value: string;
@@ -12,6 +12,9 @@ export type SelectOption = {
 };
 
 export type SearchableSelectProps = {
+  id?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
   options: SelectOption[];
   value: string | null;
   onChange: (value: string | null) => void;
@@ -31,20 +34,33 @@ export function SearchableSelect({
   allowClear = true,
   disabled = false,
   className,
+  id,
+  "aria-invalid": invalid,
+  "aria-describedby": describedBy,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+
+  function close() {
+    setOpen(false);
+    setQuery("");
+    trigger.current?.focus();
+  }
 
   useEffect(() => {
+    if (!open) return;
     function handleOutsideClick(event: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setOpen(false);
+        setQuery("");
       }
     }
     document.addEventListener("mousedown", handleOutsideClick);
     return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, []);
+  }, [open]);
 
   const selected = useMemo(
     () => options.find((opt) => opt.value === value) ?? null,
@@ -62,38 +78,63 @@ export function SearchableSelect({
     );
   }, [options, query]);
 
+  const canClear = allowClear && selected && !disabled;
   return (
-    <div ref={containerRef} className={cn("relative", className)}>
+    <div ref={containerRef} className={cn("relative", className)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setOpen(false);
+          setQuery("");
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        }
+      }}>
       <button
+        id={id}
+        ref={trigger}
+        data-invalid={invalid}
+        aria-describedby={describedBy}
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         type="button"
         disabled={disabled}
-        onClick={() => setOpen((prev) => !prev)}
-        className="flex w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:bg-slate-100"
+        onClick={() => open ? close() : setOpen(true)}
+        className="flex w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:bg-slate-100 data-[invalid=true]:border-rose-600"
       >
-        <span className={cn("truncate", selected ? "text-slate-900" : "text-slate-400")}>
+        <span className={cn("truncate", canClear && "pr-6", selected ? "text-slate-900" : "text-slate-400")}>
           {selected ? selected.label : placeholder}
         </span>
-        <span className="flex items-center gap-1">
-          {allowClear && selected && !disabled ? (
-            <X
-              className="h-3.5 w-3.5 text-slate-400 hover:text-slate-700"
-              onClick={(e) => {
-                e.stopPropagation();
-                onChange(null);
-              }}
-            />
-          ) : null}
-          <ChevronDown className="h-4 w-4 text-slate-400" />
-        </span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
       </button>
+      {canClear && (
+        <button type="button" aria-label={`Clear ${selected.label}`}
+          className="absolute right-7 top-1 rounded p-2 text-slate-500 hover:bg-slate-100"
+          onClick={() => { onChange(null); close(); }}>
+          <X size={14} />
+        </button>
+      )}
 
       {open ? (
-        <div className="absolute z-40 mt-1 w-full rounded-md border border-slate-200 bg-white shadow-lg">
+        <div id={menuId} className="absolute z-40 mt-1 w-full rounded-md border border-slate-200 bg-white shadow-lg">
           <div className="flex items-center gap-2 border-b border-slate-100 px-2.5 py-2">
             <Search className="h-3.5 w-3.5 text-slate-400" />
             <input
               type="text"
+              aria-label={searchPlaceholder}
               autoFocus
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === "ArrowDown") {
+                  event.preventDefault();
+                  const first = containerRef.current?.querySelector<HTMLButtonElement>("li button:enabled");
+                  if (event.key === "Enter") first?.click();
+                  else first?.focus();
+                }
+              }}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={searchPlaceholder}
@@ -111,8 +152,7 @@ export function SearchableSelect({
                     disabled={opt.disabled}
                     onClick={() => {
                       onChange(opt.value);
-                      setOpen(false);
-                      setQuery("");
+                      close();
                     }}
                     className={cn(
                       "flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-sky-50 disabled:opacity-40",

@@ -1,6 +1,7 @@
 package com.aquasense.maintenance.application;
 
 import com.aquasense.inventory.api.InventoryStockIssueApi;
+import com.aquasense.file.api.FieldPhotoApi;
 import com.aquasense.file.api.FileQueryApi;
 import com.aquasense.maintenance.infrastructure.WorkOrderEntity;
 import com.aquasense.maintenance.infrastructure.WorkOrderEvidencePhotoEntity;
@@ -30,6 +31,7 @@ public class WorkOrderEvidenceService {
     private final MaintenanceAccessContext maintenanceAccessContext;
     private final OrganizationUnitAccessEvaluator unitAccessEvaluator;
     private final FileQueryApi fileQueryApi;
+    private final FieldPhotoApi fieldPhotoApi;
 
     public WorkOrderEvidenceService(
             WorkOrderManagementService workOrderManagementService,
@@ -39,7 +41,8 @@ public class WorkOrderEvidenceService {
             InventoryStockIssueApi inventoryStockIssueApi,
             MaintenanceAccessContext maintenanceAccessContext,
             OrganizationUnitAccessEvaluator unitAccessEvaluator,
-            FileQueryApi fileQueryApi) {
+            FileQueryApi fileQueryApi,
+            FieldPhotoApi fieldPhotoApi) {
         this.workOrderManagementService = workOrderManagementService;
         this.evidenceRepository = evidenceRepository;
         this.photoRepository = photoRepository;
@@ -48,6 +51,7 @@ public class WorkOrderEvidenceService {
         this.maintenanceAccessContext = maintenanceAccessContext;
         this.unitAccessEvaluator = unitAccessEvaluator;
         this.fileQueryApi = fileQueryApi;
+        this.fieldPhotoApi = fieldPhotoApi;
     }
 
     @Transactional(readOnly = true)
@@ -70,6 +74,25 @@ public class WorkOrderEvidenceService {
         UUID tenantId = TenantContext.requireTenantId();
         UUID userId = maintenanceAccessContext.requireUserId(tenantId);
         unitAccessEvaluator.assertCanManage(userId, tenantId, workOrder.getOrganizationUnitId());
+        return saveEvidence(workOrder, userId, inspectionNotes, installationDetails, photos, partsUsed);
+    }
+
+    void recordFieldEvidence(AssignedWorkOrderService.LockedAssignment assignment, String notes, List<String> uris) {
+        WorkOrderEntity order = assignment.order();
+        List<PhotoInput> photos = new ArrayList<>();
+        for (String uri : uris) {
+            UUID id = UUID.fromString(uri.substring("aquasense-file://".length()));
+            fieldPhotoApi.requireOwned(id, order.getAssignedTo());
+            photos.add(new PhotoInput(uri, null));
+        }
+        saveEvidence(order, order.getAssignedTo(), notes, null, photos, List.of());
+    }
+
+    private EvidenceView saveEvidence(
+            WorkOrderEntity workOrder, UUID userId, String inspectionNotes, String installationDetails,
+            List<PhotoInput> photos, List<PartInput> partsUsed) {
+        UUID tenantId = workOrder.getTenantId();
+        UUID workOrderId = workOrder.getId();
 
         boolean hasContent = (inspectionNotes != null && !inspectionNotes.isBlank())
                 || (installationDetails != null && !installationDetails.isBlank())

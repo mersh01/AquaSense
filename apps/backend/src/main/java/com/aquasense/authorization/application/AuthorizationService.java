@@ -35,6 +35,7 @@ public class AuthorizationService implements AuthorizationApi {
 
     private static final List<String> CUSTOMER_PORTAL_PERMISSIONS = List.of(
             "portal.account.self.read",
+            "portal.account.self.contact",
             "portal.consumption.self.read",
             "portal.invoice.self.read",
             "portal.request.self.read",

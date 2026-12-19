@@ -143,6 +143,8 @@ Modules must communicate through well-defined interfaces and documented applicat
 
 One module must not directly modify another module's internal database tables or bypass its business rules.
 
+For service-area assignments, the customer module defines the lookup it needs in `customer.api.ServiceBoundaryQueryApi`. GIS implements it using its own tenant-scoped repository and returns only the boundary and organization IDs. Customer validates the organization subtree and manages assignment history. This keeps the module dependency one-way (GIS depends on the customer API) while allowing GIS to synchronize connection locations.
+
 ## 4.2 Backend Module Structure
 
 Proposed structure:

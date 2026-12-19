@@ -1,0 +1,131 @@
+"use client";
+
+import { DataTable, DynamicForm, ErrorAlert, LoadingState, PageHeader, StatisticsCard, StatusBadge } from "@/components/shared";
+import { amountUpTo, isPositive } from "@/features/billing/decimal";
+import { useFinancialAction } from "@/features/billing/financial-action";
+import { listInvoices } from "@/lib/api/billing";
+import { allocatePayment, getPayment, reconcilePayment, type PaymentDetail } from "@/lib/api/payments";
+import { useTenantPermissions } from "@/lib/hooks/use-tenant";
+import { Permission } from "@/lib/permissions";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { z } from "zod";
+import { Refunds } from "./refunds";
+
+export function PaymentDetails({ tenantId, paymentId }: { tenantId: string; paymentId: string }) {
+  const { can } = useTenantPermissions(tenantId);
+  const query = useQuery({
+    queryKey: ["finance", tenantId, "payment", paymentId],
+    queryFn: () => getPayment(tenantId, paymentId),
+  });
+  const payment = query.data;
+  if (query.error) return <ErrorAlert message={query.error.message} onRetry={() => void query.refetch()} />;
+  if (!payment) return <LoadingState label="Loading payment…" />;
+  const currency = payment.currencyCode;
+  const canReadInvoices = can(Permission.billingInvoiceRead);
+  const refundable = ["VERIFIED", "PARTIALLY_REFUNDED"].includes(payment.status);
+  return (
+    <div className="space-y-5">
+      <PageHeader title={payment.providerReference} backHref="/admin/payments" backLabel="Payments"
+        description={`${payment.provider} payment · ${payment.amount} ${currency}`} badge={<StatusBadge status={payment.status} />} />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatisticsCard label="Allocated" value={`${payment.allocatedAmount} ${currency}`} />
+        <StatisticsCard label="Unapplied" value={`${payment.unappliedAmount} ${currency}`} />
+        <StatisticsCard label="Refunded" value={`${payment.refundedAmount} ${currency}`} />
+      </div>
+      <section className="panel space-y-2 break-words text-sm">
+        <p>Customer: {payment.customerId}</p>
+        <p>Received: {payment.receivedAt}</p>
+        <p>Verified: {payment.verifiedAt ?? "—"}</p>
+      </section>
+      <section className="panel space-y-3">
+        <h2 className="font-semibold">Allocations</h2>
+        <DataTable data={payment.allocations} searchable={false} emptyMessage="No invoice allocations yet." columns={[
+          { accessorKey: "invoiceId", header: "Invoice", cell: ({ row }) => canReadInvoices ?
+            <Link className="text-sky-800 underline" href={`/admin/billing/invoices/${row.original.invoiceId}`}>{row.original.invoiceId}</Link> :
+            row.original.invoiceId },
+          { accessorKey: "allocatedAmount", header: `Original allocation (${currency})`, enableSorting: false },
+          { accessorKey: "createdAt", header: "Created" },
+        ]} />
+        {can(Permission.paymentRecord) && payment.status === "VERIFIED" && isPositive(payment.unappliedAmount) &&
+          <Allocate tenantId={tenantId} payment={payment} canReadInvoices={canReadInvoices} />}
+      </section>
+      <Refunds tenantId={tenantId} payment={payment} canRefund={refundable && can(Permission.paymentRefund)}
+        canApprove={can(Permission.paymentRefundApprove)} />
+      {can(Permission.paymentReconcile) && (refundable || payment.status === "REFUNDED") &&
+        <Reconcile tenantId={tenantId} payment={payment} />}
+    </div>
+  );
+}
+
+type Props = { tenantId: string; payment: PaymentDetail };
+
+function Allocate({ tenantId, payment, canReadInvoices }: Props & { canReadInvoices: boolean }) {
+  const action = useFinancialAction(tenantId);
+  const query = useInfiniteQuery({
+    queryKey: ["finance", tenantId, "customer-invoices", payment.customerId],
+    queryFn: ({ pageParam }) => listInvoices(tenantId, { customerId: payment.customerId, page: pageParam, size: 50 }),
+    initialPageParam: 0,
+    getNextPageParam: ({ page, totalPages }) => page + 1 < totalPages ? page + 1 : undefined,
+    enabled: canReadInvoices,
+  });
+  const invoices = canReadInvoices ? query.data?.pages.flatMap((p) => p.content).filter((invoice) =>
+    invoice.status === "ISSUED" && isPositive(invoice.balanceDue) && invoice.currencyCode === payment.currencyCode &&
+    !payment.allocations.some((allocation) => allocation.invoiceId === invoice.id)) ?? [] : [];
+  const schema = z.object({
+    invoiceId: z.string().trim().pipe(z.guid()),
+    allocatedAmount: amountUpTo(payment.unappliedAmount),
+  }).refine(({ allocatedAmount, invoiceId }) => {
+    const invoice = invoices.find((item) => item.id === invoiceId);
+    return !canReadInvoices || Boolean(invoice && amountUpTo(invoice.balanceDue).safeParse(allocatedAmount).success);
+  }, { path: ["allocatedAmount"], message: "Choose an eligible invoice and an amount within its balance." });
+  return (
+    <div className="space-y-3">
+      <h3 className="font-medium">Apply unapplied balance</h3>
+      {action.feedback}
+      <ErrorAlert message={query.error?.message} onRetry={() => void query.refetch()} />
+      {query.isLoading && <LoadingState label="Loading customer invoices…" />}
+      {query.hasNextPage && <button className="control" disabled={query.isFetching}
+        onClick={() => void query.fetchNextPage()}>Load more customer invoices</button>}
+      <DynamicForm key={action.revision} schema={schema} busy={action.busy || query.isLoading}
+        fields={[
+          { name: "invoiceId", label: canReadInvoices ? "Invoice" : "Invoice ID", type: canReadInvoices ? "select" : "text",
+            placeholder: canReadInvoices && !invoices.length ? "No eligible invoices loaded" : undefined,
+            options: invoices.map((invoice) => ({ value: invoice.id, label: `${invoice.invoiceNumber} · ${invoice.balanceDue} ${invoice.currencyCode} due` })) },
+          { name: "allocatedAmount", label: "Allocation amount", type: "text", placeholder: payment.unappliedAmount },
+        ]} submitLabel="Allocate to invoice" onSubmit={(input) => action.confirm({
+          title: "Allocate payment?",
+          description: `Apply ${input.allocatedAmount} ${payment.currencyCode} from ${payment.providerReference} to ${input.invoiceId}.`,
+          execute: async () => {
+            await allocatePayment(tenantId, payment.id, input);
+            return "Allocation recorded.";
+          },
+        })} />
+    </div>
+  );
+}
+
+const reconcileSchema = z.object({
+  reconciliationReference: z.string().trim().min(1).max(200),
+  notes: z.string().trim().optional(),
+});
+
+function Reconcile({ tenantId, payment }: Props) {
+  const action = useFinancialAction(tenantId);
+  return (
+    <section className="panel space-y-3">
+      <h2 className="font-semibold">Payment reconciliation</h2>
+      {action.feedback}
+      {!action.revision && <DynamicForm schema={reconcileSchema} fields={[
+        { name: "reconciliationReference", label: "Reconciliation reference", type: "text" },
+        { name: "notes", label: "Notes (optional)", type: "text" },
+      ]} busy={action.busy} submitLabel="Reconcile payment" onSubmit={(input) => action.confirm({
+        title: "Reconcile payment?", description: `${payment.providerReference} against ${input.reconciliationReference}.`,
+        execute: async () => {
+          const result = await reconcilePayment(tenantId, payment.id, input);
+          return `${result.reconciliationReference}: ${result.status}.`;
+        },
+      })} />}
+    </section>
+  );
+}

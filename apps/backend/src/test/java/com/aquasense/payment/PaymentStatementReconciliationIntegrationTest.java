@@ -64,6 +64,52 @@ class PaymentStatementReconciliationIntegrationTest extends PostgresIntegrationT
     }
 
     @Test
+    void sameAmountInAnotherCurrencyRemainsUnmatchedAndDecimalsAreNegotiated() throws Exception {
+        String exactJson = "application/vnd.aquasense.decimal+json";
+        MvcResult imported = mockMvc.perform(post("/api/v1/payments/reconciliation/statements")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .accept(exactJson, "application/json;q=0.9")
+                        .content("""
+                                {"provider":"MANUAL","statementReference":"FX-1",
+                                 "periodFrom":"2026-08-01","periodTo":"2026-08-31",
+                                 "lines":[
+                                   {"providerReference":"STMT-MATCH-1","amount":"15.00","currencyCode":"usd",
+                                    "transactionAt":"2026-08-15T12:00:00Z"},
+                                   {"providerReference":"LARGE","amount":"999999999999999999.99",
+                                    "transactionAt":"2026-08-15T12:00:00Z"}]}
+                                """))
+                .andExpect(status().isCreated()).andReturn();
+        assertThat(imported.getResponse().getContentType()).startsWith(exactJson);
+        var batch = objectMapper.readTree(imported.getResponse().getContentAsString());
+        assertThat(batch.at("/lines/1/amount").textValue()).isEqualTo("999999999999999999.99");
+        assertThat(batch.at("/lines/0/lineNumber").isIntegralNumber()).isTrue();
+        String id = batch.get("id").asText();
+        MvcResult processed = mockMvc.perform(post("/api/v1/payments/reconciliation/batches/{id}/match", id)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)).with(csrf()))
+                .andExpect(status().isOk()).andReturn();
+        var result = objectMapper.readTree(processed.getResponse().getContentAsString());
+        assertThat(result.at("/lines/0/amount").isNumber()).isTrue();
+        assertThat(result.get("matchedCount").asInt()).isZero();
+        assertThat(result.get("discrepancyCount").asInt()).isEqualTo(2);
+        assertThat(result.at("/lines/0/currencyCode").asText()).isEqualTo("USD");
+        assertThat(result.at("/lines/0/discrepancyType").asText()).isEqualTo("CURRENCY_MISMATCH");
+        assertThat(result.at("/lines/0/matchedPaymentId").isNull()).isTrue();
+        MvcResult loaded = mockMvc.perform(get("/api/v1/payments/reconciliation/batches/{id}", id)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)).accept(exactJson))
+                .andExpect(status().isOk()).andReturn();
+        var saved = objectMapper.readTree(loaded.getResponse().getContentAsString());
+        assertThat(saved.at("/lines/0/discrepancyType").asText()).isEqualTo("CURRENCY_MISMATCH");
+        assertThat(saved.get("unmatchedInternalCount").asInt()).isEqualTo(1);
+        assertThat(saved.at("/unmatchedInternalPayments/0/paymentId").asText()).isEqualTo(paymentId.toString());
+        assertThat(saved.at("/unmatchedInternalPayments/0/currencyCode").asText()).isEqualTo("ETB");
+        assertThat(saved.at("/unmatchedInternalPayments/0/amount").textValue()).isEqualTo("15.00");
+    }
+
+    @Test
     void matchesStatementLinesAndDetectsDiscrepancies() throws Exception {
         MvcResult imported = mockMvc.perform(post("/api/v1/payments/reconciliation/statements")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -117,6 +163,7 @@ class PaymentStatementReconciliationIntegrationTest extends PostgresIntegrationT
         var body = objectMapper.readTree(processed.getResponse().getContentAsString());
         assertThat(body.get("matchedCount").asInt()).isEqualTo(1);
         assertThat(body.get("discrepancyCount").asInt()).isEqualTo(2);
+        assertThat(body.at("/lines/2/discrepancyType").asText()).isEqualTo("AMOUNT_MISMATCH");
         assertThat(body.get("status").asText()).isEqualTo("PROCESSED");
 
         mockMvc.perform(post("/api/v1/payments/{id}/reconcile", paymentId)

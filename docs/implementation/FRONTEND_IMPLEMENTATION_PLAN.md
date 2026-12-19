@@ -1,6 +1,7 @@
 # AquaSense — Frontend Implementation Plan
 
-**Last updated:** 2026-12-18  
+**Last updated:** 2026-12-19
+
 **Target app:** `apps/web` (Next.js App Router, React 19, TypeScript, Tailwind CSS)  
 **Backend authority:** `apps/backend` (Spring Boot 3.4.1 / Spring Modulith 1.3.1, `/api/v1/*`)
 
@@ -20,19 +21,23 @@ Before implementing any frontend task:
 
 ## Ordered Implementation Phases (Simple → Complex)
 
+**Integration update (2026-12-19):** F3–F7 now have working page implementations and focused component tests across administration, customer/connection/device workflows, finance, field operations, GIS and self-service. The phase list below describes targets, not an assertion of full acceptance. Live signed-in, multi-user and linked-customer validation remains open. See `TEST_REPORT.md` for executed checks.
+
+The OIDC shell owns membership fetching. The picker observes it without a second automatic retry. Browser API clients use `lib/api/http.ts` for tenant headers and 401 handling. Use `financialRequest` for exact monetary JSON fields. Use `DataTable.serverPage` for server pagination, enabling local page filtering only with an explicit search control. Shared forms generate unique labels even when several forms reuse field names.
+
 ### Phase F1 — Shell, Shared Hooks & Test Foundation *(Completed 2026-12-18)*
 1. **Unified `AppShell` layouts:** Single `src/app/admin/layout.tsx`, plus `src/app/platform/layout.tsx` and `src/app/portal/layout.tsx`; removed duplicate subfolder layouts (fixing double-nested `AppShell` on detail routes) and inline `<AppShell>` wrappers.
 2. **Shared feedback & header primitives:** Added `PageHeader`, `ErrorAlert`, `SuccessBanner`, `TenantRequiredState`, `LoadingState`, and `EmptyState` to `@/components/shared`; updated `ActiveTenantPicker` for compact header layout with `useQuery` and manual UUID fallback; hardened `useTenantPermissions` to preserve `ApiError` status (never granting fallback visibility on `401`/`403`) and expose `isLoading`, `canAny`, `authDenied`, and `isFallback`.
 3. **Security patch & frontend test harness:** Upgraded `next` / `eslint-config-next` to `15.5.31` (latest 15.x within ADR-0002; see `KI-02`), added Vitest + Testing Library + jsdom, added `npm test` to `.github/workflows/ci.yml`, and added 4 test files (15 tests).
 
-### Phase F2 — Simple Read-Only & Monitoring Pages *(Next)*
+### Phase F2 — Simple Read-Only & Monitoring Pages *(Implemented; signed-in browser validation pending)*
 4. **Home Dashboard (`/`):** Permission-gated KPI summary (`StatisticsCard`) + `HomeModuleLinks` + backend status.
 5. **Workload & Quotas (`/admin/workload`):** Migrate to `useQuery`, `PageHeader`, `StatisticsCard`, `StatusBadge`.
 6. **Operational & National Reports (`/admin/reports`, `/admin/national-reports`):** Migrate to `useQuery`, `StatisticsCard`, `OrganizationSelector`, and `ChartContainer` (upgradeable to Apache ECharts).
 7. **Audit Logs (`/admin/audit`) & Alerts (`/admin/alerts`):** Ensure unified `AppShell` layout, `DateRangePicker`, `DetailDrawer`/`AuditTimeline`, and `ConfirmationDialog`.
 
 ### Phase F3 — Governance & Administration
-8. **Organization Hierarchy (`/admin/organization`):** Migrate to `useQuery`/`useMutation`, `DynamicForm` (Zod + RHF), `DataTable`, and `ConfirmationDialog` for moves/deactivation.
+8. **Organization Hierarchy (`/admin/organization`):** Implemented with `useQuery`/`useMutation`, `DynamicForm` (Zod + RHF), searchable `DataTable`, and `ConfirmationDialog` for moves and status changes. Parent choices follow the backend's adjacent-depth rule, limited to visible units.
 9. **Roles & Users (`/admin/roles`) & Tenant Settings (`/admin/settings`):** Maintain as reference implementations; add automated form/permission tests.
 10. **Platform Tenants (`/platform/tenants`):** Split into `src/features/platform-tenants/` with `DataTable`, `DynamicForm`, `DetailDrawer` (quotas/workload), `ApprovalDialog` (maker-checker), and `ConfirmationDialog`.
 
@@ -53,4 +58,4 @@ Before implementing any frontend task:
 
 ### Phase F7 — Customer Portal & OIDC End-to-End Hardening
 20. **Customer Portal (`/portal`):** Refactor self-service overview, consumption, invoices, service requests, and support tickets with shared components and `TanStack Query`.
-21. **OIDC & E2E Hardening (`FR-IAM-001`):** Extend `middleware.ts` protection to `/platform/:path*` and `/portal/:path*` when OIDC is enabled, verify Keycloak login/token forwarding E2E, and add Playwright E2E smoke tests.
+21. **OIDC & E2E Hardening (`FR-IAM-001`):** Admin, platform and portal routes use the shared Auth.js guard and protected return paths. PKCE, expiry, session filtering, membership retries and Keycloak sign-out have automated tests. Verify real login, token forwarding and logout with the procedure in `docs/operations/LOCAL_DEVELOPMENT.md` and add authenticated browser automation.

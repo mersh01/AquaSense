@@ -1,14 +1,4 @@
-const TENANT_HEADER = "x-tenant-id";
-
-async function tenantFetch(
-  tenantId: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set(TENANT_HEADER, tenantId);
-  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
-}
+import { tenantFetch } from "./http";
 
 export type SupportTicket = {
   id: string;
@@ -38,7 +28,7 @@ export type SupportTicketStatusHistoryEntry = {
   notes: string | null;
 };
 
-type Paged<T> = { content: T[] };
+type Paged<T> = { content: T[]; totalElements: number; totalPages: number };
 
 export async function listSupportSlaOverdue(tenantId: string): Promise<SupportTicket[]> {
   const response = await tenantFetch(tenantId, "support/tickets/sla/overdue");
@@ -48,8 +38,12 @@ export async function listSupportSlaOverdue(tenantId: string): Promise<SupportTi
   return response.json() as Promise<SupportTicket[]>;
 }
 
-export async function listSupportTickets(tenantId: string): Promise<Paged<SupportTicket>> {
-  const response = await tenantFetch(tenantId, "support/tickets");
+export async function listSupportTickets(
+  tenantId: string, page = 0, size = 20, status?: string,
+): Promise<Paged<SupportTicket>> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (status) params.set("status", status);
+  const response = await tenantFetch(tenantId, `support/tickets?${params}`);
   if (!response.ok) {
     throw new Error(`Failed to list support tickets (${response.status})`);
   }
@@ -61,6 +55,7 @@ export async function createSupportTicket(
   body: {
     customerId: string;
     serviceConnectionId?: string;
+    organizationUnitId?: string;
     category: string;
     subject: string;
     description: string;

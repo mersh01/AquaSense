@@ -21,6 +21,8 @@ export type TenantMemberSummary = {
   email: string | null;
 };
 
+export type RoleScope = "TENANT" | "ORGANIZATION_UNIT" | "SUBTREE" | "SELF" | "ASSIGNED_RESOURCE";
+
 export type UserRoleAssignment = {
   id: string;
   userId: string;
@@ -88,8 +90,10 @@ export async function assignUserRole(
   payload: {
     userId: string;
     roleId: string;
-    accessScope: string;
+    accessScope: RoleScope;
     organizationUnitId?: string | null;
+    resourceType?: string;
+    resourceId?: string;
     validFrom?: string | null;
     validUntil?: string | null;
   },

@@ -78,6 +78,21 @@ describe("DataTable", () => {
     expect(screen.queryByText("Addis Water")).not.toBeInTheDocument();
     expect(screen.getByText("Adama Utility")).toBeInTheDocument();
   });
+
+  it("keeps server pagination distinct from local filtering and supports keyboard row actions", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    const change = vi.fn();
+    const row = { code: "NW", name: "North" };
+    render(<DataTable data={[row]} columns={columns} onRowClick={open}
+      serverPage={{ index: 0, total: 12, count: 2, onChange: change }} />);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    screen.getByRole("row", { name: /North/ }).focus();
+    await user.keyboard("{Enter}");
+    expect(open).toHaveBeenCalledWith(row);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(change).toHaveBeenCalledWith(1);
+  });
 });
 
 describe("DynamicForm", () => {
@@ -105,6 +120,26 @@ describe("DynamicForm", () => {
     await user.type(screen.getByLabelText("Name"), "Zone A");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Zone A" }, expect.anything()));
+  });
+
+  it("keeps labels distinct across repeated forms and accepts a keyboard search selection", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    render(<>
+      <DynamicForm schema={schema} fields={[{ name: "name", label: "New unit", type: "text" }]} onSubmit={vi.fn()} />
+      <DynamicForm schema={schema} onSubmit={submit} submitLabel="Assign" fields={[{
+        name: "name", label: "Existing unit", type: "searchable-select",
+        options: [{ value: "North", label: "North" }, { value: "South", label: "South" }],
+      }]} />
+    </>);
+    const selector = screen.getByLabelText("Existing unit");
+    expect(selector.id).not.toBe(screen.getByLabelText("New unit").id);
+    await user.click(selector);
+    await user.keyboard("sou{Enter}");
+    expect(selector).toHaveTextContent("South");
+    expect(submit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Assign" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith({ name: "South" }, expect.anything()));
   });
 });
 

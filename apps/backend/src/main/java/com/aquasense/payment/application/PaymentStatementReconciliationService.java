@@ -21,6 +21,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -54,7 +55,7 @@ public class PaymentStatementReconciliationService {
         UUID tenantId = TenantContext.requireTenantId();
         validateImport(command);
 
-        String provider = command.provider().trim().toUpperCase();
+        String provider = command.provider().trim().toUpperCase(Locale.ROOT);
         String statementReference = command.statementReference().trim();
         if (batchRepository
                 .findByTenantIdAndProviderAndStatementReference(tenantId, provider, statementReference)
@@ -83,7 +84,7 @@ public class PaymentStatementReconciliationService {
             line.setAmount(lineCommand.amount());
             line.setCurrencyCode(
                     lineCommand.currencyCode() != null && !lineCommand.currencyCode().isBlank()
-                            ? lineCommand.currencyCode().trim().toUpperCase()
+                            ? lineCommand.currencyCode().trim().toUpperCase(Locale.ROOT)
                             : currencyCode);
             line.setTransactionAt(lineCommand.transactionAt());
             line.setMatchStatus(PaymentStatementLineEntity.MATCH_PENDING);
@@ -192,6 +193,12 @@ public class PaymentStatementReconciliationService {
             line.setMatchedPaymentId(null);
             return;
         }
+        if (!entity.getCurrencyCode().equalsIgnoreCase(line.getCurrencyCode())) {
+            line.setMatchStatus(PaymentStatementLineEntity.MATCH_DISCREPANCY);
+            line.setDiscrepancyType(PaymentStatementLineEntity.DISCREPANCY_CURRENCY_MISMATCH);
+            line.setMatchedPaymentId(null);
+            return;
+        }
         line.setMatchedPaymentId(entity.getId());
         if (entity.getAmount().compareTo(line.getAmount()) != 0) {
             line.setMatchStatus(PaymentStatementLineEntity.MATCH_DISCREPANCY);
@@ -213,7 +220,7 @@ public class PaymentStatementReconciliationService {
         for (PaymentTransactionEntity payment : internal) {
             if (!matchedPaymentIds.contains(payment.getId())) {
                 result.add(new UnmatchedInternalPaymentView(
-                        payment.getId(), payment.getProviderReference(), payment.getAmount()));
+                        payment.getId(), payment.getProviderReference(), payment.getAmount(), payment.getCurrencyCode()));
             }
         }
         return result;
@@ -347,7 +354,8 @@ public class PaymentStatementReconciliationService {
             String discrepancyType,
             UUID matchedPaymentId) {}
 
-    public record UnmatchedInternalPaymentView(UUID paymentId, String providerReference, BigDecimal amount) {}
+    public record UnmatchedInternalPaymentView(
+            UUID paymentId, String providerReference, BigDecimal amount, String currencyCode) {}
 
     public record StatementBatchView(
             UUID id,

@@ -4,6 +4,7 @@ import com.aquasense.authorization.application.AuthorizationService;
 import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.shared.tenant.TenantDatabaseSynchronization;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.aquasense.support.TenantTestAuthentication;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,9 +14,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -116,6 +119,44 @@ class TelemetryBillingPeriodConsumptionIntegrationTest extends PostgresIntegrati
         var body = objectMapper.readTree(totals.getResponse().getContentAsString());
         assertThat(body.get("billingPeriodId").asText()).isEqualTo(billingPeriodId.toString());
         assertThat(body.get("billableConsumption").decimalValue()).isEqualByComparingTo("3");
+    }
+
+    @Test
+    void totalsIncludeDeltasAcrossFetchBoundaryWhileDetailStaysBounded(
+            @Autowired TransactionTemplate transactions,
+            @Autowired TenantDatabaseSynchronization tenantDatabase,
+            @Autowired JdbcTemplate jdbc) throws Exception {
+        transactions.executeWithoutResult(status -> {
+            tenantDatabase.setLocalTenant(tenantId);
+            jdbc.update("""
+                    INSERT INTO meter_readings
+                        (tenant_id, device_id, message_id, reading_value, reading_unit, measured_at, validation_status)
+                    SELECT ?, ?, 'window-' || n,
+                           CASE n WHEN 500 THEN 490 WHEN 501 THEN 9999 ELSE n END, 'm3',
+                           TIMESTAMPTZ '2026-05-02 00:00:00Z' + n * INTERVAL '1 minute',
+                           CASE n WHEN 501 THEN 'QUARANTINED' WHEN 502 THEN 'CORRECTED' ELSE 'VALIDATED' END
+                    FROM generate_series(0, 502) n
+                    """, tenantId, deviceId);
+        });
+
+        var totals = readConsumption("consumption-totals");
+        // 0..499, then a negative delta of 9, then 490..502 after ignoring quarantine.
+        assertThat(totals.get("billableConsumption").decimalValue()).isEqualByComparingTo("511");
+        assertThat(totals.get("excludedAnomalyVolume").decimalValue()).isEqualByComparingTo("9");
+        assertThat(totals.get("billableIntervalCount").asLong()).isEqualTo(500);
+        assertThat(totals.get("anomalyIntervalCount").asLong()).isEqualTo(1);
+        assertThat(totals.get("totalIntervalCount").asLong()).isEqualTo(501);
+        assertThat(readConsumption("consumption-intervals").size()).isEqualTo(499);
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode readConsumption(String endpoint) throws Exception {
+        var response = mockMvc.perform(get("/api/v1/telemetry/" + endpoint)
+                        .param("deviceId", deviceId.toString())
+                        .param("billingPeriodId", billingPeriodId.toString())
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        return objectMapper.readTree(response.getContentAsString());
     }
 
     private void ingest(String messageId, double value, Instant measuredAt) throws Exception {

@@ -1,14 +1,5 @@
-const TENANT_HEADER = "x-tenant-id";
-
-async function tenantFetch(
-  tenantId: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set(TENANT_HEADER, tenantId);
-  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
-}
+import { financialRequest } from "./financial";
+import { apiRequest, tenantFetch } from "./http";
 
 export type InventoryItem = {
   id: string;
@@ -53,11 +44,7 @@ export async function listInventoryItems(
   if (q?.trim()) {
     params.set("q", q.trim());
   }
-  const response = await tenantFetch(tenantId, `inventory/items?${params.toString()}`);
-  if (!response.ok) {
-    throw new Error(`Failed to load inventory items (${response.status})`);
-  }
-  return response.json() as Promise<Paged<InventoryItem>>;
+  return financialRequest(tenantId, `inventory/items?${params}`);
 }
 
 export async function listSerialUnits(
@@ -86,21 +73,17 @@ export async function listStockBalances(
   size = 20,
 ): Promise<Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string }>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
-  const response = await tenantFetch(tenantId, `inventory/balances?${params.toString()}`);
-  if (!response.ok) {
-    throw new Error(`Failed to load balances (${response.status})`);
-  }
-  return response.json() as Promise<
-    Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string }>
-  >;
+  return financialRequest(tenantId, `inventory/balances?${params}`);
 }
 
 export async function listStockLocations(
   tenantId: string,
   page = 0,
   size = 50,
+  q?: string,
 ): Promise<Paged<StockLocation>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (q?.trim()) params.set("q", q.trim());
   const response = await tenantFetch(tenantId, `inventory/locations?${params.toString()}`);
   if (!response.ok) {
     throw new Error(`Failed to load stock locations (${response.status})`);
@@ -124,11 +107,7 @@ export async function listStockMovements(
   size = 20,
 ): Promise<Paged<StockMovement>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
-  const response = await tenantFetch(tenantId, `inventory/movements?${params.toString()}`);
-  if (!response.ok) {
-    throw new Error(`Failed to load movements (${response.status})`);
-  }
-  return response.json() as Promise<Paged<StockMovement>>;
+  return financialRequest(tenantId, `inventory/movements?${params}`);
 }
 
 export async function recordStockReceipt(
@@ -141,15 +120,7 @@ export async function recordStockReceipt(
     notes?: string;
   },
 ): Promise<StockMovement> {
-  const response = await tenantFetch(tenantId, "inventory/movements/receipt", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    throw new Error(`Stock receipt failed (${response.status})`);
-  }
-  return response.json() as Promise<StockMovement>;
+  return financialRequest(tenantId, "inventory/movements/receipt", { method: "POST", body });
 }
 
 export async function recordStockIssue(
@@ -162,15 +133,7 @@ export async function recordStockIssue(
     notes?: string;
   },
 ): Promise<StockMovement> {
-  const response = await tenantFetch(tenantId, "inventory/movements/issue", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    throw new Error(`Stock issue failed (${response.status})`);
-  }
-  return response.json() as Promise<StockMovement>;
+  return financialRequest(tenantId, "inventory/movements/issue", { method: "POST", body });
 }
 
 export async function recordStockTransfer(
@@ -184,15 +147,7 @@ export async function recordStockTransfer(
     notes?: string;
   },
 ): Promise<{ transferOut: StockMovement; transferIn: StockMovement }> {
-  const response = await tenantFetch(tenantId, "inventory/movements/transfer", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    throw new Error(`Stock transfer failed (${response.status})`);
-  }
-  return response.json() as Promise<{ transferOut: StockMovement; transferIn: StockMovement }>;
+  return financialRequest(tenantId, "inventory/movements/transfer", { method: "POST", body });
 }
 
 export async function recordStockAdjustment(
@@ -206,23 +161,17 @@ export async function recordStockAdjustment(
     notes?: string;
   },
 ): Promise<StockMovement> {
-  const response = await tenantFetch(tenantId, "inventory/movements/adjustment", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    throw new Error(`Stock adjustment failed (${response.status})`);
-  }
-  return response.json() as Promise<StockMovement>;
+  return financialRequest(tenantId, "inventory/movements/adjustment", { method: "POST", body });
 }
 
 export async function linkSerialUnitToDevice(
   tenantId: string,
   serialUnitId: string,
   deviceId: string,
+  issue = true,
 ): Promise<SerialUnit> {
-  const response = await tenantFetch(tenantId, `inventory/serials/${serialUnitId}/link-device`, {
+  const path = `inventory/serials/${serialUnitId}/link-device${issue ? "" : "?issue=false"}`;
+  const response = await tenantFetch(tenantId, path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ deviceId }),
@@ -231,6 +180,12 @@ export async function linkSerialUnitToDevice(
     throw new Error(`Serial link failed (${response.status})`);
   }
   return response.json() as Promise<SerialUnit>;
+}
+
+/** Stock count creators are application user IDs, not identity-provider subjects. */
+export async function currentReviewerId(): Promise<string> {
+  const profile = await apiRequest<{ id: string }>("users/me");
+  return profile.id;
 }
 
 export type StockCountSession = {
@@ -288,15 +243,10 @@ export async function upsertStockCountLine(
   inventoryItemId: string,
   countedQuantity: string,
 ): Promise<StockCountLine> {
-  const response = await tenantFetch(tenantId, `inventory/stock-counts/${sessionId}/lines`, {
+  return financialRequest(tenantId, `inventory/stock-counts/${sessionId}/lines`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ inventoryItemId, countedQuantity }),
+    body: { inventoryItemId, countedQuantity },
   });
-  if (!response.ok) {
-    throw new Error(`Failed to save count line (${response.status})`);
-  }
-  return response.json() as Promise<StockCountLine>;
 }
 
 export async function submitStockCountSession(
@@ -318,19 +268,9 @@ export async function rejectStockCountLine(
   lineId: string,
   reason: string,
 ): Promise<StockCountLine> {
-  const response = await tenantFetch(
-    tenantId,
-    `inventory/stock-counts/${sessionId}/lines/${lineId}/reject`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason }),
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`Failed to reject variance (${response.status})`);
-  }
-  return response.json() as Promise<StockCountLine>;
+  return financialRequest(tenantId, `inventory/stock-counts/${sessionId}/lines/${lineId}/reject`, {
+    method: "POST", body: { reason },
+  });
 }
 
 export async function approveStockCountLine(
@@ -338,26 +278,16 @@ export async function approveStockCountLine(
   sessionId: string,
   lineId: string,
 ): Promise<StockCountLine> {
-  const response = await tenantFetch(
-    tenantId,
-    `inventory/stock-counts/${sessionId}/lines/${lineId}/approve`,
-    { method: "POST" },
-  );
-  if (!response.ok) {
-    throw new Error(`Failed to approve variance (${response.status})`);
-  }
-  return response.json() as Promise<StockCountLine>;
+  return financialRequest(tenantId, `inventory/stock-counts/${sessionId}/lines/${lineId}/approve`, {
+    method: "POST",
+  });
 }
 
 export async function getStockCountSession(
   tenantId: string,
   sessionId: string,
 ): Promise<{ session: StockCountSession; lines: StockCountLine[] }> {
-  const response = await tenantFetch(tenantId, `inventory/stock-counts/${sessionId}`);
-  if (!response.ok) {
-    throw new Error(`Failed to load stock count (${response.status})`);
-  }
-  return response.json() as Promise<{ session: StockCountSession; lines: StockCountLine[] }>;
+  return financialRequest(tenantId, `inventory/stock-counts/${sessionId}`);
 }
 
 export async function receiveSerialUnit(

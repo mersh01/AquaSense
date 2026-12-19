@@ -16,6 +16,9 @@ public interface ServiceConnectionQueryApi {
 
     Optional<ServiceConnectionRef> findConnection(UUID tenantId, UUID serviceConnectionId);
 
+    /** Serialize decisions and device changes with service connection transfers. */
+    Optional<ServiceConnectionRef> lockConnection(UUID tenantId, UUID serviceConnectionId);
+
     Page<ServiceConnectionRef> listConnections(UUID tenantId, Pageable pageable, String status);
 
     List<CustomerConnectionRef> listConnectionsForCustomer(UUID tenantId, UUID customerId);

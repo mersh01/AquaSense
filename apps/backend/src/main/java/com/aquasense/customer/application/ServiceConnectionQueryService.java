@@ -8,6 +8,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
@@ -33,6 +34,14 @@ public class ServiceConnectionQueryService implements ServiceConnectionQueryApi 
                 connectionRepository.findByTenantIdAndId(tenantId, serviceConnectionId);
         return entity.map(e -> new ServiceConnectionRef(
                 e.getId(), e.getCustomerId(), e.getAccountId(), e.getOrganizationUnitId(), e.getStatus()));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ServiceConnectionRef> lockConnection(UUID tenantId, UUID serviceConnectionId) {
+        return connectionRepository.findLockedByTenantIdAndId(tenantId, serviceConnectionId)
+                .map(e -> new ServiceConnectionRef(
+                        e.getId(), e.getCustomerId(), e.getAccountId(), e.getOrganizationUnitId(), e.getStatus()));
     }
 
     @Override

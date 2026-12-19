@@ -1,9 +1,15 @@
 package com.aquasense.inventory;
 
 import com.aquasense.authorization.application.AuthorizationService;
+import com.aquasense.device.api.FieldInstallationApi;
+import com.aquasense.device.application.DeviceRegistryService;
 import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
+import com.aquasense.inventory.api.FieldStockApi;
+import com.aquasense.inventory.application.InventorySerialUnitService;
+import com.aquasense.inventory.application.StockMovementService;
 import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.aquasense.support.TenantTestAuthentication;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -13,14 +19,20 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -47,7 +59,15 @@ class InventorySerialDeviceLinkIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired private FieldStockApi fieldStock;
+    @Autowired private InventorySerialUnitService serials;
+    @Autowired private StockMovementService movements;
+    @Autowired private DeviceRegistryService devices;
+    @Autowired private FieldInstallationApi installations;
+
     private UUID tenantId;
+    private UUID levelId;
+    private UUID orgUnit;
     private UUID itemId;
     private UUID locationId;
 
@@ -59,10 +79,71 @@ class InventorySerialDeviceLinkIntegrationTest extends PostgresIntegrationTest {
         var admin = userIdentityService.findOrCreate("serial-link-admin", "srl@example.com", "Serial Admin");
         tenantMembershipService.grantMembership(tenantId, admin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
 
-        UUID levelId = createLevel("Utility", "UTILITY", 1);
-        UUID orgUnit = createUnit(levelId, "Store", "STORE");
+        levelId = createLevel("Utility", "UTILITY", 1);
+        orgUnit = createUnit(levelId, "Store", "STORE");
         locationId = createLocation(orgUnit, "Main", "MAIN");
         itemId = createItem("MTR-15-S", "15mm meter", true);
+    }
+
+    @Test
+    void prelinkLeavesStockAvailableUntilOneAuthorizedClaimAndDoesNotActivateDevice() throws Exception {
+        UUID other = createUnit(levelId, "Other", "OTHER");
+        UUID unitId;
+        UUID deviceId;
+        String serial = "SN-FIELD";
+        authenticate();
+        try {
+            deviceId = devices.registerDevice(SEED_MODEL_ID, serial, "meter/field", null).getId();
+            unitId = serials.receive(itemId, locationId, serial, "GRN").getId();
+            assertThat(fieldStock.available(orgUnit, null, 10)).isEmpty();
+            assertThatThrownBy(() -> fieldStock.claim(orgUnit, unitId, serial))
+                    .isInstanceOf(ResponseStatusException.class);
+        } finally {
+            clearAuthentication();
+        }
+        MvcResult linked = mockMvc.perform(post("/api/v1/inventory/serials/{id}/link-device", unitId)
+                        .param("issue", "false")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"deviceId\":\"" + deviceId + "\"}")
+                        .with(csrf()))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(objectMapper.readTree(linked.getResponse().getContentAsString()).get("status").asText())
+                .isEqualTo("IN_STOCK");
+        authenticate();
+        try {
+            assertThat(fieldStock.available(other, null, 10)).isEmpty();
+            assertThat(fieldStock.available(orgUnit, "not-matching", 10)).isEmpty();
+            assertThat(fieldStock.available(orgUnit, "field", 1)).containsExactly(
+                    new FieldStockApi.Meter(unitId, deviceId, serial, "AS-WM-100"));
+            assertThatThrownBy(() -> fieldStock.claim(other, unitId, serial))
+                    .hasMessageContaining("not found");
+            assertThatThrownBy(() -> fieldStock.claim(orgUnit, unitId, "sn-field"))
+                    .isInstanceOf(ResponseStatusException.class);
+            assertThat(fieldStock.claim(orgUnit, unitId, serial).deviceId()).isEqualTo(deviceId);
+            assertThatThrownBy(() -> fieldStock.claim(orgUnit, unitId, serial))
+                    .isInstanceOf(ResponseStatusException.class);
+            assertThat(fieldStock.available(orgUnit, null, 10)).isEmpty();
+            assertThat(movements.listMovements(itemId, locationId, "ISSUE", PageRequest.of(0, 10))
+                    .getTotalElements()).isOne();
+            assertThat(movements.listBalances(itemId, locationId, PageRequest.of(0, 10))
+                    .getContent().getFirst().getQuantityOnHand()).isZero();
+            installations.validateAvailable(deviceId, serial);
+        } finally {
+            clearAuthentication();
+        }
+    }
+
+    private void authenticate() {
+        TenantContext.setTenantId(tenantId);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated("serial-link-admin", null, List.of()));
+    }
+
+    private void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+        TenantContext.clear();
     }
 
     @Test

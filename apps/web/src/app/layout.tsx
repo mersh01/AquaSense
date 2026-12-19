@@ -18,6 +18,9 @@ export const metadata: Metadata = {
   description: "Multi-tenant National Smart Water Management ERP",
 };
 
+// The BFF reads the issuer at runtime; use the same mode even after a build is promoted.
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -28,7 +31,9 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <AquaSenseSessionProvider>{children}</AquaSenseSessionProvider>
+        <AquaSenseSessionProvider oidcEnabled={Boolean(process.env.AUTH_KEYCLOAK_ISSUER)}>
+          {children}
+        </AquaSenseSessionProvider>
       </body>
     </html>
   );

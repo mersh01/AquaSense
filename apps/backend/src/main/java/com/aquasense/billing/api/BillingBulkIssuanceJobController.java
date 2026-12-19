@@ -49,7 +49,7 @@ public class BillingBulkIssuanceJobController {
                     request.billingPeriodId(),
                     request.pageSize(),
                     request.maxConnections());
-            asyncExecutor.runJob(job.getId(), request.issueDate(), request.dueDate());
+            asyncExecutor.runJob(job.getTenantId(), job.getId(), request.issueDate(), request.dueDate());
             return BulkIssuanceJobResponse.from(job);
         }
         BillingBulkIssuanceJobEntity job = jobService.createAndRun(

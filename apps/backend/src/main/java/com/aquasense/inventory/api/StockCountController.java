@@ -4,6 +4,7 @@ import com.aquasense.inventory.application.StockCountManagementService;
 import com.aquasense.inventory.infrastructure.StockCountLineEntity;
 import com.aquasense.inventory.infrastructure.StockCountSessionEntity;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -98,7 +99,8 @@ public class StockCountController {
     public record CreateStockCountSessionRequest(@NotNull UUID stockLocationId) {}
 
     public record UpsertStockCountLineRequest(
-            @NotNull UUID inventoryItemId, @NotNull @PositiveOrZero BigDecimal countedQuantity) {}
+            @NotNull UUID inventoryItemId,
+            @NotNull @PositiveOrZero @Digits(integer = 16, fraction = 4) BigDecimal countedQuantity) {}
 
     public record StockCountSessionResponse(
             UUID id,

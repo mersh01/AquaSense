@@ -4,7 +4,6 @@
             "platform :: api",
             "identity :: api",
             "organization :: api",
-            "gis :: api",
             "shared"
         }
 )

@@ -379,6 +379,7 @@ Use decimal strings to preserve precision across Java, JavaScript, and mobile cl
   "currencyCode": "ETB"
 }
 Backend financial calculations must use BigDecimal.
+For existing v1 endpoints, send `Accept: application/vnd.aquasense.decimal+json, application/json;q=0.9` to request BigDecimal response values as plain decimal strings. Integer counts remain numbers. Default `application/json` retains numeric values for existing consumers. This negotiation does not change request JSON, CSV exports or stored values.
 10.3 Water Measurements
 Use explicit measurement units.
 {
@@ -789,6 +790,10 @@ Produce detailed result summaries.
 Generate audit records.
 Apply configurable workload limits.
 Large operations must run asynchronously.
+
+Customer import (`POST /api/v1/customers/import` for JSON and `POST /api/v1/customers/import/csv` for raw CSV) accepts up to 200 rows. Both require `customer.create`. If any parsed row includes a connection, the entire request also requires `connection.create`; missing permission returns 403 before any row is written. Empty connection columns do not require that permission. Existing organization scope checks still apply to each connection.
+
+After request validation and authorization, each row commits independently. `failedRowCount` counts unsuccessful rows (`submittedCount - successCount`); `errorCount` counts individual entries in `errors`, which may exceed `failedRowCount`. `rowIndex` is zero-based and excludes the CSV header.
 24. Asynchronous Job APIs
 Long-running operations should return HTTP 202 Accepted.
 Example:
@@ -833,6 +838,8 @@ POST   /api/v1/platform/tenants/{id}/suspend
 
 GET    /api/v1/tenant/settings
 PATCH  /api/v1/tenant/settings
+PATCH merges only supplied fields within each settings section. A supplied field replaces its value, including nested objects. Omitted fields are preserved. Null sections and tenant changes to `quotas` are rejected. Null quota limits mean unlimited.
+`general.paymentSandboxCallbackSecret` is write-only. Settings responses and tenant exports omit it. Deploy the backend before clients that send partial sections.
 25.2 Organization
 GET    /api/v1/organization-levels
 POST   /api/v1/organization-levels
@@ -944,6 +951,7 @@ POST   /api/v1/payments/{id}/allocations
 POST   /api/v1/payments/{id}/reconcile
 POST   /api/v1/payments/{id}/refunds
 Payment status must be determined through verified financial workflows.
+Provider statement matching compares settled payments by tenant, provider, reference, currency and amount. Statement currency defaults to the utility currency when omitted. Supply a three-letter code and a positive amount with at most two fractional digits. A different currency produces `CURRENCY_MISMATCH` without linking the payment or converting funds; the internal payment remains unmatched in the covered period. Unmatched payments include `currencyCode`.
 25.10 Inventory
 GET    /api/v1/inventory-items
 POST   /api/v1/inventory-items
@@ -956,6 +964,13 @@ GET    /api/v1/stock-movements
 POST   /api/v1/stock-movements
 
 POST   /api/v1/stock-transfers
+
+Implemented inventory count routes:
+POST   /api/v1/inventory/stock-counts/{sessionId}/lines
+POST   /api/v1/inventory/stock-counts/{sessionId}/submit
+
+Stock counts accept zero or positive quantities. Movements require positive quantities. Both accept at most 16 integer digits and 4 fractional digits; excess precision returns 400.
+Submitting a non-empty count closes it immediately if every line matches. Differences require independent review. A manager authorized for the stock location can resubmit a previously submitted all-match count to close it without changing `submittedAt` or posting a movement. Pending or reviewed variances cannot be bypassed by resubmission.
 25.11 Maintenance
 GET    /api/v1/maintenance-requests
 POST   /api/v1/maintenance-requests

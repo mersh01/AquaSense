@@ -53,7 +53,7 @@ public class WorkOrderSiteLocationService implements WorkOrderLocationApi {
         validatePointCoordinates(latitude, longitude);
         UUID tenantId = TenantContext.requireTenantId();
         var workOrder = workOrderRepository
-                .findByTenantIdAndId(tenantId, workOrderId)
+                .findLockedByTenantIdAndId(tenantId, workOrderId)
                 .orElseThrow(() -> new WorkOrderNotFoundException(workOrderId));
         workOrder.setSiteLatitude(latitude);
         workOrder.setSiteLongitude(longitude);

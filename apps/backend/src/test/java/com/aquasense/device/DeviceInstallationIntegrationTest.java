@@ -1,9 +1,13 @@
 package com.aquasense.device;
 
 import com.aquasense.authorization.application.AuthorizationService;
+import com.aquasense.device.api.FieldInstallationApi;
+import com.aquasense.device.application.DeviceInstallationManagementService;
+import com.aquasense.device.application.DeviceRegistryService;
 import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.aquasense.support.TenantTestAuthentication;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -14,13 +18,19 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -46,6 +56,10 @@ class DeviceInstallationIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired private DeviceRegistryService devices;
+    @Autowired private FieldInstallationApi field;
+    @Autowired private DeviceInstallationManagementService history;
 
     private UUID tenantId;
     private UUID connectionId;
@@ -160,6 +174,48 @@ class DeviceInstallationIntegrationTest extends PostgresIntegrationTest {
                 .andReturn();
         deviceId = UUID.fromString(
                 objectMapper.readTree(device.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    @Test
+    void fieldInstallationChecksExpectedMeterAndRollsBackRemovalWhenGpsFails() {
+        TenantContext.setTenantId(tenantId);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated("install-admin-9101", null, List.of()));
+        try {
+            assertThat(field.activeDevice(connectionId)).isNull();
+            field.validateAvailable(deviceId, "SN-INST-1");
+            assertThatThrownBy(() -> field.validateAvailable(deviceId, "wrong"))
+                    .isInstanceOf(ResponseStatusException.class);
+            assertThat(field.activeDevice(connectionId)).isNull();
+            field.install(connectionId, deviceId, "SN-INST-1", null, "First",
+                    BigDecimal.ONE, BigDecimal.ZERO, null);
+            assertThatThrownBy(() -> field.validateAvailable(deviceId, "SN-INST-1"))
+                    .isInstanceOf(ResponseStatusException.class);
+            UUID replacement = devices.registerDevice(SEED_MODEL_ID, "SN-INST-2", "mqtt/inst/2", null).getId();
+            assertThatThrownBy(() -> field.install(connectionId, replacement, "SN-INST-2", null,
+                    "Stale", BigDecimal.ONE, BigDecimal.ZERO, null)).isInstanceOf(ResponseStatusException.class);
+            assertThatThrownBy(() -> field.install(connectionId, replacement, "SN-INST-2", UUID.randomUUID(),
+                    "Wrong", BigDecimal.ONE, BigDecimal.ZERO, null)).isInstanceOf(ResponseStatusException.class);
+            assertThatThrownBy(() -> field.install(connectionId, replacement, "SN-INST-2", deviceId,
+                    "Invalid GPS", BigDecimal.valueOf(91), BigDecimal.ZERO, null))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(field.activeDevice(connectionId)).isEqualTo(deviceId);
+            assertThat(history.listForServiceConnection(connectionId)).hasSize(1);
+            field.install(connectionId, replacement, "SN-INST-2", deviceId, "Replacement",
+                    BigDecimal.TEN, BigDecimal.ONE, BigDecimal.valueOf(3));
+            assertThat(field.activeDevice(connectionId)).isEqualTo(replacement);
+            var old = history.listForDevice(deviceId).getFirst();
+            assertThat(old.getInstallationStatus()).isEqualTo("REMOVED");
+            assertThat(old.getNotes()).isEqualTo("First");
+            var installed = devices.getDevice(replacement);
+            assertThat(installed.getStatus()).isEqualTo("ACTIVE");
+            assertThat(installed.getInstallLocationSource()).isEqualTo("GPS");
+            assertThat(installed.getInstallLatitude()).isEqualByComparingTo("10");
+            assertThat(installed.getInstallLocationAccuracyMeters()).isEqualByComparingTo("3");
+        } finally {
+            SecurityContextHolder.clearContext();
+            TenantContext.clear();
+        }
     }
 
     @Test

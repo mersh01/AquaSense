@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 export type ConfirmationDialogProps = {
   open: boolean;
@@ -13,6 +13,7 @@ export type ConfirmationDialogProps = {
   reasonLabel?: string;
   reasonPlaceholder?: string;
   busy?: boolean;
+  error?: string;
   onCancel: () => void;
   onConfirm: (reason?: string) => void;
 };
@@ -28,28 +29,36 @@ export function ConfirmationDialog({
   reasonLabel = "Reason / notes",
   reasonPlaceholder = "Enter reason...",
   busy = false,
+  error,
   onCancel,
   onConfirm,
 }: ConfirmationDialogProps) {
   const [reason, setReason] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const reasonId = useId();
+
+  useEffect(() => {
+    if (open) dialog.current?.showModal?.();
+    else setReason("");
+  }, [open]);
 
   if (!open) return null;
 
   const canConfirm = !busy && (!requireReason || reason.trim().length > 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
-      >
+    <dialog ref={dialog} aria-label={title} onCancel={(event) => {
+      event.preventDefault();
+      if (!busy) onCancel();
+    }} className="w-[min(28rem,92vw)] rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
         <h3 className="text-base font-semibold text-slate-900">{title}</h3>
         <p className="mt-1.5 text-sm text-slate-600">{description}</p>
+        {error && <p role="alert" className="mt-2 text-sm text-rose-800">{error}</p>}
         {requireReason ? (
           <div className="mt-3">
-            <label className="block text-xs font-medium text-slate-700">{reasonLabel}</label>
+            <label htmlFor={reasonId} className="block text-xs font-medium text-slate-700">{reasonLabel}</label>
             <textarea
+              id={reasonId}
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
@@ -80,8 +89,7 @@ export function ConfirmationDialog({
             {busy ? "Processing..." : confirmLabel}
           </button>
         </div>
-      </div>
-    </div>
+    </dialog>
   );
 }
 

@@ -1,4 +1,4 @@
-const TENANT_HEADER = "x-tenant-id";
+import { tenantFetch } from "./http";
 
 export type MeterReading = {
   id: string;
@@ -58,16 +58,6 @@ export type PagedMeterReadings = {
   totalElements: number;
   totalPages: number;
 };
-
-async function tenantFetch(
-  tenantId: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set(TENANT_HEADER, tenantId);
-  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
-}
 
 export async function listMeterReadings(
   tenantId: string,

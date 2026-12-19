@@ -4,6 +4,7 @@ import com.aquasense.inventory.application.StockMovementService;
 import com.aquasense.inventory.infrastructure.StockBalanceEntity;
 import com.aquasense.inventory.infrastructure.StockMovementEntity;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -130,7 +131,7 @@ public class StockMovementController {
     public record QuantityMovementRequest(
             @NotNull UUID inventoryItemId,
             @NotNull UUID stockLocationId,
-            @NotNull @Positive BigDecimal quantity,
+            @NotNull @Positive @Digits(integer = 16, fraction = 4) BigDecimal quantity,
             @Size(max = 150) String referenceNumber,
             @Size(max = 2000) String notes) {}
 
@@ -138,14 +139,14 @@ public class StockMovementController {
             @NotNull UUID inventoryItemId,
             @NotNull UUID fromLocationId,
             @NotNull UUID toLocationId,
-            @NotNull @Positive BigDecimal quantity,
+            @NotNull @Positive @Digits(integer = 16, fraction = 4) BigDecimal quantity,
             @Size(max = 150) String referenceNumber,
             @Size(max = 2000) String notes) {}
 
     public record AdjustmentMovementRequest(
             @NotNull UUID inventoryItemId,
             @NotNull UUID stockLocationId,
-            @NotNull @Positive BigDecimal quantity,
+            @NotNull @Positive @Digits(integer = 16, fraction = 4) BigDecimal quantity,
             boolean increase,
             @Size(max = 150) String referenceNumber,
             @Size(max = 2000) String notes) {}

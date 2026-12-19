@@ -68,15 +68,32 @@ public class WorkOrderManagementService {
         if (organizationUnitId != null) {
             assertOrgReadable(tenantId, organizationUnitId);
         }
+        UUID userId = maintenanceAccessContext.requireUserId(tenantId);
+        if (technicianAssignmentService.restrictToAssignments(tenantId, userId)) {
+            technicianAssignmentService.requireFieldUser(tenantId);
+            if (assignedTo != null && !assignedTo.equals(userId)) {
+                return Page.empty(pageable);
+            }
+            List<UUID> units = technicianAssignmentService.fieldUnits(tenantId, userId).stream()
+                    .filter(unit -> organizationUnitId == null || unit.equals(organizationUnitId))
+                    .toList();
+            if (units.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            return workOrderRepository.assignedOrders(tenantId, userId, units, status, pageable)
+                    .map(WorkOrderRepository.Assignment::getWorkOrder);
+        }
         return workOrderRepository.search(tenantId, status, assignedTo, organizationUnitId, pageable);
     }
 
     @Transactional(readOnly = true)
     public WorkOrderEntity get(UUID workOrderId) {
         UUID tenantId = TenantContext.requireTenantId();
-        WorkOrderEntity entity = workOrderRepository
-                .findByTenantIdAndId(tenantId, workOrderId)
-                .orElseThrow(() -> new WorkOrderNotFoundException(workOrderId));
+        UUID userId = maintenanceAccessContext.requireUserId(tenantId);
+        WorkOrderEntity entity = technicianAssignmentService.restrictToAssignments(tenantId, userId)
+                ? technicianAssignmentService.requireFieldOrder(workOrderId, false)
+                : workOrderRepository.findByTenantIdAndId(tenantId, workOrderId)
+                        .orElseThrow(() -> new WorkOrderNotFoundException(workOrderId));
         assertOrgReadable(tenantId, entity.getOrganizationUnitId());
         return entity;
     }
@@ -137,13 +154,12 @@ public class WorkOrderManagementService {
     @Transactional
     public WorkOrderEntity assignTechnician(
             UUID workOrderId, UUID assignedTo, Instant scheduledAt, String notes) {
-        WorkOrderEntity workOrder = get(workOrderId);
+        WorkOrderEntity workOrder = lockForManagement(workOrderId);
         UUID tenantId = TenantContext.requireTenantId();
-        UUID userId = maintenanceAccessContext.requireUserId(tenantId);
-        unitAccessEvaluator.assertCanManage(userId, tenantId, workOrder.getOrganizationUnitId());
         technicianAssignmentService.assertAssignableTechnician(
                 tenantId, assignedTo, workOrder.getOrganizationUnitId());
         String previousStatus = workOrder.getStatus();
+        UUID previousAssignee = workOrder.getAssignedTo();
         workOrder.setAssignedTo(assignedTo);
         if (scheduledAt != null) {
             workOrder.setScheduledAt(scheduledAt);
@@ -154,9 +170,9 @@ public class WorkOrderManagementService {
         if (WorkOrderEntity.STATUS_SCHEDULED.equals(previousStatus)) {
             workOrder.setStatus(WorkOrderEntity.STATUS_ASSIGNED);
         }
-        WorkOrderEntity saved = workOrderRepository.save(workOrder);
-        if (WorkOrderEntity.STATUS_SCHEDULED.equals(previousStatus)) {
-            recordStatusChange(saved, previousStatus, WorkOrderEntity.STATUS_ASSIGNED, notes);
+        WorkOrderEntity saved = workOrderRepository.saveAndFlush(workOrder);
+        if (!assignedTo.equals(previousAssignee) || !previousStatus.equals(saved.getStatus())) {
+            recordStatusChange(saved, previousStatus, saved.getStatus(), notes);
         }
         return saved;
     }
@@ -166,10 +182,39 @@ public class WorkOrderManagementService {
         if (!ALLOWED_TRANSITIONS.contains(newStatus)) {
             throw new IllegalArgumentException("Invalid work order status: " + newStatus);
         }
-        WorkOrderEntity workOrder = get(workOrderId);
+        return changeStatus(lockForManagement(workOrderId), newStatus, notes);
+    }
+
+    private WorkOrderEntity lockForManagement(UUID workOrderId) {
         UUID tenantId = TenantContext.requireTenantId();
+        WorkOrderEntity workOrder = workOrderRepository.findLockedByTenantIdAndId(tenantId, workOrderId)
+                .orElseThrow(() -> new WorkOrderNotFoundException(workOrderId));
+        assertOrgReadable(tenantId, workOrder.getOrganizationUnitId());
         UUID userId = maintenanceAccessContext.requireUserId(tenantId);
         unitAccessEvaluator.assertCanManage(userId, tenantId, workOrder.getOrganizationUnitId());
+        return workOrder;
+    }
+
+    void applyFieldAction(AssignedWorkOrderService.LockedAssignment assignment,
+                          AssignedWorkOrderService.Action action, String notes) {
+        WorkOrderEntity order = assignment.order();
+        switch (action) {
+            case START -> changeStatus(order, WorkOrderEntity.STATUS_IN_PROGRESS, notes);
+            case COMPLETE -> changeStatus(order, WorkOrderEntity.STATUS_COMPLETED, notes);
+            case ACCEPT, NOTE -> {
+                if (action == AssignedWorkOrderService.Action.ACCEPT) {
+                    order.accept();
+                }
+                if (notes != null) {
+                    order.setNotes(notes);
+                }
+                order.touch();
+                recordStatusChange(order, order.getStatus(), order.getStatus(), notes);
+            }
+        }
+    }
+
+    private WorkOrderEntity changeStatus(WorkOrderEntity workOrder, String newStatus, String notes) {
         String previous = workOrder.getStatus();
         if (previous.equals(newStatus)) {
             return workOrder;

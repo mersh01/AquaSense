@@ -1,5 +1,6 @@
 package com.aquasense.identity;
 
+import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.identity.infrastructure.UserRepository;
 import com.aquasense.support.PostgresIntegrationTest;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,11 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -32,6 +38,9 @@ class OidcUserProvisioningIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private UserIdentityService userIdentityService;
 
     @TestConfiguration
     static class OidcJwtDecoderTestConfig {
@@ -58,5 +67,26 @@ class OidcUserProvisioningIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk());
 
         assertThat(userRepository.findByIdentityProviderId(SUBJECT)).isPresent();
+    }
+
+    @Test
+    void concurrentFirstRequestsResolveTheSameProfile() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        Jwt jwt = Jwt.withTokenValue("fixture").header("alg", "RS256")
+                .subject(subject).claim("name", "New operator").build();
+        CyclicBarrier start = new CyclicBarrier(2);
+        Callable<UUID> firstRequest = () -> {
+            start.await(10, TimeUnit.SECONDS);
+            return userIdentityService.syncFromJwt(jwt).getId();
+        };
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(firstRequest);
+            var second = executor.submit(firstRequest);
+            UUID id = first.get(20, TimeUnit.SECONDS);
+            assertThat(second.get(20, TimeUnit.SECONDS)).isEqualTo(id);
+            var user = userRepository.findByIdentityProviderId(subject).orElseThrow();
+            assertThat(user.getId()).isEqualTo(id);
+            assertThat(user.getFullName()).isEqualTo("New operator");
+        }
     }
 }

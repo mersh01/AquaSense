@@ -22,6 +22,21 @@ const mockedUseActiveTenantId = vi.mocked(useActiveTenantId);
 const mockedUseTenantPermissions = vi.mocked(useTenantPermissions);
 
 describe("SidebarNav", () => {
+  it("includes specialist modules for request-only, schedule-only and tariff readers", () => {
+    const codes: string[] = [Permission.portalRequestSelfRead, Permission.maintenanceScheduleRead, Permission.tariffRead];
+    mockedUseActiveTenantId.mockReturnValue("tenant-1");
+    mockedUseTenantPermissions.mockReturnValue({
+      permissionCodes: codes, isLoading: false, isError: false, isFallback: false, authDenied: false, error: null,
+      can: (code) => codes.includes(code),
+      canAny: (...permissions) => permissions.some((code) => codes.includes(code)),
+    });
+    render(<SidebarNav />);
+    for (const name of ["Customer Portal", "Maintenance", "Billing & Tariffs"]) {
+      expect(screen.getByRole("link", { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("link", { name: "Platform Tenants" })).toBeNull();
+  });
+
   it("shows only permitted navigation items once permissions load", () => {
     mockedUseActiveTenantId.mockReturnValue("tenant-1");
     mockedUseTenantPermissions.mockReturnValue({

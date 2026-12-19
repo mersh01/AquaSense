@@ -1,8 +1,12 @@
 package com.aquasense.file.application;
 
+import com.aquasense.file.api.FieldPhotoApi;
 import com.aquasense.file.infrastructure.StoredFileEntity;
 import com.aquasense.file.infrastructure.StoredFileRepository;
 import com.aquasense.shared.tenant.TenantContext;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.core.io.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -17,7 +21,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
-public class StoredFileManagementService {
+public class StoredFileManagementService implements FieldPhotoApi {
 
     public static final String STORAGE_URI_PREFIX = "aquasense-file://";
 
@@ -87,6 +91,33 @@ public class StoredFileManagementService {
         StoredFileEntity entity = requireFile(fileId);
         InputStream stream = objectStorageBackend.openObject(entity.getStorageKey());
         return new FileDownload(entity.getContentType(), entity.getOriginalFilename(), stream);
+    }
+
+    @Override
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(readOnly = true)
+    public void requireOwned(UUID fileId, UUID userId) {
+        StoredFileEntity image = requireImage(fileId);
+        if (userId == null || !userId.equals(image.getUploadedBy())) {
+            throw new StoredFileNotFoundException();
+        }
+    }
+
+    @Override
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(readOnly = true)
+    public Resource open(UUID fileId) {
+        StoredFileEntity image = requireImage(fileId);
+        return new InputStreamResource(objectStorageBackend.openObject(image.getStorageKey()));
+    }
+
+    private StoredFileEntity requireImage(UUID fileId) {
+        StoredFileEntity image = requireFile(fileId);
+        if (!TenantContext.requireTenantId().equals(image.getTenantId())
+                || image.getContentType() == null || !ALLOWED_CONTENT_TYPES.contains(image.getContentType())) {
+            throw new StoredFileNotFoundException();
+        }
+        return image;
     }
 
     @Transactional(readOnly = true)

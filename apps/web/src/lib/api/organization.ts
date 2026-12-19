@@ -1,3 +1,5 @@
+import { tenantRequest } from "./http";
+
 export type OrganizationLevel = {
   id: string;
   name: string;
@@ -15,40 +17,16 @@ export type OrganizationUnit = {
   status: string;
 };
 
-const TENANT_HEADER = "x-tenant-id";
-
-async function tenantFetch(
-  tenantId: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set(TENANT_HEADER, tenantId);
-  return fetch(`/api/backend/${path}`, {
-    ...init,
-    headers,
-    cache: "no-store",
-  });
-}
-
 export async function listOrganizationLevels(
   tenantId: string,
 ): Promise<OrganizationLevel[]> {
-  const response = await tenantFetch(tenantId, "organization-levels");
-  if (!response.ok) {
-    throw new Error(`Failed to load organization levels (${response.status})`);
-  }
-  return response.json() as Promise<OrganizationLevel[]>;
+  return tenantRequest(tenantId, "organization-levels");
 }
 
 export async function listOrganizationUnits(
   tenantId: string,
 ): Promise<OrganizationUnit[]> {
-  const response = await tenantFetch(tenantId, "organization-units");
-  if (!response.ok) {
-    throw new Error(`Failed to load organization units (${response.status})`);
-  }
-  return response.json() as Promise<OrganizationUnit[]>;
+  return tenantRequest(tenantId, "organization-units");
 }
 
 export type CreateOrganizationLevelInput = {
@@ -62,15 +40,10 @@ export async function createOrganizationLevel(
   tenantId: string,
   input: CreateOrganizationLevelInput,
 ): Promise<OrganizationLevel> {
-  const response = await tenantFetch(tenantId, "organization-levels", {
+  return tenantRequest(tenantId, "organization-levels", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
-  if (!response.ok) {
-    throw new Error(`Failed to create organization level (${response.status})`);
-  }
-  return response.json() as Promise<OrganizationLevel>;
 }
 
 export type CreateOrganizationUnitInput = {
@@ -85,13 +58,23 @@ export async function createOrganizationUnit(
   tenantId: string,
   input: CreateOrganizationUnitInput,
 ): Promise<OrganizationUnit> {
-  const response = await tenantFetch(tenantId, "organization-units", {
+  return tenantRequest(tenantId, "organization-units", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
-  if (!response.ok) {
-    throw new Error(`Failed to create organization unit (${response.status})`);
-  }
-  return response.json() as Promise<OrganizationUnit>;
+}
+
+export function moveOrganizationUnit(tenantId: string, id: string, newParentId: string) {
+  return tenantRequest<OrganizationUnit>(tenantId, `organization-units/${encodeURIComponent(id)}/move`, {
+    method: "POST",
+    body: JSON.stringify({ newParentId }),
+  });
+}
+
+export function updateOrganizationUnit(tenantId: string, id: string,
+  changes: Pick<OrganizationUnit, "name" | "description" | "status">) {
+  return tenantRequest<OrganizationUnit>(tenantId, `organization-units/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
 }

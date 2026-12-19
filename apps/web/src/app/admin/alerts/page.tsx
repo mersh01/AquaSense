@@ -6,6 +6,8 @@ import {
   DataTable,
   DetailDrawer,
   DynamicForm,
+  ErrorAlert,
+  PageHeader,
   StatisticsCard,
   StatusBadge,
   type DynamicFieldConfig,
@@ -21,12 +23,14 @@ import {
   type AlertHistoryEntry,
   type OperationalAlert,
 } from "@/lib/api/alerts";
-import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
+import { TenantAccess } from "@/components/shared/tenant-access";
+import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { BellRing, Plus } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { z } from "zod";
 
@@ -39,11 +43,21 @@ const raiseAlertSchema = z.object({
 });
 
 export default function AlertsAdminPage() {
-  const tenantId = useActiveTenantId();
+  const params = useSearchParams();
+  const status = params.get("status") === "OPEN" ? "OPEN" : "";
+  return (
+    <TenantAccess permission={Permission.alertRead}>
+      {(id) => <Alerts key={status} tenantId={id} initialStatus={status} />}
+    </TenantAccess>
+  );
+}
+
+function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: string }) {
   const { can } = useTenantPermissions(tenantId);
   const queryClient = useQueryClient();
 
-  const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(0);
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [severityFilter, setSeverityFilter] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [resolveTarget, setResolveTarget] = useState<OperationalAlert | null>(null);
@@ -53,21 +67,27 @@ export default function AlertsAdminPage() {
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const canRead = !tenantId || can(Permission.alertRead);
   const canCreate = can(Permission.alertCreate);
   const canManage = can(Permission.alertManage);
 
   const alertsQuery = useQuery({
-    queryKey: ["alerts", tenantId, statusFilter, severityFilter],
-    queryFn: () => listAlerts(tenantId!, statusFilter, severityFilter, 0, 100),
-    enabled: Boolean(tenantId) && canRead,
+    queryKey: ["alerts", tenantId, statusFilter, severityFilter, page],
+    queryFn: () => listAlerts(tenantId, statusFilter, severityFilter, page, 20),
+    retry: false,
   });
 
   const alerts = alertsQuery.data?.content ?? [];
 
+  async function refreshAlerts() {
+    setError(null);
+    await Promise.all(["alerts", "open-alerts-bell", "dashboard-indicators", "national-indicators"].map(
+      (key) => queryClient.invalidateQueries({ queryKey: [key, tenantId] }),
+    ));
+  }
+
   const raiseMutation = useMutation({
     mutationFn: (values: z.infer<typeof raiseAlertSchema>) =>
-      raiseAlert(tenantId!, {
+      raiseAlert(tenantId, {
         alertType: values.alertType,
         severity: values.severity,
         title: values.title,
@@ -76,37 +96,32 @@ export default function AlertsAdminPage() {
       }),
     onSuccess: async () => {
       setCreateOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ["alerts", tenantId] });
-      await queryClient.invalidateQueries({ queryKey: ["open-alerts-bell", tenantId] });
+      await refreshAlerts();
     },
   });
 
   const ackMutation = useMutation({
-    mutationFn: (id: string) => acknowledgeAlert(tenantId!, id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["alerts", tenantId] });
-      await queryClient.invalidateQueries({ queryKey: ["open-alerts-bell", tenantId] });
-    },
+    mutationFn: (id: string) => acknowledgeAlert(tenantId, id),
+    onSuccess: refreshAlerts,
+    onError: () => setError("Could not acknowledge the alert."),
   });
 
   const escalateMutation = useMutation({
-    mutationFn: (id: string) => escalateAlert(tenantId!, id, "Escalated by operator"),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["alerts", tenantId] });
-    },
+    mutationFn: (id: string) => escalateAlert(tenantId, id, "Escalated by operator"),
+    onSuccess: refreshAlerts,
+    onError: () => setError("Could not escalate the alert."),
   });
 
   const resolveMutation = useMutation({
-    mutationFn: ({ id, notes }: { id: string; notes: string }) => resolveAlert(tenantId!, id, notes),
+    mutationFn: ({ id, notes }: { id: string; notes: string }) => resolveAlert(tenantId, id, notes),
     onSuccess: async () => {
       setResolveTarget(null);
-      await queryClient.invalidateQueries({ queryKey: ["alerts", tenantId] });
-      await queryClient.invalidateQueries({ queryKey: ["open-alerts-bell", tenantId] });
+      await refreshAlerts();
     },
   });
 
   async function openHistory(alert: OperationalAlert) {
-    if (!tenantId) return;
+    setError(null);
     try {
       const entries = await getAlertHistory(tenantId, alert.id);
       setHistoryDrawer({ alert, entries });
@@ -166,6 +181,7 @@ export default function AlertsAdminPage() {
                   <button
                     type="button"
                     onClick={() => ackMutation.mutate(alert.id)}
+                    disabled={ackMutation.isPending || escalateMutation.isPending}
                     className="text-amber-700 hover:underline"
                   >
                     Acknowledge
@@ -175,6 +191,7 @@ export default function AlertsAdminPage() {
                   <button
                     type="button"
                     onClick={() => escalateMutation.mutate(alert.id)}
+                    disabled={ackMutation.isPending || escalateMutation.isPending}
                     className="text-rose-700 hover:underline"
                   >
                     Escalate
@@ -240,16 +257,10 @@ export default function AlertsAdminPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Operational Alerts
-          </h1>
-          <p className="text-sm text-slate-600">
-            Deduplicated telemetry, leak, and operational exceptions with full lifecycle history.
-          </p>
-        </div>
-        {tenantId && canCreate ? (
+      <PageHeader
+        title="Operational Alerts"
+        description="Review telemetry, leak and operational alerts, then track how each was handled."
+        actions={canCreate && (
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
@@ -258,47 +269,44 @@ export default function AlertsAdminPage() {
             <Plus className="h-4 w-4" />
             Raise Alert
           </button>
-        ) : null}
-      </div>
+        )}
+      />
 
-      {!tenantId ? (
-        <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Select a tenant in the header to view operational alerts.
-        </p>
-      ) : null}
-
-      {error ? <p className="text-sm text-rose-700">{error}</p> : null}
-
-      {tenantId && canRead ? (
-        <>
+      <ErrorAlert message={error} />
+      {alertsQuery.isError && <ErrorAlert message="Could not load alerts." onRetry={() => void alertsQuery.refetch()} />}
+      {alertsQuery.isSuccess && (
           <div className="grid gap-4 sm:grid-cols-3">
             <StatisticsCard
-              label="Total Shown"
-              value={alerts.length}
+              label="Matching alerts"
+              value={alertsQuery.data.totalElements}
               icon={<BellRing className="h-4 w-4" />}
             />
             <StatisticsCard
-              label="Open"
+              label="Open on this page"
               value={alerts.filter((a) => a.status === "OPEN").length}
               tone="amber"
             />
             <StatisticsCard
-              label="Critical / High"
+              label="Critical / high on this page"
               value={alerts.filter((a) => a.severity === "CRITICAL" || a.severity === "HIGH").length}
               tone="rose"
             />
           </div>
-
+      )}
           <DataTable
-            data={alerts}
+            data={alertsQuery.isError ? [] : alerts}
             columns={columns}
             loading={alertsQuery.isLoading}
-            searchPlaceholder="Filter alerts..."
+            serverPage={{ index: page, count: alertsQuery.data?.totalPages ?? 0, total: alertsQuery.data?.totalElements ?? 0, onChange: setPage }}
+            pageSize={20}
+            emptyMessage={alertsQuery.isError ? "Results unavailable." : "No matching alerts."}
+            searchable
             toolbarExtra={
               <>
                 <select
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  aria-label="Alert status"
+                  onChange={(e) => { setPage(0); setStatusFilter(e.target.value); }}
                   className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                 >
                   <option value="">All statuses</option>
@@ -309,7 +317,8 @@ export default function AlertsAdminPage() {
                 </select>
                 <select
                   value={severityFilter}
-                  onChange={(e) => setSeverityFilter(e.target.value)}
+                  aria-label="Alert severity"
+                  onChange={(e) => { setPage(0); setSeverityFilter(e.target.value); }}
                   className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                 >
                   <option value="">All severities</option>
@@ -321,11 +330,9 @@ export default function AlertsAdminPage() {
               </>
             }
           />
-        </>
-      ) : null}
 
       <DetailDrawer
-        open={createOpen}
+        open={canCreate && createOpen}
         title="Raise Operational Alert"
         onClose={() => setCreateOpen(false)}
       >
@@ -334,7 +341,7 @@ export default function AlertsAdminPage() {
           fields={raiseFields}
           defaultValues={{ alertType: "POTENTIAL_LEAK", severity: "HIGH" }}
           onSubmit={async (values) => {
-            await raiseMutation.mutateAsync(values);
+            await raiseMutation.mutateAsync(values).catch(() => undefined);
           }}
           busy={raiseMutation.isPending}
           error={raiseMutation.error?.message ?? null}
@@ -352,14 +359,16 @@ export default function AlertsAdminPage() {
       </DetailDrawer>
 
       <ConfirmationDialog
-        open={Boolean(resolveTarget)}
+        key={resolveTarget?.id}
+        open={canManage && Boolean(resolveTarget)}
+        error={resolveMutation.error?.message}
         title="Resolve Alert"
         description={`Mark "${resolveTarget?.title ?? ""}" as resolved.`}
         confirmLabel="Resolve"
         requireReason
         reasonLabel="Resolution notes"
         busy={resolveMutation.isPending}
-        onCancel={() => setResolveTarget(null)}
+        onCancel={() => { resolveMutation.reset(); setResolveTarget(null); }}
         onConfirm={(notes) => {
           if (resolveTarget && notes) {
             resolveMutation.mutate({ id: resolveTarget.id, notes });

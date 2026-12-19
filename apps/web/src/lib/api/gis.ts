@@ -1,14 +1,4 @@
-const TENANT_HEADER = "x-tenant-id";
-
-async function tenantFetch(
-  tenantId: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set(TENANT_HEADER, tenantId);
-  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
-}
+import { tenantFetch } from "./http";
 
 export type GeographicAsset = {
   id: string;
@@ -41,14 +31,19 @@ type Paged<T> = {
   totalPages: number;
 };
 
+export type BoundingBox = { minLat: number; maxLat: number; minLon: number; maxLon: number };
+
 export async function listGeographicAssets(
   tenantId: string,
-  params?: { organizationUnitId?: string; page?: number; size?: number },
+  params?: { organizationUnitId?: string; page?: number; size?: number; bounds?: BoundingBox },
 ): Promise<Paged<GeographicAsset>> {
   const q = new URLSearchParams();
   q.set("page", String(params?.page ?? 0));
   q.set("size", String(params?.size ?? 50));
   if (params?.organizationUnitId) q.set("organizationUnitId", params.organizationUnitId);
+  if (params?.bounds) {
+    for (const [key, value] of Object.entries(params.bounds)) q.set(key, String(value));
+  }
   const res = await tenantFetch(tenantId, `gis/assets?${q}`);
   if (!res.ok) throw new Error(`Failed to load geographic assets (${res.status})`);
   return res.json();

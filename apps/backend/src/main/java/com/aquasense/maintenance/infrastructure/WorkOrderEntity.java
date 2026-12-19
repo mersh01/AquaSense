@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -42,6 +43,9 @@ public class WorkOrderEntity {
     @Column(name = "scheduled_at")
     private Instant scheduledAt;
 
+    @Column(name = "accepted_at")
+    private Instant acceptedAt;
+
     @Column(name = "completed_at")
     private Instant completedAt;
 
@@ -68,7 +72,7 @@ public class WorkOrderEntity {
 
     @PrePersist
     void onCreate() {
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         if (id == null) {
             id = UUID.randomUUID();
         }
@@ -76,9 +80,11 @@ public class WorkOrderEntity {
         updatedAt = now;
     }
 
+    /** PostgreSQL timestamps have microsecond precision. Evidence-only changes also need a new version. */
     @PreUpdate
-    void onUpdate() {
-        updatedAt = Instant.now();
+    public void touch() {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        updatedAt = now.isAfter(updatedAt) ? now : updatedAt.plus(1, ChronoUnit.MICROS);
     }
 
     public UUID getId() {
@@ -106,7 +112,18 @@ public class WorkOrderEntity {
     }
 
     public void setAssignedTo(UUID assignedTo) {
+        if (!java.util.Objects.equals(this.assignedTo, assignedTo)) {
+            acceptedAt = null;
+        }
         this.assignedTo = assignedTo;
+    }
+
+    public Instant getAcceptedAt() {
+        return acceptedAt;
+    }
+
+    public void accept() {
+        acceptedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
 
     public UUID getOrganizationUnitId() {

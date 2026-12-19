@@ -1,99 +1,51 @@
 "use client";
 
-import { StatusBadge } from "@/components/shared/status-badge";
-import { listAlerts, type OperationalAlert } from "@/lib/api/alerts";
-import { useActiveTenantId } from "@/lib/hooks/use-tenant";
-import { formatDateTime } from "@/lib/utils";
-import { useQuery } from "@tanstack/react-query";
+import { OpenAlerts, useOpenAlerts } from "@/features/monitoring/open-alerts";
+import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
+import { Permission } from "@/lib/permissions";
 import { Bell } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 export function NotificationCenter() {
-  const [open, setOpen] = useState(false);
   const tenantId = useActiveTenantId();
+  const { can } = useTenantPermissions(tenantId);
+  if (!tenantId || !can(Permission.alertRead)) return null;
+  return <AlertBell key={tenantId} tenantId={tenantId} />;
+}
+
+function AlertBell({ tenantId }: { tenantId: string }) {
+  const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-
-  const alertsQuery = useQuery({
-    queryKey: ["open-alerts-bell", tenantId],
-    queryFn: () => listAlerts(tenantId!, "OPEN", "", 0, 5),
-    enabled: Boolean(tenantId),
-    retry: false,
-  });
-
-  const alerts: OperationalAlert[] = alertsQuery.data?.content ?? [];
-  const totalOpen = alertsQuery.data?.totalElements ?? alerts.length;
+  const button = useRef<HTMLButtonElement>(null);
+  const query = useOpenAlerts(tenantId, true);
+  const count = query.isSuccess ? query.data.totalElements : 0;
 
   useEffect(() => {
-    function handleOutside(event: MouseEvent) {
-      if (ref.current && !ref.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
+    if (!open) return;
+    function outside(event: PointerEvent) {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
     }
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
-
-  if (!tenantId) return null;
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
 
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        className="relative rounded-md p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-        aria-label="Open notifications"
-      >
-        <Bell className="h-4 w-4" />
-        {totalOpen > 0 ? (
-          <span className="absolute right-0.5 top-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold text-white">
-            {totalOpen > 99 ? "99+" : totalOpen}
-          </span>
-        ) : null}
+    <div ref={ref} className="relative" onKeyDown={(e) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        button.current?.focus();
+      }
+    }}>
+      <button ref={button} type="button" aria-label="Open notifications" aria-expanded={open}
+        onClick={() => setOpen(!open)} className="relative flex h-10 w-10 items-center justify-center rounded-lg hover:bg-slate-100">
+        <Bell size={18} />
+        {count > 0 && <span className="absolute right-0 top-0 rounded-full bg-rose-600 px-1 text-[10px] font-semibold text-white">{count > 99 ? "99+" : count}</span>}
       </button>
-
-      {open ? (
-        <div className="absolute right-0 z-50 mt-2 w-80 rounded-lg border border-slate-200 bg-white shadow-xl">
-          <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2.5">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-              Open Alerts ({totalOpen})
-            </span>
-            <Link
-              href="/admin/alerts"
-              onClick={() => setOpen(false)}
-              className="text-xs font-medium text-sky-700 hover:underline"
-            >
-              View all
-            </Link>
-          </div>
-          {alerts.length === 0 ? (
-            <p className="px-3 py-4 text-center text-xs text-slate-500">
-              No open alerts for the active tenant.
-            </p>
-          ) : (
-            <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
-              {alerts.map((alert) => (
-                <li key={alert.id} className="px-3 py-2.5 hover:bg-slate-50">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-semibold text-slate-900">
-                      {alert.title}
-                    </span>
-                    <StatusBadge status={alert.severity} />
-                  </div>
-                  {alert.description ? (
-                    <p className="mt-0.5 line-clamp-2 text-xs text-slate-600">
-                      {alert.description}
-                    </p>
-                  ) : null}
-                  <p className="mt-1 text-[11px] text-slate-400">
-                    {formatDateTime(alert.lastOccurredAt)} · ×{alert.occurrenceCount}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
+      {open && (
+        <div className="panel fixed inset-x-3 top-16 z-50 shadow-xl md:absolute md:inset-x-auto md:right-0 md:top-12 md:w-96">
+          <OpenAlerts tenantId={tenantId} onNavigate={() => setOpen(false)} />
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

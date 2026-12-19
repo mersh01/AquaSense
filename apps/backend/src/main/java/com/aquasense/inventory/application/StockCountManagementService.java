@@ -56,6 +56,7 @@ public class StockCountManagementService {
     @Transactional(readOnly = true)
     public SessionDetail getSession(UUID sessionId) {
         StockCountSessionEntity session = requireSession(sessionId);
+        stockLocationManagementService.get(session.getStockLocationId());
         List<StockCountLineEntity> lines =
                 lineRepository.findByTenantIdAndSessionIdOrderByCreatedAtAsc(session.getTenantId(), sessionId);
         return new SessionDetail(session, lines);
@@ -112,22 +113,31 @@ public class StockCountManagementService {
 
     @Transactional
     public StockCountSessionEntity submitSession(UUID sessionId) {
-        StockCountSessionEntity session = requireOpenSession(sessionId);
+        StockCountSessionEntity session = lockSession(sessionId);
         List<StockCountLineEntity> lines =
                 lineRepository.findByTenantIdAndSessionIdOrderByCreatedAtAsc(session.getTenantId(), sessionId);
         if (lines.isEmpty()) {
             throw new InvalidStockCountStateException("Stock count session has no lines");
         }
+        // A legacy three-decimal line may have rounded a real difference to zero.
+        // Do not classify such an open line as a match or post a spurious adjustment.
+        boolean matched = true;
         for (StockCountLineEntity line : lines) {
-            if (line.getVarianceQuantity().signum() == 0) {
-                line.setLineStatus(StockCountLineEntity.STATUS_NO_VARIANCE);
-            } else if (StockCountLineEntity.STATUS_NO_VARIANCE.equals(line.getLineStatus())) {
-                line.setLineStatus(StockCountLineEntity.STATUS_PENDING);
+            BigDecimal difference = line.getCountedQuantity().subtract(line.getSystemQuantityOnHand());
+            boolean equal = difference.signum() == 0;
+            String expected = equal ? StockCountLineEntity.STATUS_NO_VARIANCE : StockCountLineEntity.STATUS_PENDING;
+            if (!expected.equals(line.getLineStatus()) || difference.compareTo(line.getVarianceQuantity()) != 0) {
+                throw new InvalidStockCountStateException("Count line is not ready for submission; verify the count");
             }
-            lineRepository.save(line);
+            matched &= equal;
         }
-        session.setStatus(StockCountSessionEntity.STATUS_SUBMITTED);
-        session.setSubmittedAt(Instant.now());
+        // Older matched sessions can finish without changing the original submission time.
+        if (StockCountSessionEntity.STATUS_OPEN.equals(session.getStatus())) {
+            session.setSubmittedAt(Instant.now());
+        } else if (!matched || !StockCountSessionEntity.STATUS_SUBMITTED.equals(session.getStatus())) {
+            throw new InvalidStockCountStateException("Stock count session is not open");
+        }
+        session.setStatus(matched ? StockCountSessionEntity.STATUS_CLOSED : StockCountSessionEntity.STATUS_SUBMITTED);
         return sessionRepository.save(session);
     }
 
@@ -224,8 +234,17 @@ public class StockCountManagementService {
                 .orElseThrow(() -> new StockCountSessionNotFoundException(sessionId));
     }
 
+    private StockCountSessionEntity lockSession(UUID sessionId) {
+        // Serialize edits, submission and review so each variance can post at most once.
+        StockCountSessionEntity session = sessionRepository
+                .findForUpdateByTenantIdAndId(TenantContext.requireTenantId(), sessionId)
+                .orElseThrow(() -> new StockCountSessionNotFoundException(sessionId));
+        stockLocationManagementService.assertManageAccess(session.getStockLocationId());
+        return session;
+    }
+
     private StockCountSessionEntity requireOpenSession(UUID sessionId) {
-        StockCountSessionEntity session = requireSession(sessionId);
+        StockCountSessionEntity session = lockSession(sessionId);
         if (!StockCountSessionEntity.STATUS_OPEN.equals(session.getStatus())) {
             throw new InvalidStockCountStateException("Stock count session is not open");
         }
@@ -233,7 +252,7 @@ public class StockCountManagementService {
     }
 
     private StockCountSessionEntity requireSubmittedSession(UUID sessionId) {
-        StockCountSessionEntity session = requireSession(sessionId);
+        StockCountSessionEntity session = lockSession(sessionId);
         if (!StockCountSessionEntity.STATUS_SUBMITTED.equals(session.getStatus())) {
             throw new InvalidStockCountStateException("Stock count session is not submitted");
         }

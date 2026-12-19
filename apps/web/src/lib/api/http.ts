@@ -1,3 +1,5 @@
+export const SESSION_REJECTED_EVENT = "aquasense:session-rejected";
+
 export class ApiError extends Error {
   readonly status: number;
   readonly detail?: string;
@@ -27,11 +29,12 @@ async function parseErrorMessage(response: Response): Promise<ApiError> {
   return new ApiError(response.status, `Request failed (${response.status})`);
 }
 
-export async function apiRequest<T>(
+/** One transport for JSON, downloads, financial decimals and multipart uploads. */
+export async function tenantFetch(
+  tenantId: string | null,
   path: string,
-  options?: RequestInit & { tenantId?: string | null },
-): Promise<T> {
-  const { tenantId, ...init } = options ?? {};
+  init: RequestInit = {},
+): Promise<Response> {
   const headers = new Headers(init.headers);
   if (tenantId) {
     headers.set("x-tenant-id", tenantId);
@@ -49,6 +52,18 @@ export async function apiRequest<T>(
     headers,
     cache: "no-store",
   });
+  if (response.status === 401 && typeof window !== "undefined") {
+    window.dispatchEvent(new Event(SESSION_REJECTED_EVENT));
+  }
+  return response;
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options?: RequestInit & { tenantId?: string | null },
+): Promise<T> {
+  const { tenantId, ...init } = options ?? {};
+  const response = await tenantFetch(tenantId ?? null, path, init);
   if (!response.ok) {
     throw await parseErrorMessage(response);
   }

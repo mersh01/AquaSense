@@ -1,8 +1,9 @@
 "use client";
 
-import { DataTable, DateRangePicker, type DateRange } from "@/components/shared";
+import { DataTable, DateRangePicker, DetailDrawer, ErrorAlert, PageHeader } from "@/components/shared";
+import { TenantAccess } from "@/components/shared/tenant-access";
 import { exportAuditLogsCsv, listAuditLogs, type AuditLogEntry } from "@/lib/api/audit";
-import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
+import { getDevTenantId } from "@/lib/dev/tenant-session";
 import { Permission } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -11,155 +12,111 @@ import { Download } from "lucide-react";
 import { useState } from "react";
 
 export default function AuditAdminPage() {
-  const tenantId = useActiveTenantId();
-  const { can } = useTenantPermissions(tenantId);
+  return <TenantAccess permission={Permission.auditLogRead}>{(id) => <AuditLogs tenantId={id} />}</TenantAccess>;
+}
 
-  const [actionFilter, setActionFilter] = useState("");
-  const [resourceFilter, setResourceFilter] = useState("");
-  const [dateRange, setDateRange] = useState<DateRange>({ from: "", to: "" });
+const initial = { action: "", resourceType: "", from: "", to: "" };
+
+function AuditLogs({ tenantId }: { tenantId: string }) {
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<AuditLogEntry | null>(null);
+  const [filters, setFilters] = useState(initial);
+  const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
-
-  const canRead = !tenantId || can(Permission.auditLogRead);
-
-  const auditQuery = useQuery({
-    queryKey: ["audit-logs", tenantId, actionFilter, resourceFilter, dateRange.from, dateRange.to],
-    queryFn: () =>
-      listAuditLogs(
-        tenantId!,
-        {
-          action: actionFilter.trim() || undefined,
-          resourceType: resourceFilter.trim() || undefined,
-          from: dateRange.from ? `${dateRange.from}T00:00:00Z` : undefined,
-          to: dateRange.to ? `${dateRange.to}T23:59:59Z` : undefined,
-        },
-        0,
-        100,
-      ),
-    enabled: Boolean(tenantId) && canRead,
+  const invalid = Boolean(filters.from && filters.to && filters.from > filters.to);
+  const params = {
+    action: filters.action.trim() || undefined,
+    resourceType: filters.resourceType.trim() || undefined,
+    from: filters.from ? `${filters.from}T00:00:00Z` : undefined,
+    to: filters.to ? `${filters.to}T23:59:59.999999Z` : undefined,
+  };
+  const query = useQuery({
+    queryKey: ["audit-logs", tenantId, params, page],
+    queryFn: () => listAuditLogs(tenantId, params, page, 20),
+    enabled: !invalid,
+    retry: false,
   });
 
-  const logs = auditQuery.data?.content ?? [];
+  function update(changes: Partial<typeof initial>) {
+    setFilters({ ...filters, ...changes });
+    setPage(0);
+    setExportError(null);
+  }
 
   async function handleExport() {
-    if (!tenantId) return;
+    if (invalid || exporting) return;
+    setExporting(true);
     setExportError(null);
     try {
-      const csv = await exportAuditLogsCsv(tenantId, {
-        action: actionFilter.trim() || undefined,
-        resourceType: resourceFilter.trim() || undefined,
-        from: dateRange.from ? `${dateRange.from}T00:00:00Z` : undefined,
-        to: dateRange.to ? `${dateRange.to}T23:59:59Z` : undefined,
-      });
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "audit-logs.csv";
-      a.click();
+      const csv = await exportAuditLogsCsv(tenantId, params);
+      if (getDevTenantId() !== tenantId) return;
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "audit-logs.csv";
+      link.click();
       URL.revokeObjectURL(url);
-    } catch (err) {
-      setExportError(err instanceof Error ? err.message : "Export failed");
+    } catch {
+      setExportError("Could not export audit entries.");
+    } finally {
+      setExporting(false);
     }
   }
 
-  const columns: ColumnDef<AuditLogEntry, unknown>[] = [
-    {
-      accessorKey: "createdAt",
-      header: "Occurred",
-      cell: ({ row }) => (
-        <span className="whitespace-nowrap text-xs text-slate-600">
-          {formatDateTime(row.original.createdAt)}
-        </span>
-      ),
-    },
-    {
-      accessorKey: "action",
-      header: "Action",
-      cell: ({ row }) => <span className="font-mono text-xs font-medium">{row.original.action}</span>,
-    },
-    {
-      accessorKey: "resourceType",
-      header: "Resource",
-      cell: ({ row }) => (
-        <div>
-          <p className="font-mono text-xs">{row.original.resourceType}</p>
-          {row.original.resourceId ? (
-            <p className="font-mono text-[11px] text-slate-400">{row.original.resourceId}</p>
-          ) : null}
-        </div>
-      ),
-    },
-    {
-      accessorKey: "actorUserId",
-      header: "Actor",
-      cell: ({ row }) => (
-        <span className="font-mono text-xs text-slate-600">
-          {row.original.actorUserId ?? "system"}
-        </span>
-      ),
-    },
+  const columns: ColumnDef<AuditLogEntry>[] = [
+    { accessorKey: "createdAt", header: "Occurred", cell: ({ row }) => formatDateTime(row.original.createdAt) },
+    { accessorKey: "action", header: "Action", cell: ({ row }) => (
+      <button className="text-left font-medium text-sky-800 underline underline-offset-4"
+        onClick={() => setSelected(row.original)}>{row.original.action}</button>
+    ) },
+    { accessorKey: "resourceType", header: "Resource", cell: ({ row }) => (
+      <div>{row.original.resourceType}<p className="break-all font-mono text-xs text-slate-500">{row.original.resourceId}</p></div>
+    ) },
+    { accessorKey: "actorUserId", header: "Actor", cell: ({ row }) => (
+      <span className="break-all font-mono text-xs">{row.original.actorUserId ?? "system"}</span>
+    ) },
   ];
-
-  if (!canRead) {
-    return <p className="text-sm text-slate-600">You do not have permission to view audit logs.</p>;
-  }
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Audit Logs</h1>
-          <p className="text-sm text-slate-600">
-            Immutable, secret-redacted audit trail for tenant and platform operations.
-          </p>
+    <div className="space-y-5">
+      <PageHeader title="Audit logs" description="Select an action to inspect changes. CSV exports include up to 5,000 matching entries." actions={
+        <button className="control" disabled={invalid || exporting} onClick={() => void handleExport()}>
+          <Download size={16} />{exporting ? "Exporting…" : "Export CSV"}
+        </button>
+      } />
+      <div className="panel flex flex-wrap items-end gap-3 text-sm">
+        <label className="min-w-0 flex-1">Action
+          <input className="control mt-1 w-full min-w-36" value={filters.action} onChange={(e) => update({ action: e.target.value })} />
+        </label>
+        <label className="min-w-0 flex-1">Resource type
+          <input className="control mt-1 w-full min-w-36" value={filters.resourceType} onChange={(e) => update({ resourceType: e.target.value })} />
+        </label>
+        <div className="min-w-0 space-y-1">
+          <p>Date range (UTC)</p>
+          <DateRangePicker value={{ from: filters.from, to: filters.to }} onChange={update} presets={false} />
         </div>
-        {tenantId ? (
-          <button
-            type="button"
-            onClick={() => void handleExport()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </button>
-        ) : null}
+        <button className="control" onClick={() => update(initial)}>Reset</button>
       </div>
-
-      {!tenantId ? (
-        <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Select a tenant in the header to view audit logs.
-        </p>
-      ) : null}
-
-      {exportError ? <p className="text-sm text-rose-700">{exportError}</p> : null}
-
-      {tenantId ? (
-        <DataTable
-          data={logs}
-          columns={columns}
-          loading={auditQuery.isLoading}
-          searchPlaceholder="Filter loaded audit entries..."
-          toolbarExtra={
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={actionFilter}
-                onChange={(e) => setActionFilter(e.target.value)}
-                placeholder="Action (e.g. SETTINGS_UPDATED)"
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-              />
-              <input
-                type="text"
-                value={resourceFilter}
-                onChange={(e) => setResourceFilter(e.target.value)}
-                placeholder="Resource type"
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-              />
-              <DateRangePicker value={dateRange} onChange={setDateRange} presets={false} />
-            </div>
-          }
-        />
-      ) : null}
+      <ErrorAlert message={exportError} />
+      {invalid ? <ErrorAlert message="Start date must not be after end date." />
+        : query.isError ? <ErrorAlert message="Could not load audit entries." onRetry={() => void query.refetch()} />
+        : <DataTable data={query.data?.content ?? []} columns={columns} loading={query.isLoading}
+            searchable={false} pageSize={20} emptyMessage="No matching audit entries."
+            serverPage={{ index: page, count: query.data?.totalPages ?? 0, total: query.data?.totalElements ?? 0, onChange: setPage }} />}
+      <DetailDrawer open={Boolean(selected)} title={selected?.action ?? "Audit entry"}
+        subtitle={formatDateTime(selected?.createdAt)} onClose={() => setSelected(null)}>
+        {selected && (
+          <div className="space-y-4 break-words text-sm">
+            <p>Resource: {selected.resourceType} · {selected.resourceId ?? "—"}</p>
+            <p>Actor: {selected.actorUserId ?? "system"}</p>
+            {(["oldValues", "newValues"] as const).map((field) => (
+              <div key={field}>
+                <h3 className="mb-2 font-medium">{field === "oldValues" ? "Before" : "After"}</h3>
+                <pre className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs">{JSON.stringify(selected[field] ?? null, null, 2)}</pre>
+              </div>
+            ))}
+          </div>
+        )}
+      </DetailDrawer>
     </div>
   );
 }

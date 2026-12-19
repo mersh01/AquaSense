@@ -37,6 +37,11 @@ public class SupportTicketCustomerService {
     }
 
     @Transactional
+    SupportTicketEntity lockForReply(UUID ticketId) {
+        return supportTicketManagementService.lockForCustomer(ticketId, requireLinkedCustomerId());
+    }
+
+    @Transactional
     public SupportTicketEntity create(
             UUID serviceConnectionId, String category, String subject, String description, String priority) {
         return supportTicketManagementService.createForCustomer(

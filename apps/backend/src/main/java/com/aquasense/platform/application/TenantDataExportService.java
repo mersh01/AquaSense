@@ -136,7 +136,8 @@ public class TenantDataExportService {
                     try {
                         Map<String, Object> value =
                                 objectMapper.readValue(rs.getString("setting_value"), JSON_MAP);
-                        return new TenantDataExport.TenantSettingExport(rs.getString("setting_key"), value);
+                        return new TenantDataExport.TenantSettingExport(
+                                rs.getString("setting_key"), TenantSettingsService.publicValues(value));
                     } catch (Exception ex) {
                         throw new IllegalStateException("Failed to parse tenant setting JSON", ex);
                     }

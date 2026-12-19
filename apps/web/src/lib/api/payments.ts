@@ -1,4 +1,5 @@
-const TENANT_HEADER = "x-tenant-id";
+import { financialRequest, pageParams, type FinancialPage } from "./financial";
+import { tenantRequest } from "./http";
 
 export type PaymentAllocation = {
   id: string;
@@ -27,35 +28,6 @@ export type PaymentRefund = {
   allocations: PaymentRefundAllocation[];
 };
 
-export type PaymentDetail = {
-  id: string;
-  customerId: string;
-  provider: string;
-  providerReference: string;
-  amount: string;
-  currencyCode: string;
-  status: string;
-  receivedAt: string;
-  verifiedAt: string | null;
-  allocatedAmount: string;
-  unappliedAmount: string;
-  refundedAmount: string;
-  recordedByUserId: string;
-  createdAt: string;
-  allocations: PaymentAllocation[];
-  refunds: PaymentRefund[];
-};
-
-async function tenantFetch(
-  tenantId: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set(TENANT_HEADER, tenantId);
-  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
-}
-
 export type PaymentSummary = {
   id: string;
   customerId: string;
@@ -71,13 +43,14 @@ export type PaymentSummary = {
   refundedAmount: string;
 };
 
-export type PagedPayments = {
-  content: PaymentSummary[];
-  page: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
+export type PaymentDetail = PaymentSummary & {
+  verifiedAt: string | null;
+  recordedByUserId: string;
+  allocations: PaymentAllocation[];
+  refunds: PaymentRefund[];
 };
+
+export type PagedPayments = FinancialPage<PaymentSummary>;
 
 export type ReceivablesAging = {
   asOfDate: string;
@@ -115,13 +88,7 @@ export type LedgerEntry = {
   createdAt: string;
 };
 
-export type PagedLedgerEntries = {
-  content: LedgerEntry[];
-  page: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
-};
+export type PagedLedgerEntries = FinancialPage<LedgerEntry>;
 
 export type LedgerReconciliation = {
   asOfDate: string;
@@ -131,69 +98,58 @@ export type LedgerReconciliation = {
   difference: string;
 };
 
-export type StatementBatch = {
-  id: string;
+export type StatementLine = {
+  providerReference: string;
+  amount: string;
+  transactionAt: string;
+  currencyCode?: string;
+};
+
+export type StatementInput = {
   provider: string;
   statementReference: string;
   periodFrom: string;
   periodTo: string;
+  lines: StatementLine[];
+};
+
+export type StatementBatch = Omit<StatementInput, "lines"> & {
+  id: string;
   status: string;
   matchedCount: number;
   discrepancyCount: number;
   unmatchedInternalCount: number;
+  lines: (StatementLine & { matchStatus: string; discrepancyType: string | null })[];
+  unmatchedInternalPayments: { paymentId: string; providerReference: string; amount: string; currencyCode: string }[];
 };
 
-export async function importPaymentStatement(
-  tenantId: string,
-  body: {
-    provider: string;
-    statementReference: string;
-    periodFrom: string;
-    periodTo: string;
-    lines: { providerReference: string; amount: string; transactionAt: string }[];
-  },
-): Promise<StatementBatch> {
-  const response = await tenantFetch(tenantId, "payments/reconciliation/statements", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Statement import failed (${response.status})`);
-  }
-  return response.json() as Promise<StatementBatch>;
+export function importPaymentStatement(tenantId: string, body: StatementInput) {
+  return financialRequest<StatementBatch>(tenantId, "payments/reconciliation/statements", { method: "POST", body });
 }
 
-export async function matchPaymentStatementBatch(
-  tenantId: string,
-  batchId: string,
-): Promise<StatementBatch> {
-  const response = await tenantFetch(tenantId, `payments/reconciliation/batches/${batchId}/match`, {
-    method: "POST",
-  });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Statement match failed (${response.status})`);
-  }
-  return response.json() as Promise<StatementBatch>;
+export function matchPaymentStatementBatch(tenantId: string, batchId: string) {
+  return financialRequest<StatementBatch>(tenantId, `payments/reconciliation/batches/${batchId}/match`, { method: "POST" });
 }
 
-export async function downloadLedgerExport(tenantId: string, options?: { customerId?: string }): Promise<void> {
-  const params = new URLSearchParams();
-  if (options?.customerId) {
-    params.set("customerId", options.customerId);
-  }
-  const query = params.toString();
-  const response = await tenantFetch(
-    tenantId,
-    query ? `payments/ledger/export?${query}` : "payments/ledger/export",
+export function reconcilePayment(tenantId: string, paymentId: string, body: { reconciliationReference: string; notes?: string }) {
+  return financialRequest<{ reconciliationReference: string; status: string }>(
+    tenantId, `payments/${paymentId}/reconcile`, { method: "POST", body },
   );
-  if (!response.ok) {
-    throw new Error(`Failed to export ledger (${response.status})`);
+}
+
+function query(options?: Record<string, string | undefined>) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(options ?? {})) {
+    if (value) params.set(key, value);
   }
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
+  return params.size ? `?${params}` : "";
+}
+
+export async function downloadLedgerExport(tenantId: string, options?: { customerId?: string }) {
+  const csv = await tenantRequest<string>(tenantId, `payments/ledger/export${query(options)}`, {
+    headers: { Accept: "text/csv" },
+  });
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = "financial-ledger.csv";
@@ -201,94 +157,26 @@ export async function downloadLedgerExport(tenantId: string, options?: { custome
   URL.revokeObjectURL(url);
 }
 
-export async function listLedgerEntries(
-  tenantId: string,
-  options?: { page?: number; size?: number; customerId?: string },
-): Promise<PagedLedgerEntries> {
-  const params = new URLSearchParams({
-    page: String(options?.page ?? 0),
-    size: String(options?.size ?? 10),
-  });
-  if (options?.customerId) {
-    params.set("customerId", options.customerId);
-  }
-  const response = await tenantFetch(tenantId, `payments/ledger?${params.toString()}`);
-  if (!response.ok) {
-    throw new Error(`Failed to load ledger (${response.status})`);
-  }
-  return response.json() as Promise<PagedLedgerEntries>;
+type PageOptions = { page?: number; size?: number; customerId?: string };
+type AgingOptions = { customerId?: string; asOfDate?: string };
+
+export function listLedgerEntries(tenantId: string, options?: PageOptions) {
+  const params = pageParams({ size: 10, ...options });
+  return financialRequest<PagedLedgerEntries>(tenantId, `payments/ledger?${params}`);
 }
 
-export async function getLedgerReconciliation(
-  tenantId: string,
-  options?: { customerId?: string; asOfDate?: string },
-): Promise<LedgerReconciliation> {
-  const params = new URLSearchParams();
-  if (options?.customerId) {
-    params.set("customerId", options.customerId);
-  }
-  if (options?.asOfDate) {
-    params.set("asOfDate", options.asOfDate);
-  }
-  const query = params.toString();
-  const response = await tenantFetch(
-    tenantId,
-    query ? `payments/ledger/reconciliation?${query}` : "payments/ledger/reconciliation",
-  );
-  if (!response.ok) {
-    throw new Error(`Failed to load ledger reconciliation (${response.status})`);
-  }
-  return response.json() as Promise<LedgerReconciliation>;
+export function getLedgerReconciliation(tenantId: string, options?: AgingOptions) {
+  return financialRequest<LedgerReconciliation>(tenantId, `payments/ledger/reconciliation${query(options)}`);
 }
 
-export async function getCollectionSummary(
-  tenantId: string,
-  options?: { fromDate?: string; toDate?: string; customerId?: string },
-): Promise<CollectionSummary> {
-  const params = new URLSearchParams();
-  if (options?.fromDate) {
-    params.set("fromDate", options.fromDate);
-  }
-  if (options?.toDate) {
-    params.set("toDate", options.toDate);
-  }
-  if (options?.customerId) {
-    params.set("customerId", options.customerId);
-  }
-  const query = params.toString();
-  const response = await tenantFetch(
-    tenantId,
-    query ? `payments/collections/summary?${query}` : "payments/collections/summary",
-  );
-  if (!response.ok) {
-    throw new Error(`Failed to load collection summary (${response.status})`);
-  }
-  return response.json() as Promise<CollectionSummary>;
+export function getCollectionSummary(
+  tenantId: string, options?: { fromDate?: string; toDate?: string; customerId?: string; organizationUnitId?: string },
+) {
+  return financialRequest<CollectionSummary>(tenantId, `payments/collections/summary${query(options)}`);
 }
 
-export async function getReceivablesAging(
-  tenantId: string,
-  options?: { customerId?: string; organizationUnitId?: string; asOfDate?: string },
-): Promise<ReceivablesAging> {
-  const params = new URLSearchParams();
-  if (options?.customerId) {
-    params.set("customerId", options.customerId);
-  }
-  if (options?.organizationUnitId) {
-    params.set("organizationUnitId", options.organizationUnitId);
-  }
-  if (options?.asOfDate) {
-    params.set("asOfDate", options.asOfDate);
-  }
-  const query = params.toString();
-  const response = await tenantFetch(
-    tenantId,
-    query ? `payments/receivables/aging?${query}` : "payments/receivables/aging",
-  );
-  if (!response.ok) {
-    throw new Error(`Failed to load receivables aging (${response.status})`);
-  }
-  return response.json() as Promise<ReceivablesAging>;
+export function getReceivablesAging(tenantId: string, options?: AgingOptions & { organizationUnitId?: string }) {
+  return financialRequest<ReceivablesAging>(tenantId, `payments/receivables/aging${query(options)}`);
 }
 
 export type OrganizationAgingBreakdown = {
@@ -296,146 +184,50 @@ export type OrganizationAgingBreakdown = {
   rows: { organizationUnitId: string; aging: ReceivablesAging }[];
 };
 
-export async function getOrganizationAgingBreakdown(
-  tenantId: string,
-  parentOrganizationUnitId: string,
-  options?: { customerId?: string; asOfDate?: string },
-): Promise<OrganizationAgingBreakdown> {
-  const params = new URLSearchParams({ parentOrganizationUnitId });
-  if (options?.customerId) {
-    params.set("customerId", options.customerId);
-  }
-  if (options?.asOfDate) {
-    params.set("asOfDate", options.asOfDate);
-  }
-  const response = await tenantFetch(
-    tenantId,
-    `payments/receivables/aging/organization-breakdown?${params.toString()}`,
-  );
-  if (!response.ok) {
-    throw new Error(`Failed to load organization aging breakdown (${response.status})`);
-  }
-  return response.json() as Promise<OrganizationAgingBreakdown>;
+export function getOrganizationAgingBreakdown(tenantId: string, parentOrganizationUnitId: string, options?: AgingOptions) {
+  const params = query({ parentOrganizationUnitId, ...options });
+  return financialRequest<OrganizationAgingBreakdown>(tenantId, `payments/receivables/aging/organization-breakdown${params}`);
 }
 
-export async function listPayments(
-  tenantId: string,
-  options?: { page?: number; size?: number; customerId?: string },
-): Promise<PagedPayments> {
-  const params = new URLSearchParams({
-    page: String(options?.page ?? 0),
-    size: String(options?.size ?? 20),
+export function listPayments(tenantId: string, options?: PageOptions) {
+  return financialRequest<PagedPayments>(tenantId, `payments?${pageParams(options)}`);
+}
+
+export function getPayment(tenantId: string, paymentId: string) {
+  return financialRequest<PaymentDetail>(tenantId, `payments/${encodeURIComponent(paymentId)}`);
+}
+
+export function allocatePayment(tenantId: string, paymentId: string, body: { invoiceId: string; allocatedAmount: string }) {
+  return financialRequest<PaymentDetail>(tenantId, `payments/${paymentId}/allocations`, { method: "POST", body });
+}
+
+export function refundPayment(
+  tenantId: string, paymentId: string,
+  body: { amount: string; reason: string; idempotencyKey: string; allocations: PaymentRefundAllocation[] },
+) {
+  return financialRequest<PaymentDetail>(tenantId, `payments/${paymentId}/refunds`, { method: "POST", body });
+}
+
+export function approvePaymentRefund(tenantId: string, paymentId: string, refundId: string) {
+  return financialRequest<PaymentDetail>(tenantId, `payments/${paymentId}/refunds/${refundId}/approve`, { method: "POST" });
+}
+
+export function rejectPaymentRefund(tenantId: string, paymentId: string, refundId: string, reason: string) {
+  return financialRequest<PaymentRefund>(tenantId, `payments/${paymentId}/refunds/${refundId}/reject`, {
+    method: "POST", body: { reason },
   });
-  if (options?.customerId) {
-    params.set("customerId", options.customerId);
-  }
-  const response = await tenantFetch(tenantId, `payments?${params.toString()}`);
-  if (!response.ok) {
-    throw new Error(`Failed to load payments (${response.status})`);
-  }
-  return response.json() as Promise<PagedPayments>;
 }
 
-export async function getPayment(tenantId: string, paymentId: string): Promise<PaymentDetail> {
-  const response = await tenantFetch(tenantId, `payments/${paymentId}`);
-  if (!response.ok) {
-    throw new Error(`Failed to load payment (${response.status})`);
-  }
-  return response.json() as Promise<PaymentDetail>;
-}
-
-export async function allocatePayment(
+export function recordManualPayment(
   tenantId: string,
-  paymentId: string,
-  input: { invoiceId: string; allocatedAmount: string },
-): Promise<PaymentDetail> {
-  const response = await tenantFetch(tenantId, `payments/${paymentId}/allocations`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Allocation failed (${response.status})`);
-  }
-  return response.json() as Promise<PaymentDetail>;
-}
-
-export async function refundPayment(
-  tenantId: string,
-  paymentId: string,
-  input: {
-    amount: string;
-    reason: string;
-    idempotencyKey?: string;
-    allocations: { invoiceId: string; reversedAmount: string }[];
-  },
-): Promise<PaymentDetail> {
-  const response = await tenantFetch(tenantId, `payments/${paymentId}/refunds`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Refund failed (${response.status})`);
-  }
-  return response.json() as Promise<PaymentDetail>;
-}
-
-export async function approvePaymentRefund(
-  tenantId: string,
-  paymentId: string,
-  refundId: string,
-): Promise<PaymentDetail> {
-  const response = await tenantFetch(
-    tenantId,
-    `payments/${paymentId}/refunds/${refundId}/approve`,
-    { method: "POST" },
-  );
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Refund approval failed (${response.status})`);
-  }
-  return response.json() as Promise<PaymentDetail>;
-}
-
-export async function rejectPaymentRefund(
-  tenantId: string,
-  paymentId: string,
-  refundId: string,
-  reason: string,
-): Promise<PaymentRefund> {
-  const response = await tenantFetch(tenantId, `payments/${paymentId}/refunds/${refundId}/reject`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reason }),
-  });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Refund rejection failed (${response.status})`);
-  }
-  return response.json() as Promise<PaymentRefund>;
-}
-
-export async function recordManualPayment(
-  tenantId: string,
-  input: {
+  body: {
     customerId: string;
     amount: string;
+    currencyCode?: string;
     providerReference: string;
-    idempotencyKey?: string;
+    idempotencyKey: string;
     allocations: { invoiceId: string; allocatedAmount: string }[];
   },
-): Promise<PaymentDetail> {
-  const response = await tenantFetch(tenantId, "payments/manual", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Payment failed (${response.status})`);
-  }
-  return response.json() as Promise<PaymentDetail>;
+) {
+  return financialRequest<PaymentDetail>(tenantId, "payments/manual", { method: "POST", body });
 }

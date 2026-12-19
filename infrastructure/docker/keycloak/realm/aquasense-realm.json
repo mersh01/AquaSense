@@ -7,6 +7,22 @@
   "resetPasswordAllowed": false,
   "clients": [
     {
+      "clientId": "aquasense-mobile",
+      "name": "AquaSense Mobile",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["com.aquasense.mobile:/oauthredirect"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "com.aquasense.mobile:/signedout"
+      }
+    },
+    {
       "clientId": "aquasense-web",
       "name": "AquaSense Web",
       "enabled": true,

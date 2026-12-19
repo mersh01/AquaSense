@@ -196,8 +196,15 @@ public class SupportTicketManagementService {
 
     @Transactional(readOnly = true)
     public SupportTicketEntity getForCustomer(UUID ticketId, UUID customerId) {
-        UUID tenantId = TenantContext.requireTenantId();
-        SupportTicketEntity ticket = requireTicket(tenantId, ticketId);
+        return requireCustomer(requireTicket(TenantContext.requireTenantId(), ticketId), customerId);
+    }
+
+    @Transactional
+    SupportTicketEntity lockForCustomer(UUID ticketId, UUID customerId) {
+        return requireCustomer(lockTicket(TenantContext.requireTenantId(), ticketId), customerId);
+    }
+
+    private SupportTicketEntity requireCustomer(SupportTicketEntity ticket, UUID customerId) {
         if (!ticket.getCustomerId().equals(customerId)) {
             throw new SupportTicketAccessDeniedException();
         }
@@ -308,12 +315,17 @@ public class SupportTicketManagementService {
         return saved;
     }
 
-    private SupportTicketEntity getForManage(UUID ticketId) {
+    SupportTicketEntity getForManage(UUID ticketId) {
         UUID tenantId = TenantContext.requireTenantId();
         UUID userId = supportAccessContext.requireUserId(tenantId);
-        SupportTicketEntity ticket = requireTicket(tenantId, ticketId);
+        SupportTicketEntity ticket = lockTicket(tenantId, ticketId);
         unitAccessEvaluator.assertCanManage(userId, tenantId, ticket.getOrganizationUnitId());
         return ticket;
+    }
+
+    private SupportTicketEntity lockTicket(UUID tenantId, UUID ticketId) {
+        return supportTicketRepository.findForUpdate(tenantId, ticketId)
+                .orElseThrow(() -> new SupportTicketNotFoundException(ticketId));
     }
 
     private SupportTicketEntity requireTicket(UUID tenantId, UUID ticketId) {
@@ -365,7 +377,7 @@ public class SupportTicketManagementService {
         entity.setSlaResolutionDueAt(createdAt.plus(resolutionHours, ChronoUnit.HOURS));
     }
 
-    private void markFirstResponseIfNeeded(SupportTicketEntity ticket) {
+    void markFirstResponseIfNeeded(SupportTicketEntity ticket) {
         if (ticket.getFirstRespondedAt() == null) {
             ticket.setFirstRespondedAt(Instant.now());
         }

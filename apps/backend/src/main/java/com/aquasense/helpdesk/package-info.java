@@ -4,6 +4,7 @@
             "authorization :: api",
             "billing :: api",
             "device :: api",
+            "file :: api",
             "maintenance :: api",
             "customer :: api",
             "identity :: api",

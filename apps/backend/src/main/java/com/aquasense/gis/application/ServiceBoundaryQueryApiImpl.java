@@ -1,6 +1,6 @@
 package com.aquasense.gis.application;
 
-import com.aquasense.gis.api.ServiceBoundaryQueryApi;
+import com.aquasense.customer.api.ServiceBoundaryQueryApi;
 import com.aquasense.gis.infrastructure.ServiceBoundaryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

@@ -8,13 +8,11 @@ import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -33,17 +31,17 @@ public class BillingBulkIssuanceJobService {
     private final BillingBulkIssuanceJobRepository jobRepository;
     private final BillingBulkIssuanceJobResultRepository resultRepository;
     private final BillingBulkInvoiceIssueService bulkInvoiceIssueService;
-    private final TransactionTemplate transactionTemplate;
+    private final BulkBillingTransaction transactions;
 
     public BillingBulkIssuanceJobService(
             BillingBulkIssuanceJobRepository jobRepository,
             BillingBulkIssuanceJobResultRepository resultRepository,
             BillingBulkInvoiceIssueService bulkInvoiceIssueService,
-            TransactionTemplate transactionTemplate) {
+            BulkBillingTransaction transactions) {
         this.jobRepository = jobRepository;
         this.resultRepository = resultRepository;
         this.bulkInvoiceIssueService = bulkInvoiceIssueService;
-        this.transactionTemplate = transactionTemplate;
+        this.transactions = transactions;
     }
 
     public BillingBulkIssuanceJobEntity createJob(
@@ -55,7 +53,7 @@ public class BillingBulkIssuanceJobService {
         int safePageSize = clampPageSize(pageSize);
         int safeMaxConnections = clampMaxConnections(maxConnections);
 
-        BillingBulkIssuanceJobEntity created = transactionTemplate.execute(status -> {
+        BillingBulkIssuanceJobEntity created = transactions.execute(() -> {
             BillingBulkIssuanceJobEntity job = new BillingBulkIssuanceJobEntity();
             job.setTenantId(tenantId);
             job.setBillingPeriodId(billingPeriodId);
@@ -84,78 +82,53 @@ public class BillingBulkIssuanceJobService {
     }
 
     public void runJob(UUID jobId, LocalDate issueDate, LocalDate dueDate, boolean propagateFailures) {
-        BillingBulkIssuanceJobEntity job =
-                jobRepository.findById(jobId).orElseThrow(() -> new UnknownBulkIssuanceJobException(jobId));
-        UUID tenantId = job.getTenantId();
-        Optional<UUID> previousTenant = TenantContext.getTenantId();
-        TenantContext.setTenantId(tenantId);
+        BillingBulkIssuanceJobEntity job = claimPendingJob(jobId);
+        if (job == null) {
+            return;
+        }
         try {
-            markRunning(jobId);
-            runAllPages(
-                    jobId,
-                    job.getTariffPlanId(),
-                    job.getBillingPeriodId(),
-                    job.getPageSize(),
-                    job.getMaxConnections(),
-                    issueDate,
-                    dueDate);
+            runAllPages(job, issueDate, dueDate);
             markCompleted(jobId);
         } catch (RuntimeException ex) {
             markFailed(jobId, ex);
             if (propagateFailures) {
                 throw ex;
             }
-        } finally {
-            if (previousTenant.isPresent()) {
-                TenantContext.setTenantId(previousTenant.get());
-            } else {
-                TenantContext.clear();
-            }
         }
     }
 
-    @Transactional(readOnly = true)
     public BillingBulkIssuanceJobEntity get(UUID jobId) {
-        UUID tenantId = TenantContext.requireTenantId();
+        return transactions.execute(() -> requireJob(jobId));
+    }
+
+    private BillingBulkIssuanceJobEntity requireJob(UUID jobId) {
         return jobRepository
-                .findByTenantIdAndId(tenantId, jobId)
+                .findByTenantIdAndId(TenantContext.requireTenantId(), jobId)
                 .orElseThrow(() -> new UnknownBulkIssuanceJobException(jobId));
     }
 
-    @Transactional(readOnly = true)
     public Page<BillingBulkIssuanceJobResultEntity> listResults(UUID jobId, Pageable pageable) {
-        UUID tenantId = TenantContext.requireTenantId();
-        get(jobId);
-        return resultRepository.findByTenantIdAndJobIdOrderByServiceConnectionIdAsc(tenantId, jobId, pageable);
+        return transactions.execute(() -> {
+            UUID tenantId = requireJob(jobId).getTenantId();
+            return resultRepository.findByTenantIdAndJobIdOrderByServiceConnectionIdAsc(tenantId, jobId, pageable);
+        });
     }
 
-    private void runAllPages(
-            UUID jobId,
-            UUID tariffPlanId,
-            UUID billingPeriodId,
-            int pageSize,
-            int maxConnections,
-            LocalDate issueDate,
-            LocalDate dueDate) {
+    private void runAllPages(BillingBulkIssuanceJobEntity job, LocalDate issueDate, LocalDate dueDate) {
+        UUID jobId = job.getId();
         int page = 0;
         int totalPages = 1;
-        while (page < totalPages) {
-            BillingBulkIssuanceJobEntity job = get(jobId);
-            if (job.getConnectionsProcessed() >= maxConnections) {
-                break;
-            }
+        int remaining = job.getMaxConnections();
+        while (page < totalPages && remaining > 0) {
             BillingBulkInvoiceIssueService.BulkIssueReport report = bulkInvoiceIssueService.bulkIssue(
-                    tariffPlanId, billingPeriodId, issueDate, dueDate, PageRequest.of(page, pageSize));
-            if (page == 0) {
-                totalPages = report.totalPages();
-                final int connectionPages = totalPages;
-                transactionTemplate.executeWithoutResult(
-                        status -> updateTotalPages(jobId, connectionPages));
-            }
-            transactionTemplate.executeWithoutResult(status -> {
+                    job.getTariffPlanId(), job.getBillingPeriodId(), issueDate, dueDate,
+                    PageRequest.of(page, job.getPageSize(), Sort.by("id")), remaining);
+            totalPages = report.totalPages();
+            transactions.executeWithoutResult(() -> {
                 persistPageResults(jobId, job.getTenantId(), report);
                 incrementJobCounters(jobId, report);
             });
+            remaining -= report.results().size();
             page++;
         }
     }
@@ -178,7 +151,8 @@ public class BillingBulkIssuanceJobService {
     }
 
     private void incrementJobCounters(UUID jobId, BillingBulkInvoiceIssueService.BulkIssueReport report) {
-        BillingBulkIssuanceJobEntity job = jobRepository.findById(jobId).orElseThrow();
+        BillingBulkIssuanceJobEntity job = requireJob(jobId);
+        job.setTotalConnectionPages(report.totalPages());
         job.setConnectionsProcessed(job.getConnectionsProcessed() + report.results().size());
         job.setIssuedCount(job.getIssuedCount() + report.issuedCount());
         job.setSkippedCount(job.getSkippedCount() + report.skippedCount());
@@ -186,24 +160,23 @@ public class BillingBulkIssuanceJobService {
         jobRepository.save(job);
     }
 
-    private void updateTotalPages(UUID jobId, int totalPages) {
-        BillingBulkIssuanceJobEntity job = jobRepository.findById(jobId).orElseThrow();
-        job.setTotalConnectionPages(totalPages);
-        jobRepository.save(job);
-    }
-
-    private void markRunning(UUID jobId) {
-        transactionTemplate.executeWithoutResult(status -> {
-            BillingBulkIssuanceJobEntity job = jobRepository.findById(jobId).orElseThrow();
+    private BillingBulkIssuanceJobEntity claimPendingJob(UUID jobId) {
+        return transactions.execute(() -> {
+            BillingBulkIssuanceJobEntity job = jobRepository
+                    .findForUpdateByTenantIdAndId(TenantContext.requireTenantId(), jobId)
+                    .orElseThrow(() -> new UnknownBulkIssuanceJobException(jobId));
+            if (!STATUS_PENDING.equals(job.getStatus())) {
+                return null;
+            }
             job.setStatus(STATUS_RUNNING);
             job.setStartedAt(Instant.now());
-            jobRepository.save(job);
+            return job;
         });
     }
 
     private void markCompleted(UUID jobId) {
-        transactionTemplate.executeWithoutResult(status -> {
-            BillingBulkIssuanceJobEntity job = jobRepository.findById(jobId).orElseThrow();
+        transactions.executeWithoutResult(() -> {
+            BillingBulkIssuanceJobEntity job = requireJob(jobId);
             job.setStatus(STATUS_COMPLETED);
             job.setCompletedAt(Instant.now());
             jobRepository.save(job);
@@ -211,8 +184,8 @@ public class BillingBulkIssuanceJobService {
     }
 
     private void markFailed(UUID jobId, RuntimeException ex) {
-        transactionTemplate.executeWithoutResult(status -> {
-            BillingBulkIssuanceJobEntity job = jobRepository.findById(jobId).orElseThrow();
+        transactions.executeWithoutResult(() -> {
+            BillingBulkIssuanceJobEntity job = requireJob(jobId);
             job.setStatus(STATUS_FAILED);
             job.setLastError(truncateError(ex.getMessage()));
             job.setCompletedAt(Instant.now());

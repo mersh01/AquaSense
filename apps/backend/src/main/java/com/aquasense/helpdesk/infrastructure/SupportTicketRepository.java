@@ -1,8 +1,10 @@
 package com.aquasense.helpdesk.infrastructure;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -14,6 +16,10 @@ import java.util.UUID;
 public interface SupportTicketRepository extends JpaRepository<SupportTicketEntity, UUID> {
 
     Optional<SupportTicketEntity> findByTenantIdAndId(UUID tenantId, UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from SupportTicketEntity t where t.tenantId = :tenantId and t.id = :id")
+    Optional<SupportTicketEntity> findForUpdate(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 
     @Query(
             """

@@ -1,4 +1,4 @@
-const TENANT_HEADER = "x-tenant-id";
+import { tenantFetch } from "./http";
 
 export type DeviceModel = {
   id: string;
@@ -37,16 +37,6 @@ export type PagedDevices = {
   totalPages: number;
 };
 
-async function tenantFetch(
-  tenantId: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set(TENANT_HEADER, tenantId);
-  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
-}
-
 export async function listDeviceModels(tenantId: string): Promise<DeviceModel[]> {
   const response = await tenantFetch(tenantId, "device-models");
   if (!response.ok) {
@@ -55,8 +45,9 @@ export async function listDeviceModels(tenantId: string): Promise<DeviceModel[]>
   return response.json() as Promise<DeviceModel[]>;
 }
 
-export async function listDevices(tenantId: string): Promise<PagedDevices> {
-  const response = await tenantFetch(tenantId, "devices?page=0&size=50");
+export async function listDevices(tenantId: string, page = 0, size = 50): Promise<PagedDevices> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  const response = await tenantFetch(tenantId, `devices?${params}`);
   if (!response.ok) {
     throw new Error(`Failed to load devices (${response.status})`);
   }

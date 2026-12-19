@@ -137,7 +137,7 @@ public class CustomerController {
     }
 
     public record CustomerImportRequest(
-            @NotEmpty @Size(max = CustomerImportService.MAX_ROWS_PER_REQUEST) List<@Valid CustomerImportRowRequest>
+            @NotEmpty @Size(max = CustomerImportService.MAX_ROWS_PER_REQUEST) List<@NotNull @Valid CustomerImportRowRequest>
                     rows) {}
 
     public record CustomerImportRowRequest(

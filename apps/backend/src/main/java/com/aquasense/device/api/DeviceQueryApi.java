@@ -1,7 +1,9 @@
 package com.aquasense.device.api;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface DeviceQueryApi {
@@ -18,6 +20,11 @@ public interface DeviceQueryApi {
     DeviceRef requireActiveDeviceForServiceConnection(UUID tenantId, UUID serviceConnectionId);
 
     Optional<DeviceSerialRef> findSerialByDeviceId(UUID tenantId, UUID deviceId);
+
+    /** Batch eligibility lookup for a page of linked stock in the current tenant. */
+    Map<UUID, AvailableMeter> findAvailableMeters(Set<UUID> deviceIds);
+
+    record AvailableMeter(String serialNumber, String model) {}
 
     record DeviceRef(UUID id, String externalDeviceId, String status, Instant lastSeenAt) {}
 

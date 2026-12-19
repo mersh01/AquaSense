@@ -72,6 +72,17 @@ public class ManualMeterReadingService {
             Instant measuredAt,
             String evidenceStorageUri,
             String evidenceNotes) {
+        return submit(deviceId, readingValue, readingUnit, measuredAt, evidenceStorageUri, evidenceNotes, false);
+    }
+
+    ManualReadingView submit(
+            UUID deviceId,
+            BigDecimal readingValue,
+            String readingUnit,
+            Instant measuredAt,
+            String evidenceStorageUri,
+            String evidenceNotes,
+            boolean requireInstallation) {
         UUID tenantId = TenantContext.requireTenantId();
         var deviceRef = deviceQueryApi
                 .findById(tenantId, deviceId)
@@ -90,10 +101,15 @@ public class ManualMeterReadingService {
         boolean requireApproval = tenantSettingsQueryApi.resolveManualReadingsRequireApproval(tenantId);
         UUID actorId = resolveCurrentUserId();
 
+        UUID installationId = deviceTelemetryApi.findActiveInstallationId(tenantId, deviceRef.id()).orElse(null);
+        // Auto-approval records successful communication, which can otherwise activate an uninstalled device.
+        if (requireInstallation && installationId == null) {
+            throw new ManualReadingStateException("Field readings require an installed meter");
+        }
         MeterReadingEntity reading = new MeterReadingEntity();
         reading.setTenantId(tenantId);
         reading.setDeviceId(deviceRef.id());
-        reading.setInstallationId(deviceTelemetryApi.findActiveInstallationId(tenantId, deviceRef.id()).orElse(null));
+        reading.setInstallationId(installationId);
         reading.setMessageId("manual-" + UUID.randomUUID());
         reading.setReadingValue(readingValue);
         reading.setReadingUnit(readingUnit.trim());

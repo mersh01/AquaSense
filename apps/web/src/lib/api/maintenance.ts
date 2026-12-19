@@ -1,14 +1,4 @@
-const TENANT_HEADER = "x-tenant-id";
-
-async function tenantFetch(
-  tenantId: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set(TENANT_HEADER, tenantId);
-  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
-}
+import { ApiError, tenantFetch, tenantRequest } from "./http";
 
 export type MaintenanceRequest = {
   id: string;
@@ -129,6 +119,55 @@ export async function getWorkOrder(tenantId: string, workOrderId: string): Promi
     throw new Error(`Failed to load work order (${response.status})`);
   }
   return response.json() as Promise<WorkOrder>;
+}
+
+export type FieldReview = {
+  id: string | null;
+  workOrderId: string | null;
+  issueType: string | null;
+  status: "PENDING_REVIEW" | "APPROVED" | "REJECTED" | "PROCESSED" | "SUBMITTED" | null;
+  serialNumber: string | null;
+  model: string | null;
+  reading: string | number | null;
+  oldReading: string | number | null;
+  replacementReason: string | null;
+  measuredAt: string | null;
+  latitude: string | number | null;
+  longitude: string | number | null;
+  notes: string | null;
+  reason: string | null;
+  submittedAt: string | null;
+  decidedAt: string | null;
+  photoCount: number | null;
+  readingStatus: string | null;
+};
+
+function fieldReviewPath(workOrderId: string) {
+  return `maintenance/work-orders/${encodeURIComponent(workOrderId)}/field-review`;
+}
+
+export async function getFieldReview(tenantId: string, workOrderId: string, signal?: AbortSignal) {
+  try {
+    return await tenantRequest<FieldReview>(tenantId, fieldReviewPath(workOrderId), { signal });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function getFieldReviewPhoto(
+  tenantId: string, workOrderId: string, reviewId: string, index: number, signal?: AbortSignal,
+): Promise<Blob> {
+  const path = `${fieldReviewPath(workOrderId)}/${encodeURIComponent(reviewId)}/photos/${index}`;
+  const response = await tenantFetch(tenantId, path, { signal });
+  if (!response.ok) throw new ApiError(response.status, `Could not load photo (${response.status})`);
+  return response.blob();
+}
+
+export function processFieldReview(tenantId: string, workOrderId: string, reviewId: string) {
+  return tenantRequest<FieldReview>(tenantId, `${fieldReviewPath(workOrderId)}/${encodeURIComponent(reviewId)}/process`, {
+    method: "POST",
+  });
 }
 
 export async function updateWorkOrderSiteLocation(

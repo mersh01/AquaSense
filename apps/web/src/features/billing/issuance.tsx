@@ -1,0 +1,173 @@
+"use client";
+
+import { DataTable, ErrorAlert, LoadingState, SearchableSelect, StatusBadge } from "@/components/shared";
+import {
+  bulkIssueInvoices, createBulkIssuanceJob, fetchIssuanceExceptions, getBulkIssuanceJob,
+  getChargePreview, issueInvoice, type BillingPeriod, type BulkIssuanceJob, type TariffPlanSummary,
+} from "@/lib/api/billing";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { z } from "zod";
+import { useFinancialAction } from "./financial-action";
+
+type Props = {
+  tenantId: string;
+  period: BillingPeriod;
+  plans: TariffPlanSummary[];
+  canPreview: boolean;
+  canIssue: boolean;
+  canRead: boolean;
+  canReadTariffs: boolean;
+  canReadConnections: boolean;
+};
+
+function finished(status: string) {
+  return status === "COMPLETED" || status === "FAILED";
+}
+
+export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRead, canReadTariffs, canReadConnections }: Props) {
+  const [connection, setConnection] = useState("");
+  const [tariffId, setTariffId] = useState("");
+  const [page, setPage] = useState(0);
+  const [showPreview, setShowPreview] = useState(false);
+  const [job, setJob] = useState<BulkIssuanceJob>();
+  const [pollUntil, setPollUntil] = useState(0);
+  const [issuedId, setIssuedId] = useState("");
+  const action = useFinancialAction(tenantId);
+  const client = useQueryClient();
+  const activePlans = plans.filter((plan) => plan.status === "ACTIVE");
+  const plan = activePlans.find((p) => p.id === tariffId);
+  const tariffPlanId = canReadTariffs ? plan?.id ?? "" : tariffId.trim();
+  const serviceConnectionId = connection.trim();
+  const validTariff = z.guid().safeParse(tariffPlanId).success;
+  const validInput = validTariff && z.guid().safeParse(serviceConnectionId).success;
+  const scope = { billingPeriodId: period.id, tariffPlanId };
+  const input = { ...scope, serviceConnectionId };
+  const preview = useQuery({
+    queryKey: ["finance", tenantId, "preview", input],
+    queryFn: () => getChargePreview(tenantId, input),
+    enabled: canPreview && showPreview && validInput,
+    retry: false,
+  });
+  const exceptions = useQuery({
+    queryKey: ["finance", tenantId, "exceptions", period.id, page],
+    queryFn: () => fetchIssuanceExceptions(tenantId, period.id, page),
+    enabled: canPreview && period.status === "OPEN",
+  });
+  const progress = useQuery({
+    queryKey: ["billing-job", tenantId, job?.id],
+    queryFn: () => getBulkIssuanceJob(tenantId, job!.id),
+    enabled: canRead && Boolean(job && !finished(job.status)),
+    refetchInterval: ({ state }) =>
+      state.error || state.dataUpdatedAt >= pollUntil || finished(state.data?.status ?? "") ? false : 1500,
+    retry: false,
+  });
+  useEffect(() => {
+    if (progress.data && finished(progress.data.status)) {
+      setJob(progress.data);
+      void client.invalidateQueries({ queryKey: ["finance", tenantId] });
+    }
+  }, [client, progress.data, tenantId]);
+  const current = progress.data ?? job;
+  const running = current && !finished(current.status);
+  const description = `${period.name} · ${plan?.code ?? tariffPlanId}`;
+  const setConnectionId = (id: string) => {
+    setConnection(id);
+    setShowPreview(false);
+    setIssuedId("");
+  };
+  const changeTariff = (id: string | null) => {
+    setTariffId(id ?? "");
+    setShowPreview(false);
+    setIssuedId("");
+  };
+  return (
+    <section className="panel space-y-4">
+      <h2 className="font-semibold">{canIssue ? "Invoice issuance" : "Charge preview"}</h2>
+      {action.feedback}
+      {canRead && issuedId && <Link className="text-sm text-sky-800 underline" href={`/admin/billing/invoices/${issuedId}`}>View issued invoice</Link>}
+      <div className="grid gap-3 text-sm sm:grid-cols-2">
+        <div className="space-y-1">
+          {canReadTariffs ? <>
+            <span>Tariff plan</span>
+            <SearchableSelect value={tariffPlanId || null} placeholder="Select active tariff" onChange={changeTariff}
+              options={activePlans.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}`, description: p.customerClass ?? undefined }))} />
+          </> : <label>Tariff plan ID
+            <input className="control mt-1 w-full" value={tariffId} onChange={(event) => changeTariff(event.target.value)} />
+          </label>}
+        </div>
+        <label>Service connection ID
+          <input className="control mt-1 w-full" value={connection} placeholder="Connection UUID for a single invoice"
+            onChange={(event) => setConnectionId(event.target.value)} />
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {canPreview && <button className="control" disabled={!validInput || preview.isFetching}
+          onClick={() => showPreview ? void preview.refetch() : setShowPreview(true)}>Preview charge</button>}
+        {canIssue && <button className="control" disabled={!validInput || action.busy || running} onClick={() => action.confirm({
+          title: "Issue invoice?", description: `${description} · connection ${serviceConnectionId}.`,
+          execute: async () => {
+            const invoice = await issueInvoice(tenantId, input);
+            setConnectionId("");
+            setIssuedId(invoice.id);
+            return `Issued invoice ${invoice.invoiceNumber}.`;
+          },
+        })}>Issue invoice</button>}
+      </div>
+      {canPreview && showPreview && validInput && <>
+        {preview.isFetching && <LoadingState label="Calculating charge…" />}
+        <ErrorAlert message={preview.error?.message} onRetry={() => void preview.refetch()} />
+        {preview.data && !preview.isError && <div className="rounded-lg bg-sky-50 p-3 text-sm">
+          <p>{preview.data.tariffName} · {preview.data.billableConsumption} {preview.data.consumptionUnit}</p>
+          <p>Subtotal {preview.data.subtotal} · VAT ({preview.data.vatRatePercent}%) {preview.data.taxAmount} · <strong>Total {preview.data.totalAmount}</strong></p>
+        </div>}
+      </>}
+      {canPreview && period.status === "OPEN" && <div className="space-y-2">
+        <h3 className="text-sm font-semibold">Issuance exceptions · active connections</h3>
+        <ErrorAlert message={exceptions.error?.message} onRetry={() => void exceptions.refetch()} />
+        {!exceptions.isError && <DataTable data={exceptions.data?.exceptions ?? []} searchable={false}
+          loading={exceptions.isLoading} emptyMessage="No issuance exceptions on this connection page."
+          serverPage={exceptions.data && { index: page, count: exceptions.data.totalPages,
+            total: exceptions.data.scannedConnections, onChange: setPage }}
+          columns={[
+            { accessorKey: "serviceConnectionId", header: "Connection", cell: ({ row }) => canReadConnections ?
+              <Link className="text-sky-800 underline" href={`/admin/connections/${row.original.serviceConnectionId}`}>{row.original.serviceConnectionId}</Link> :
+              row.original.serviceConnectionId },
+            { accessorKey: "exceptionCodes", header: "Exceptions", cell: ({ row }) => row.original.exceptionCodes.join(", ") },
+            { id: "select", header: "Action", cell: ({ row }) => <button className="control"
+              onClick={() => setConnectionId(row.original.serviceConnectionId)}>Use connection</button> },
+          ]} />}
+      </div>}
+      {canIssue && <div className="space-y-2 border-t pt-3 text-sm">
+        <p>Bulk issuance uses the selected tariff for eligible connections, independent of the single connection above.</p>
+        <div className="flex flex-wrap gap-2">
+          <button className="control" disabled={!validTariff || running || action.busy} onClick={() => action.confirm({
+            title: "Issue a page of invoices?", description: `${description} · up to 50 active connections on page ${page + 1}.`,
+            execute: async () => {
+              const report = await bulkIssueInvoices(tenantId, { ...scope, page, size: 50 });
+              return `Issued ${report.issuedCount}, skipped ${report.skippedCount}, failed ${report.failedCount}.`;
+            },
+          })}>Run bulk issue · page {page + 1}</button>
+          {canRead && <button className="control" disabled={!validTariff || running || action.busy} onClick={() => action.confirm({
+            title: "Start bulk issuance job?", description: `${description} · up to 500 active connections, starting at the first page.`,
+            execute: async () => {
+              const started = await createBulkIssuanceJob(tenantId, { ...scope, pageSize: 50, maxConnections: 500, asyncJob: true });
+              setPollUntil(Date.now() + 120_000);
+              setJob(started);
+              return `Submitted job ${started.id}.`;
+            },
+          })}>Run full bulk job</button>}
+        </div>
+        {canRead && current && <p aria-live="polite"><StatusBadge status={current.status} /> Issued {current.issuedCount} · skipped {current.skippedCount} · failed {current.failedCount}</p>}
+        <ErrorAlert message={progress.error?.message ?? (running && progress.dataUpdatedAt >= pollUntil
+          ? `Job ${current.id} has not finished. Resume status checks without submitting another job.` : null)}
+          onRetry={() => {
+            setPollUntil(Date.now() + 120_000);
+            void progress.refetch();
+          }} />
+        <ErrorAlert message={current?.lastError} />
+      </div>}
+    </section>
+  );
+}

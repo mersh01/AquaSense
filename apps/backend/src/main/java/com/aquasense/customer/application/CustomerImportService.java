@@ -4,6 +4,7 @@ import com.aquasense.customer.infrastructure.CustomerRepository;
 import com.aquasense.customer.infrastructure.ServiceConnectionRepository;
 import com.aquasense.organization.api.OrganizationHierarchyApi;
 import com.aquasense.shared.tenant.TenantContext;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -34,6 +35,8 @@ public class CustomerImportService {
         this.rowExecutor = rowExecutor;
     }
 
+    // JSON and CSV share this check before any duplicate lookups or per-row transactions.
+    @PreAuthorize("#rows.?[connection != null].isEmpty() or @permissionAuthorizer.hasTenantPermission('connection.create')")
     public CustomerImportResult importCustomers(List<CustomerImportRow> rows) {
         if (rows == null || rows.isEmpty()) {
             throw new InvalidCustomerImportException("At least one import row is required");
@@ -85,7 +88,8 @@ public class CustomerImportService {
             }
         }
 
-        return new CustomerImportResult(rows.size(), successes.size(), errors.size(), successes, errors);
+        return new CustomerImportResult(
+                rows.size(), successes.size(), rows.size() - successes.size(), errors.size(), successes, errors);
     }
 
     private List<String> validateRow(
@@ -178,6 +182,7 @@ public class CustomerImportService {
     public record CustomerImportResult(
             int submittedCount,
             int successCount,
+            int failedRowCount,
             int errorCount,
             List<CustomerImportSuccess> successes,
             List<CustomerImportError> errors) {}

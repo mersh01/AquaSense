@@ -5,7 +5,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -19,16 +18,21 @@ public class TelemetryConsumptionTotalService {
 
     @Transactional(readOnly = true)
     public ConsumptionTotal totalsForDevice(UUID deviceId, Instant measuredFrom, Instant measuredTo) {
-        List<TelemetryConsumptionIntervalService.ConsumptionInterval> intervals =
-                intervalService.intervalsForDevice(deviceId, measuredFrom, measuredTo);
+        var totals = new Accumulator();
+        intervalService.forEachInterval(deviceId, measuredFrom, measuredTo, totals::add);
+        return new ConsumptionTotal(
+                deviceId, measuredFrom, measuredTo, totals.unit, totals.billable, totals.excluded,
+                totals.validCount, totals.anomalyCount, totals.validCount + totals.anomalyCount);
+    }
 
+    private static final class Accumulator {
         BigDecimal billable = BigDecimal.ZERO;
         BigDecimal excluded = BigDecimal.ZERO;
         long validCount = 0;
         long anomalyCount = 0;
         String unit = null;
 
-        for (var interval : intervals) {
+        void add(TelemetryConsumptionIntervalService.ConsumptionInterval interval) {
             unit = interval.unit();
             if (interval.billable()) {
                 billable = billable.add(interval.consumption());
@@ -39,16 +43,6 @@ public class TelemetryConsumptionTotalService {
             }
         }
 
-        return new ConsumptionTotal(
-                deviceId,
-                measuredFrom,
-                measuredTo,
-                unit,
-                billable,
-                excluded,
-                validCount,
-                anomalyCount,
-                intervals.size());
     }
 
     public record ConsumptionTotal(

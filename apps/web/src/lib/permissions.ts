@@ -19,8 +19,10 @@ export const Permission = {
   deviceCreate: "device.create",
   deviceUpdate: "device.update",
   deviceInstall: "device.install",
+  deviceCredentialProvision: "device.credential.provision",
   deviceCredentialRevoke: "device.credential.revoke",
   billingPeriodRead: "billing.period.read",
+  billingPeriodManage: "billing.period.manage",
   billingPreviewRead: "billing.preview.read",
   billingInvoiceRead: "billing.invoice.read",
   billingInvoiceIssue: "billing.invoice.issue",
@@ -59,6 +61,8 @@ export const Permission = {
   portalInvoiceSelfRead: "portal.invoice.self.read",
   portalRequestSelfRead: "portal.request.self.read",
   portalRequestSelfCreate: "portal.request.self.create",
+  supportTicketSelfRead: "support.ticket.self.read",
+  supportTicketSelfCreate: "support.ticket.self.create",
   alertRead: "alert.read",
   alertCreate: "alert.create",
   alertManage: "alert.manage",
@@ -73,6 +77,16 @@ export const Permission = {
   telemetryReplay: "telemetry.replay",
   telemetryManualSubmit: "telemetry.manual.submit",
   telemetryManualApprove: "telemetry.manual.approve",
+} as const;
+
+export const portalPermissions = {
+  account: Permission.portalAccountSelfRead,
+  consumption: Permission.portalConsumptionSelfRead,
+  invoices: Permission.portalInvoiceSelfRead,
+  requests: Permission.portalRequestSelfRead,
+  submitRequest: Permission.portalRequestSelfCreate,
+  tickets: Permission.supportTicketSelfRead,
+  openTicket: Permission.supportTicketSelfCreate,
 } as const;
 
 export function hasPermission(

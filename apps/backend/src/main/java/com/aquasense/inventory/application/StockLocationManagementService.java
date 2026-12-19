@@ -81,7 +81,7 @@ public class StockLocationManagementService {
         return stockLocationRepository.save(entity);
     }
 
-    private void assertOrganizationReadable(UUID tenantId, UUID organizationUnitId) {
+    void assertOrganizationReadable(UUID tenantId, UUID organizationUnitId) {
         if (!organizationHierarchyApi.unitExistsInTenant(tenantId, organizationUnitId)) {
             throw new InvalidOrganizationUnitException(organizationUnitId);
         }

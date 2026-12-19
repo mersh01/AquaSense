@@ -902,6 +902,32 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void permissionsCatalogReadableUnderAquasenseAppRoleWithoutTenantIsolation() throws Exception {
+        int countWithTenantA = countPermissionsAsAppUser(tenantA);
+        int countWithTenantB = countPermissionsAsAppUser(tenantB);
+        int countWithoutTenant = countPermissionsAsAppUser(null);
+
+        assertThat(countWithTenantA).isGreaterThanOrEqualTo(8);
+        assertThat(countWithTenantB).isEqualTo(countWithTenantA);
+        assertThat(countWithoutTenant).isEqualTo(countWithTenantA);
+        assertThat(permissionCodeExistsAsAppUser(tenantA, "organization.read")).isTrue();
+        assertThat(permissionCodeExistsAsAppUser(tenantB, "role.manage")).isTrue();
+    }
+
+    @Test
+    void tenantMembershipsTableIsolatedUnderAquasenseAppRole() throws Exception {
+        var userA = userIdentityService.findOrCreate("rls-mem-user-a", "rls-mema@example.com", "RLS Mem A");
+        var userB = userIdentityService.findOrCreate("rls-mem-user-b", "rls-memb@example.com", "RLS Mem B");
+        UUID membershipA = tenantMembershipService.grantMembership(tenantA, userA.getId()).getId();
+        UUID membershipB = tenantMembershipService.grantMembership(tenantB, userB.getId()).getId();
+
+        assertThat(countTenantMembershipByIdAsAppUser(tenantA, membershipA)).isEqualTo(1);
+        assertThat(countTenantMembershipByIdAsAppUser(tenantA, membershipB)).isZero();
+        assertThat(countTenantMembershipByIdAsAppUser(tenantB, membershipB)).isEqualTo(1);
+        assertThat(countTenantMembershipByIdAsAppUser(null, membershipA)).isZero();
+    }
+
+    @Test
     void rolePermissionsTableIsolatedUnderAquasenseAppRole() throws Exception {
         UUID roleA = createTenantRoleReturningId(tenantA, "RLS-RP-A", "RLS RP A");
         UUID roleB = createTenantRoleReturningId(tenantB, "RLS-RP-B", "RLS RP B");
@@ -3690,6 +3716,44 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
             try (PreparedStatement ps = connection.prepareStatement(
                     "SELECT count(*) FROM support_ticket_sequences WHERE tenant_id = ?")) {
                 ps.setObject(1, sequenceTenantId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }
+    }
+
+    private int countPermissionsAsAppUser(UUID tenantId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (ResultSet rs = connection.createStatement().executeQuery("SELECT count(*) FROM permissions")) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private boolean permissionCodeExistsAsAppUser(UUID tenantId, String code) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps =
+                    connection.prepareStatement("SELECT count(*) FROM permissions WHERE code = ?")) {
+                ps.setString(1, code);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1) == 1;
+                }
+            }
+        }
+    }
+
+    private int countTenantMembershipByIdAsAppUser(UUID tenantId, UUID membershipId) throws Exception {
+        try (Connection connection = appConnection()) {
+            setTenantOnConnection(connection, tenantId);
+            try (PreparedStatement ps =
+                    connection.prepareStatement("SELECT count(*) FROM tenant_memberships WHERE id = ?")) {
+                ps.setObject(1, membershipId);
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();
                     return rs.getInt(1);

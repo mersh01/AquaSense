@@ -8,7 +8,6 @@ import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -31,7 +30,7 @@ public class BillingBulkInvoiceIssueService {
     private final DeviceQueryApi deviceQueryApi;
     private final InvoiceRepository invoiceRepository;
     private final BillingInvoiceIssueService invoiceIssueService;
-    private final TransactionTemplate transactionTemplate;
+    private final BulkBillingTransaction transactions;
 
     public BillingBulkInvoiceIssueService(
             BillingPeriodManagementService billingPeriodManagementService,
@@ -39,13 +38,13 @@ public class BillingBulkInvoiceIssueService {
             DeviceQueryApi deviceQueryApi,
             InvoiceRepository invoiceRepository,
             BillingInvoiceIssueService invoiceIssueService,
-            TransactionTemplate transactionTemplate) {
+            BulkBillingTransaction transactions) {
         this.billingPeriodManagementService = billingPeriodManagementService;
         this.serviceConnectionQueryApi = serviceConnectionQueryApi;
         this.deviceQueryApi = deviceQueryApi;
         this.invoiceRepository = invoiceRepository;
         this.invoiceIssueService = invoiceIssueService;
-        this.transactionTemplate = transactionTemplate;
+        this.transactions = transactions;
     }
 
     public BulkIssueReport bulkIssue(
@@ -54,14 +53,24 @@ public class BillingBulkInvoiceIssueService {
             LocalDate issueDate,
             LocalDate dueDate,
             Pageable pageable) {
+        return bulkIssue(tariffPlanId, billingPeriodId, issueDate, dueDate, pageable, Integer.MAX_VALUE);
+    }
+
+    BulkIssueReport bulkIssue(
+            UUID tariffPlanId,
+            UUID billingPeriodId,
+            LocalDate issueDate,
+            LocalDate dueDate,
+            Pageable pageable,
+            int remaining) {
         UUID tenantId = TenantContext.requireTenantId();
         BillingPeriodEntity period = billingPeriodManagementService.get(billingPeriodId);
         if (!BillingPeriodManagementService.STATUS_OPEN.equals(period.getStatus())) {
             throw new BillingPeriodNotOpenForInvoiceException(billingPeriodId);
         }
 
-        Set<UUID> invoicedConnections =
-                invoiceRepository.findServiceConnectionIdsByTenantIdAndBillingPeriodId(tenantId, billingPeriodId);
+        Set<UUID> invoicedConnections = transactions.execute(() ->
+                invoiceRepository.findServiceConnectionIdsByTenantIdAndBillingPeriodId(tenantId, billingPeriodId));
         Page<ServiceConnectionQueryApi.ServiceConnectionRef> connections = serviceConnectionQueryApi.listConnections(
                 tenantId, pageable, ServiceConnectionQueryApi.STATUS_ACTIVE);
 
@@ -71,6 +80,10 @@ public class BillingBulkInvoiceIssueService {
         List<BulkIssueConnectionResult> results = new ArrayList<>();
 
         for (ServiceConnectionQueryApi.ServiceConnectionRef connection : connections.getContent()) {
+            // Keep page offsets stable, but never issue past the job's final partial page.
+            if (results.size() >= remaining) {
+                break;
+            }
             UUID connectionId = connection.id();
             if (invoicedConnections.contains(connectionId)) {
                 skippedCount++;
@@ -85,8 +98,8 @@ public class BillingBulkInvoiceIssueService {
                 continue;
             }
             try {
-                BillingInvoiceIssueService.IssuedInvoice issued = transactionTemplate.execute(
-                        status -> invoiceIssueService.issue(
+                BillingInvoiceIssueService.IssuedInvoice issued = transactions.execute(
+                        () -> invoiceIssueService.issue(
                                 tariffPlanId, billingPeriodId, connectionId, issueDate, dueDate, null));
                 if (issued == null) {
                     failedCount++;

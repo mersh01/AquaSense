@@ -20,6 +20,7 @@ public class PaymentStatementLineEntity {
 
     public static final String DISCREPANCY_UNMATCHED_STATEMENT = "UNMATCHED_STATEMENT_LINE";
     public static final String DISCREPANCY_AMOUNT_MISMATCH = "AMOUNT_MISMATCH";
+    public static final String DISCREPANCY_CURRENCY_MISMATCH = "CURRENCY_MISMATCH";
 
     @Id
     private UUID id;

@@ -1,12 +1,12 @@
 package com.aquasense.customer.application;
 
+import com.aquasense.customer.api.ServiceBoundaryQueryApi;
 import com.aquasense.customer.infrastructure.ServiceConnectionEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionOrganizationAssignmentHistoryEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionOrganizationAssignmentHistoryRepository;
 import com.aquasense.customer.infrastructure.ServiceConnectionRepository;
 import com.aquasense.customer.infrastructure.ServiceConnectionServiceAreaAssignmentHistoryEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionServiceAreaAssignmentHistoryRepository;
-import com.aquasense.gis.api.ServiceBoundaryQueryApi;
 import com.aquasense.organization.api.OrganizationHierarchyApi;
 import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
 import com.aquasense.shared.tenant.TenantContext;

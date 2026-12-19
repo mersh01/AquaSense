@@ -1,198 +1,64 @@
 "use client";
 
-import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import {
-  fetchTenantWorkload,
-  type TenantWorkloadResourceHealth,
-  type TenantWorkloadSnapshot,
-} from "@/lib/api/tenant-workload";
-import { useActiveTenantId } from "@/lib/hooks/use-tenant";
-import { hasPermission, Permission } from "@/lib/permissions";
-import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { EmptyState, ErrorAlert, LoadingState, PageHeader, StatisticsCard, StatusBadge } from "@/components/shared";
+import { TenantAccess } from "@/components/shared/tenant-access";
+import { Refresh } from "@/features/monitoring/indicators";
+import { fetchTenantWorkload } from "@/lib/api/tenant-workload";
+import { Permission } from "@/lib/permissions";
+import { formatNumber } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
 
-function formatLimit(limit: number | null): string {
-  return limit === null ? "No limit" : String(limit);
-}
+const labels: Record<string, string> = {
+  customers: "Customers",
+  serviceConnections: "Service connections",
+  devices: "Devices",
+  tenantMemberships: "Active memberships",
+};
 
 export default function TenantWorkloadPage() {
-  const tenantId = useActiveTenantId();
-  const [visible, setVisible] = useState(true);
-  const [snapshot, setSnapshot] = useState<TenantWorkloadSnapshot | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async (activeTenantId: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const permissions = await fetchCurrentUserPermissions(activeTenantId).catch(() => null);
-      const canRead =
-        permissions === null ||
-        hasPermission(permissions.permissionCodes, Permission.tenantSettingsRead);
-      setVisible(canRead);
-      if (!canRead) {
-        return;
-      }
-      setSnapshot(await fetchTenantWorkload(activeTenantId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load workload");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (tenantId) {
-      void load(tenantId);
-    } else {
-      setSnapshot(null);
-    }
-  }, [tenantId, load]);
-
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-6">
-      <div>
-        <p className="text-sm text-slate-500">
-          <Link href="/" className="text-sky-700 hover:underline">
-            Home
-          </Link>
-        </p>
-        <h1 className="mt-2 text-2xl font-semibold text-slate-900">Tenant workload</h1>
-        <p className="text-sm text-slate-600">
-          Usage versus configured caps for the selected utility. Quota changes are made by platform
-          operators only.
-        </p>
-      </div>
-
-      {!tenantId && (
-        <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          Select a tenant from the header to view workload.
-        </p>
-      )}
-
-      {tenantId && !visible && !loading && (
-        <p className="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-          You need <code className="text-xs">tenant.settings.read</code> to view this page.
-        </p>
-      )}
-
-      {error && (
-        <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-          {error}
-        </div>
-      )}
-
-      {loading && <p className="text-sm text-slate-500">Loading…</p>}
-
-      {snapshot && visible && (
-        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-          <table className="min-w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
-              <tr>
-                <th className="px-4 py-3 font-medium">Resource</th>
-                <th className="px-4 py-3 font-medium">Used</th>
-                <th className="px-4 py-3 font-medium">Limit</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <WorkloadRow
-                label="Customers"
-                used={snapshot.usage.customers}
-                limit={snapshot.limits.maxCustomers}
-                health={healthFor(snapshot, "customers")}
-              />
-              <WorkloadRow
-                label="Service connections"
-                used={snapshot.usage.serviceConnections}
-                limit={snapshot.limits.maxServiceConnections}
-                health={healthFor(snapshot, "serviceConnections")}
-              />
-              <WorkloadRow
-                label="Devices"
-                used={snapshot.usage.devices}
-                limit={snapshot.limits.maxDevices}
-                health={healthFor(snapshot, "devices")}
-              />
-              <WorkloadRow
-                label="Active memberships"
-                used={snapshot.usage.tenantMemberships}
-                limit={snapshot.limits.maxTenantMemberships}
-                health={healthFor(snapshot, "tenantMemberships")}
-              />
-            </tbody>
-          </table>
-        </section>
-      )}
+    <div className="space-y-5">
+      <PageHeader title="Workload & quotas" description="Check usage against your utility’s limits. Contact a platform operator to change a quota." />
+      <TenantAccess permission={Permission.tenantSettingsRead}>
+        {(tenantId) => <Workload tenantId={tenantId} />}
+      </TenantAccess>
     </div>
   );
 }
 
-function healthFor(
-  snapshot: TenantWorkloadSnapshot,
-  resource: string,
-): TenantWorkloadResourceHealth | undefined {
-  return snapshot.resources?.find((row) => row.resource === resource);
-}
-
-function WorkloadRow({
-  label,
-  used,
-  limit,
-  health,
-}: {
-  label: string;
-  used: number;
-  limit: number | null;
-  health?: TenantWorkloadResourceHealth;
-}) {
-  const status = health?.status ?? (limit !== null && used >= limit ? "AT_LIMIT" : "OK");
-  const usedClass =
-    status === "AT_LIMIT"
-      ? "font-medium text-rose-800"
-      : status === "NEAR_LIMIT"
-        ? "font-medium text-amber-800"
-        : "text-slate-700";
+function Workload({ tenantId }: { tenantId: string }) {
+  const query = useQuery({
+    queryKey: ["tenant-workload", tenantId],
+    queryFn: ({ signal }) => fetchTenantWorkload(tenantId, signal),
+    retry: false,
+  });
+  if (query.isError) return <ErrorAlert message="Could not load workload." onRetry={() => void query.refetch()} />;
+  if (!query.data) return <LoadingState label="Loading workload…" />;
+  const { resources } = query.data;
   return (
-    <tr className="border-b border-slate-100 last:border-0">
-      <td className="px-4 py-3 font-medium text-slate-900">{label}</td>
-      <td className={`px-4 py-3 ${usedClass}`}>{used}</td>
-      <td className="px-4 py-3 text-slate-700">{formatLimit(limit)}</td>
-      <td className="px-4 py-3">
-        <WorkloadStatusBadge status={status} percent={health?.utilizationPercent ?? null} />
-      </td>
-    </tr>
-  );
-}
-
-function WorkloadStatusBadge({
-  status,
-  percent,
-}: {
-  status: string;
-  percent: number | null;
-}) {
-  if (status === "OK" && percent === null) {
-    return <span className="text-slate-500">—</span>;
-  }
-  const label =
-    status === "AT_LIMIT"
-      ? "At limit"
-      : status === "NEAR_LIMIT"
-        ? "Near limit"
-        : percent !== null
-          ? `${Math.round(percent)}% used`
-          : "OK";
-  const tone =
-    status === "AT_LIMIT"
-      ? "bg-rose-50 text-rose-800 ring-rose-200"
-      : status === "NEAR_LIMIT"
-        ? "bg-amber-50 text-amber-900 ring-amber-200"
-        : "bg-slate-50 text-slate-700 ring-slate-200";
-  return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${tone}`}>
-      {label}
-    </span>
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold">Resource usage</h2>
+        <Refresh busy={query.isFetching} onClick={() => void query.refetch()} />
+      </div>
+      {!resources.length && <EmptyState title="No usage data" />}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {resources.map(({ resource, usage, limit, utilizationPercent, status }) => (
+          <div key={resource} className="panel">
+            <StatisticsCard className="h-auto border-0 p-0 shadow-none sm:p-0"
+              label={labels[resource] ?? resource}
+              value={`${formatNumber(usage)} ${limit === null ? "" : `/ ${formatNumber(limit)}`}`}
+              subtitle={utilizationPercent === null ? "No limit" : `${formatNumber(utilizationPercent, 1)}% used`} />
+            <div className="mt-4 flex items-center gap-3">
+              {utilizationPercent !== null && (
+                <progress max={100} value={Math.min(100, utilizationPercent)} aria-label={labels[resource] ?? resource}
+                  className={`h-3 min-w-0 flex-1 ${status === "AT_LIMIT" ? "accent-rose-600" : status === "NEAR_LIMIT" ? "accent-amber-500" : "accent-teal-600"}`} />
+              )}
+              <StatusBadge status={status} tone={status === "AT_LIMIT" ? "rose" : status === "NEAR_LIMIT" ? "amber" : "emerald"} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }

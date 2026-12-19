@@ -5,6 +5,7 @@ import com.aquasense.customer.application.CustomerImportService;
 import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.aquasense.support.TenantTestAuthentication;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -19,12 +20,15 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -43,6 +47,9 @@ class CustomerImportIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private TenantMembershipService tenantMembershipService;
+
+    @Autowired
+    private AuthorizationService authorizationService;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -98,6 +105,71 @@ class CustomerImportIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void requiresConnectionPermissionBeforeWritingAnyRowsInEitherFormat() throws Exception {
+        String subject = "import-customer-only";
+        var importer = userIdentityService.findOrCreate(subject, "customer-import@example.com", "Customer Importer");
+        var admin = userIdentityService.getByIdentityProviderId("import-admin");
+        tenantMembershipService.grantMembership(tenantId, importer.getId(), AuthorizationService.ROLE_TENANT_MEMBER);
+        TenantContext.setTenantId(tenantId);
+        try {
+            var role = authorizationService.createCustomRole(tenantId, "Customer import", "CUSTOMER_IMPORT", null);
+            authorizationService.replaceRolePermissions(
+                    tenantId, role.getId(), List.of("customer.create", "organization.manage"), admin.getId());
+            authorizationService.assignInitialRoleByCode(tenantId, importer.getId(), role.getCode());
+        } finally {
+            TenantContext.clear();
+        }
+
+        // Use persisted membership and permissions, without a development tenant authority.
+        mockMvc.perform(post("/api/v1/customers/import")
+                        .with(user(subject)).with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"rows":[
+                                  {"customerNumber":"CHECK-1","customerType":"INDIVIDUAL","fullName":"First"},
+                                  {"customerNumber":"CHECK-2","customerType":"BUSINESS","fullName":"Second",
+                                   "connection":{"connectionNumber":"SC-CHECK","organizationUnitId":"%s",
+                                                 "serviceType":"POTABLE_WATER"}}]}
+                                """.formatted(organizationUnitId)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/customers/import/csv")
+                        .with(user(subject)).with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()).contentType("text/csv")
+                        .content("""
+                                customer_number,customer_type,full_name,connection_number,organization_unit_id,service_type
+                                CHECK-3,INDIVIDUAL,Third,,,
+                                CHECK-4,BUSINESS,Fourth,SC-CSV-CHECK,%s,POTABLE_WATER
+                                """.formatted(organizationUnitId)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/customers").param("q", "CHECK-")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
+        mockMvc.perform(post("/api/v1/customers/import")
+                        .with(user(subject)).with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"rows":[{"customerNumber":"CHECK-1","customerType":"INDIVIDUAL","fullName":"First"}]}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.successCount").value(1));
+        mockMvc.perform(post("/api/v1/customers/import/csv")
+                        .with(user(subject)).with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()).contentType("text/csv")
+                        .content("""
+                                customer_number,customer_type,full_name,connection_number,organization_unit_id,service_type
+                                CHECK-3,INDIVIDUAL,Third,,,
+                                ,,,,,
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.successCount").value(1))
+                .andExpect(jsonPath("$.failedRowCount").value(1))
+                .andExpect(jsonPath("$.errorCount").value(3));
+    }
+
+    @Test
     void importsCustomersWithPartialErrorsAndEnforcesTenantIsolation() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/customers/import")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -138,6 +210,7 @@ class CustomerImportIntegrationTest extends PostgresIntegrationTest {
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
         assertThat(body.get("submittedCount").asInt()).isEqualTo(3);
         assertThat(body.get("successCount").asInt()).isEqualTo(2);
+        assertThat(body.get("failedRowCount").asInt()).isEqualTo(1);
         assertThat(body.get("errorCount").asInt()).isEqualTo(1);
         assertThat(body.get("errors").get(0).get("code").asText()).isEqualTo("VALIDATION");
         assertThat(body.get("successes").get(0).get("serviceConnectionId").asText()).isNotBlank();

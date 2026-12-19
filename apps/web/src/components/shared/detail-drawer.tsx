@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 export type DetailDrawerProps = {
   open: boolean;
@@ -12,16 +12,18 @@ export type DetailDrawerProps = {
 };
 
 export function DetailDrawer({ open, title, subtitle, onClose, children }: DetailDrawerProps) {
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (open) drawer.current?.showModal();
+  }, [open]);
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/35">
-      <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-slate-200 bg-white shadow-2xl"
-      >
+    <dialog ref={drawer} aria-label={title}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      className="m-0 ml-auto h-dvh max-h-none w-full max-w-lg border-l border-slate-200 bg-white p-0 shadow-2xl">
+      <div className="flex h-full flex-col">
         <header className="flex items-start justify-between border-b border-slate-200 px-5 py-4">
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold text-slate-900">{title}</h2>
@@ -37,7 +39,7 @@ export function DetailDrawer({ open, title, subtitle, onClose, children }: Detai
           </button>
         </header>
         <div className="flex-1 overflow-y-auto p-5">{children}</div>
-      </aside>
-    </div>
+      </div>
+    </dialog>
   );
 }

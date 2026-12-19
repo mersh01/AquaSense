@@ -1,4 +1,4 @@
-const TENANT_HEADER = "x-tenant-id";
+import { tenantRequest } from "./http";
 
 export type TenantWorkloadLimits = {
   maxCustomers: number | null;
@@ -31,13 +31,10 @@ export type TenantWorkloadSnapshot = {
   resources: TenantWorkloadResourceHealth[];
 };
 
-export async function fetchTenantWorkload(tenantId: string): Promise<TenantWorkloadSnapshot> {
-  const res = await fetch("/api/backend/tenant/workload", {
-    cache: "no-store",
-    headers: { [TENANT_HEADER]: tenantId },
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to load workload (${res.status})`);
+export async function fetchTenantWorkload(tenantId: string, signal?: AbortSignal): Promise<TenantWorkloadSnapshot> {
+  const result = await tenantRequest<TenantWorkloadSnapshot>(tenantId, "tenant/workload", { signal });
+  if (result.tenantId !== tenantId) {
+    throw new Error("Workload does not match the selected tenant.");
   }
-  return res.json() as Promise<TenantWorkloadSnapshot>;
+  return result;
 }

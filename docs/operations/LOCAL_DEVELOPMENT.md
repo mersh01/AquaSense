@@ -49,6 +49,10 @@ npm run dev
 
 Open `http://localhost:3000` — the home page displays backend connectivity status.
 
+## Mobile app
+
+The Flutter client is in `apps/mobile`. It requires HTTPS origins and the `aquasense-mobile` Keycloak client. Setup, role routing, and current limits are in `apps/mobile/README.md`.
+
 ## 5. Keycloak OIDC (optional)
 
 Start Keycloak with the imported `aquasense` realm:
@@ -65,13 +69,34 @@ set SPRING_PROFILES_ACTIVE=oidc
 ./mvnw spring-boot:run
 ```
 
-Web (Auth.js — set in `.env`):
+Web (Auth.js — set in `apps/web/.env.local` or the web process environment):
 
 - `AUTH_SECRET` — random secret (`openssl rand -base64 32`)
 - `AUTH_KEYCLOAK_ID=aquasense-web`
 - `AUTH_KEYCLOAK_ISSUER=http://localhost:8180/realms/aquasense`
+- `AUTH_URL=http://localhost:3000` — canonical public origin for callbacks, secure cookie selection and return from logout
+- Leave `AUTH_KEYCLOAK_SECRET` empty for the checked-in public client. Auth.js uses the authorization code flow with S256 PKCE, state, and no client secret. Set a server-only secret only for a separately configured confidential client.
 
-When `AUTH_KEYCLOAK_ISSUER` is set, `/admin/*` requires sign-in; the BFF forwards the user access token to the backend. Without OIDC env vars, the web app keeps the dev basic-auth BFF (`AQUASENSE_API_USERNAME` / `AQUASENSE_API_PASSWORD`).
+When `AUTH_KEYCLOAK_ISSUER` is set, `/admin/*`, `/platform/*` and `/portal/*` require sign-in. The UI follows this same server setting at runtime; `NEXT_PUBLIC_OIDC_ENABLED` and `NEXT_PUBLIC_AUTH_KEYCLOAK_ISSUER` are no longer needed. The BFF forwards the user's access token or returns 401 without it. Only omit the issuer for local HTTP Basic development (`AQUASENSE_API_USERNAME` / `AQUASENSE_API_PASSWORD`). Do not set these development credentials in OIDC deployments.
+
+Use `http://localhost:3000` for sign-in with the checked-in realm, which only allows that redirect origin. After signing in, select a utility in the header. Ctrl/Cmd+K opens the module finder. Switching tenants clears open forms, filters and drawers.
+
+**Local production-mode check (PowerShell, in `apps/web`)**
+
+Stop any `next dev` or `next start` in this directory before building. They share `.next` with the production build.
+
+```powershell
+$env:NODE_ENV = "production"
+npm run build
+if ($LASTEXITCODE -eq 0) { npm start }
+```
+
+1. In a private browser, open `http://localhost:3000/admin/alerts?status=OPEN`. Click **Sign in**, authenticate at the AquaSense realm, and verify the original page and filter return. Use an account with an active membership and permission to read alerts.
+2. Check that the authorized tenant loads. A missing or expired access token requires a new sign-in; this build does not store refresh tokens. The session response exposes identity and navigation hints, not bearer tokens.
+3. Click **Sign out**. Auth.js clears the app session first, then the browser opens Keycloak's end-session endpoint. **Confirm logout in Keycloak** if prompted. Closing the tab before confirming can leave the SSO session active. The realm must allow `http://localhost:3000/` as a post-logout redirect (the local client inherits its allowed redirects).
+4. Reopen the protected page. It should require sign-in, and Keycloak should now ask for authentication. Never share credentials or callback URLs in logs or screenshots.
+
+`next start` here is a production build on local infrastructure, not a public deployment. Use HTTPS, a trusted external origin, matching Keycloak login/logout redirect allowlists and separately managed secrets for deployment.
 
 **Keycloak roles**
 

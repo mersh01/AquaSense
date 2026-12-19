@@ -5,8 +5,11 @@ const BACKEND_BASE =
   process.env.AQUASENSE_BACKEND_URL ?? "http://localhost:8080/api/v1";
 
 async function proxy(request: NextRequest, pathSegments: string[]) {
-  const authorization = await resolveBackendAuthorizationHeader();
+  const authorization = await resolveBackendAuthorizationHeader(request);
   if (!authorization) {
+    if (process.env.AUTH_KEYCLOAK_ISSUER) {
+      return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
+    }
     return NextResponse.json(
       {
         error:

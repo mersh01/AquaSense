@@ -31,13 +31,13 @@ public class StockCountLineEntity {
     @Column(name = "inventory_item_id", nullable = false)
     private UUID inventoryItemId;
 
-    @Column(name = "system_quantity_on_hand", nullable = false, precision = 18, scale = 3)
+    @Column(name = "system_quantity_on_hand", nullable = false, precision = 20, scale = 4)
     private BigDecimal systemQuantityOnHand;
 
-    @Column(name = "counted_quantity", nullable = false, precision = 18, scale = 3)
+    @Column(name = "counted_quantity", nullable = false, precision = 20, scale = 4)
     private BigDecimal countedQuantity;
 
-    @Column(name = "variance_quantity", nullable = false, precision = 18, scale = 3)
+    @Column(name = "variance_quantity", nullable = false, precision = 20, scale = 4)
     private BigDecimal varianceQuantity;
 
     @Column(name = "line_status", nullable = false, length = 30)

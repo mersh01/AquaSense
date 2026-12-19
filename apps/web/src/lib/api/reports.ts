@@ -1,14 +1,4 @@
-const TENANT_HEADER = "x-tenant-id";
-
-async function tenantFetch(
-  tenantId: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set(TENANT_HEADER, tenantId);
-  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
-}
+import { financialRequest } from "./financial";
 
 export type MetricDefinition = {
   code: string;
@@ -26,11 +16,11 @@ export type OperationalIndicators = {
   activeConnections: number;
   totalMeters: number;
   installedMeters: number;
-  billedConsumption: string;
+  billedConsumption: string | number;
   issuedInvoiceCount: number;
-  totalBilledAmount: string;
-  totalPaidAmount: string;
-  outstandingBilledAmount: string;
+  totalBilledAmount: string | number;
+  totalPaidAmount: string | number;
+  outstandingBilledAmount: string | number;
   openAlertCount: number;
   computedAt: string;
   coverageScope?: string;
@@ -78,35 +68,27 @@ export type NationalIndicatorsReport = {
 
 export async function getNationalIndicatorsForTenant(
   tenantId: string,
+  signal?: AbortSignal,
 ): Promise<NationalIndicatorsReport> {
-  const res = await tenantFetch(tenantId, "reports/national-indicators");
-  if (!res.ok) {
-    throw new Error(`Failed to load national indicators (${res.status})`);
-  }
-  return res.json() as Promise<NationalIndicatorsReport>;
+  return financialRequest(tenantId, "reports/national-indicators", { signal });
 }
 
 /** Platform operators only — requires ROLE_PLATFORM_OPERATOR, no tenant header. */
 export async function getNationalIndicatorsAsPlatformOperator(): Promise<NationalIndicatorsReport> {
-  const res = await fetch("/api/backend/platform/reports/national-indicators", {
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to load national indicators (${res.status})`);
-  }
-  return res.json() as Promise<NationalIndicatorsReport>;
+  return financialRequest(null, "platform/reports/national-indicators");
 }
 
 export async function getOperationalIndicators(
   tenantId: string,
   organizationUnitId?: string,
+  signal?: AbortSignal,
 ): Promise<OperationalIndicators> {
   const qs = organizationUnitId
     ? `?organizationUnitId=${encodeURIComponent(organizationUnitId)}`
     : "";
-  const res = await tenantFetch(tenantId, `reports/indicators${qs}`);
-  if (!res.ok) {
-    throw new Error(`Failed to load operational indicators (${res.status})`);
+  const result = await financialRequest<OperationalIndicators>(tenantId, `reports/indicators${qs}`, { signal });
+  if (result.tenantId !== tenantId || result.organizationUnitId !== (organizationUnitId ?? null)) {
+    throw new Error("Report scope does not match the selection.");
   }
-  return res.json();
+  return result;
 }

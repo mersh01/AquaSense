@@ -5,10 +5,15 @@ import {
   DataTable,
   DetailDrawer,
   DynamicForm,
+  ErrorAlert,
+  LoadingState,
+  PageHeader,
   StatisticsCard,
   StatusBadge,
+  SuccessBanner,
   type DynamicFieldConfig,
 } from "@/components/shared";
+import { TenantAccess } from "@/components/shared/tenant-access";
 import { listOrganizationUnits } from "@/lib/api/organization";
 import {
   assignUserRole,
@@ -21,10 +26,11 @@ import {
   replaceRolePermissions,
   revokeUserRole,
   type PermissionDefinition,
+  type RoleScope,
   type RoleSummary,
   type UserRoleAssignment,
 } from "@/lib/api/roles";
-import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
+import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,56 +50,88 @@ const createRoleSchema = z.object({
   description: z.string().max(500).optional(),
 });
 
-const assignRoleSchema = z.object({
-  userId: z.string().min(1, "Select a user"),
-  roleId: z.string().min(1, "Select a role"),
-  accessScope: z.enum(["TENANT", "ORGANIZATION", "SUBTREE", "ASSIGNED_RESOURCES", "SELF"]),
-  organizationUnitId: z.string().optional(),
-  validUntil: z.string().optional(),
-});
-
 export default function RolesAndUsersPage() {
-  const tenantId = useActiveTenantId();
-  const { can } = useTenantPermissions(tenantId);
+  return (
+    <TenantAccess permission={Permission.roleRead}>
+      {(tenantId) => <RoleAdministration tenantId={tenantId} />}
+    </TenantAccess>
+  );
+}
+
+function RoleAdministration({ tenantId }: { tenantId: string }) {
+  const { can, isFallback } = useTenantPermissions(tenantId);
   const queryClient = useQueryClient();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [scope, setScope] = useState<RoleScope>("TENANT");
   const [editingRole, setEditingRole] = useState<RoleSummary | null>(null);
-  const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
+  const [draft, setDraft] = useState<string[] | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<UserRoleAssignment | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const canManage = can(Permission.roleManage);
+  const canManage = !isFallback && can(Permission.roleManage);
+  const canReadUnits = !isFallback && can(Permission.organizationRead);
+  const unitScope = scope === "ORGANIZATION_UNIT" || scope === "SUBTREE";
+  const resourceScope = scope === "ASSIGNED_RESOURCE";
+  const assignRoleSchema = z.object({
+    userId: z.string().min(1, "Select a user"),
+    roleId: z.string().min(1, "Select a role"),
+    organizationUnitId: z.string().optional(),
+    resourceType: z.string().trim().optional(),
+    resourceId: z.string().trim().optional(),
+    validUntil: z.string().optional().refine((value) => !value || Date.parse(value) > Date.now(), "Select a future expiry"),
+  }).superRefine((values, ctx) => {
+    if (unitScope && (!canReadUnits || !values.organizationUnitId)) {
+      ctx.addIssue({ code: "custom", path: ["organizationUnitId"], message: "Select an organization unit" });
+    }
+    if (resourceScope) {
+      if (!values.resourceType || values.resourceType.length > 100) {
+        ctx.addIssue({ code: "custom", path: ["resourceType"], message: "Enter a resource type (up to 100 characters)" });
+      }
+      if (!z.uuid().safeParse(values.resourceId).success) {
+        ctx.addIssue({ code: "custom", path: ["resourceId"], message: "Enter a valid resource UUID" });
+      }
+    }
+  });
 
   const rolesQuery = useQuery({
     queryKey: ["roles", tenantId],
-    queryFn: () => listRoles(tenantId!),
-    enabled: Boolean(tenantId),
+    queryFn: () => listRoles(tenantId),
+    retry: false,
   });
 
   const catalogQuery = useQuery({
     queryKey: ["permission-catalog", tenantId],
-    queryFn: () => listPermissionCatalog(tenantId!),
-    enabled: Boolean(tenantId),
+    queryFn: () => listPermissionCatalog(tenantId),
+    retry: false,
   });
+
+  const codesQuery = useQuery({
+    queryKey: ["role-permissions", tenantId, editingRole?.id],
+    queryFn: () => listRolePermissions(tenantId, editingRole!.id),
+    enabled: Boolean(editingRole),
+    retry: false,
+  });
+  const selectedPermissions = draft ?? codesQuery.data ?? [];
 
   const membersQuery = useQuery({
     queryKey: ["tenant-members", tenantId],
-    queryFn: () => listTenantMembers(tenantId!),
-    enabled: Boolean(tenantId),
+    queryFn: () => listTenantMembers(tenantId),
+    retry: false,
   });
 
   const assignmentsQuery = useQuery({
     queryKey: ["user-roles", tenantId],
-    queryFn: () => listUserRoleAssignments(tenantId!),
-    enabled: Boolean(tenantId),
+    queryFn: () => listUserRoleAssignments(tenantId),
+    retry: false,
   });
 
   const orgUnitsQuery = useQuery({
     queryKey: ["organization-units", tenantId],
-    queryFn: () => listOrganizationUnits(tenantId!),
-    enabled: Boolean(tenantId),
+    queryFn: () => listOrganizationUnits(tenantId),
+    enabled: canReadUnits && ((assignOpen && unitScope) || Boolean(assignmentsQuery.data?.some((row) => row.organizationUnitId))),
+    retry: false,
   });
 
   const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
@@ -117,7 +155,7 @@ export default function RolesAndUsersPage() {
   }, [catalog]);
 
   const createRoleMutation = useMutation({
-    mutationFn: (values: z.infer<typeof createRoleSchema>) => createRole(tenantId!, values),
+    mutationFn: (values: z.infer<typeof createRoleSchema>) => createRole(tenantId, values),
     onSuccess: async () => {
       setCreateOpen(false);
       setFeedback("Role created.");
@@ -127,8 +165,9 @@ export default function RolesAndUsersPage() {
 
   const savePermissionsMutation = useMutation({
     mutationFn: ({ roleId, codes }: { roleId: string; codes: string[] }) =>
-      replaceRolePermissions(tenantId!, roleId, codes),
-    onSuccess: async () => {
+      replaceRolePermissions(tenantId, roleId, codes),
+    onSuccess: async (_, { roleId, codes }) => {
+      queryClient.setQueryData(["role-permissions", tenantId, roleId], codes);
       setEditingRole(null);
       setFeedback("Role permissions updated.");
       await queryClient.invalidateQueries({ queryKey: ["tenant-permissions", tenantId] });
@@ -137,39 +176,40 @@ export default function RolesAndUsersPage() {
 
   const assignRoleMutation = useMutation({
     mutationFn: (values: z.infer<typeof assignRoleSchema>) =>
-      assignUserRole(tenantId!, {
+      assignUserRole(tenantId, {
         userId: values.userId,
         roleId: values.roleId,
-        accessScope: values.accessScope,
-        organizationUnitId: values.organizationUnitId || null,
+        accessScope: scope,
+        organizationUnitId: unitScope ? values.organizationUnitId : null,
+        ...(resourceScope && { resourceType: values.resourceType, resourceId: values.resourceId }),
         validUntil: values.validUntil ? new Date(values.validUntil).toISOString() : null,
       }),
     onSuccess: async () => {
       setAssignOpen(false);
       setFeedback("Role assigned to user.");
-      await queryClient.invalidateQueries({ queryKey: ["user-roles", tenantId] });
+      await refreshAssignments();
     },
   });
 
   const revokeMutation = useMutation({
-    mutationFn: (assignmentId: string) => revokeUserRole(tenantId!, assignmentId),
+    mutationFn: (assignmentId: string) => revokeUserRole(tenantId, assignmentId),
     onSuccess: async () => {
       setRevokeTarget(null);
       setFeedback("Role assignment revoked.");
-      await queryClient.invalidateQueries({ queryKey: ["user-roles", tenantId] });
+      await refreshAssignments();
     },
   });
 
-  async function openPermissionsDrawer(role: RoleSummary) {
+  function refreshAssignments() {
+    return Promise.all(["user-roles", "tenant-permissions"].map((key) =>
+      queryClient.invalidateQueries({ queryKey: [key, tenantId] })));
+  }
+
+  function openPermissionsDrawer(role: RoleSummary) {
+    setFeedback(null);
+    savePermissionsMutation.reset();
     setEditingRole(role);
-    setSelectedPermissions([]);
-    if (!tenantId) return;
-    try {
-      const codes = await listRolePermissions(tenantId, role.id);
-      setSelectedPermissions(codes);
-    } catch (err) {
-      setFeedback(err instanceof Error ? err.message : "Failed to load role permissions");
-    }
+    setDraft(null);
   }
 
   const roleColumns: ColumnDef<RoleSummary, unknown>[] = [
@@ -249,10 +289,9 @@ export default function RolesAndUsersPage() {
       id: "orgUnit",
       header: "Organization Unit",
       cell: ({ row }) => {
-        const unit = row.original.organizationUnitId
-          ? unitMap.get(row.original.organizationUnitId)
-          : null;
-        return unit ? `${unit.code} — ${unit.name}` : "Tenant-wide";
+        if (!row.original.organizationUnitId) return row.original.accessScope === "TENANT" ? "Tenant-wide" : "—";
+        const unit = canReadUnits && unitMap.get(row.original.organizationUnitId);
+        return unit ? `${unit.code} — ${unit.name}` : "Unit unavailable";
       },
     },
     {
@@ -272,7 +311,11 @@ export default function RolesAndUsersPage() {
         canManage ? (
           <button
             type="button"
-            onClick={() => setRevokeTarget(row.original)}
+            onClick={() => {
+              revokeMutation.reset();
+              setFeedback(null);
+              setRevokeTarget(row.original);
+            }}
             className="inline-flex items-center gap-1 text-xs font-medium text-rose-700 hover:underline"
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -298,6 +341,7 @@ export default function RolesAndUsersPage() {
     {
       name: "userId",
       label: "Tenant Member",
+      placeholder: "Select a member",
       type: "searchable-select",
       colSpan: 2,
       options: members.map((m) => ({
@@ -309,61 +353,58 @@ export default function RolesAndUsersPage() {
     {
       name: "roleId",
       label: "Role",
+      placeholder: "Select a role",
       type: "searchable-select",
-      options: roles.map((r) => ({
+      options: roles.filter((r) => r.status === "ACTIVE").map((r) => ({
         value: r.id,
         label: r.name,
         description: r.code,
       })),
     },
-    {
-      name: "accessScope",
-      label: "Access Scope",
-      type: "select",
-      options: [
-        { value: "TENANT", label: "TENANT (Entire utility)" },
-        { value: "SUBTREE", label: "SUBTREE (Unit + descendants)" },
-        { value: "ORGANIZATION", label: "ORGANIZATION (Single unit)" },
-        { value: "ASSIGNED_RESOURCES", label: "ASSIGNED_RESOURCES" },
-        { value: "SELF", label: "SELF" },
-      ],
-    },
-    {
+  ];
+  if (unitScope && canReadUnits) {
+    assignRoleFields.push({
       name: "organizationUnitId",
-      label: "Organization Unit (for ORGANIZATION / SUBTREE)",
+      label: "Organization Unit",
       type: "searchable-select",
       colSpan: 2,
+      placeholder: orgUnitsQuery.isLoading ? "Loading units…" : "Select a unit",
+      disabled: !orgUnitsQuery.isSuccess,
       options: orgUnits.map((u) => ({
         value: u.id,
         label: `${u.code} — ${u.name}`,
         description: u.status,
       })),
-    },
-    {
-      name: "validUntil",
-      label: "Valid Until (optional)",
-      type: "datetime",
-      colSpan: 2,
-    },
-  ];
+    });
+  }
+  if (resourceScope) {
+    assignRoleFields.push(
+      { name: "resourceType", label: "Resource type", type: "text" },
+      { name: "resourceId", label: "Resource UUID", type: "text", colSpan: 2,
+        description: "Use the record identifier from the relevant module in this utility." },
+    );
+  }
+  assignRoleFields.push({ name: "validUntil", label: "Valid Until (optional)", type: "datetime", colSpan: 2 });
+
+  const required = [rolesQuery, membersQuery, assignmentsQuery, catalogQuery];
+  const failures = required.filter((query) => query.isError);
+  if (failures.length) return <ErrorAlert message="Could not load role administration."
+    onRetry={() => failures.forEach((query) => void query.refetch())} />;
+  if (required.some((query) => !query.data)) return <LoadingState label="Loading roles and assignments…" />;
 
   return (
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-              Roles &amp; User Access
-            </h1>
-            <p className="text-sm text-slate-600">
-              Configure dynamic RBAC/ABAC roles, inspect the permission catalog, and manage scoped
-              user assignments.
-            </p>
-          </div>
-          {tenantId && canManage ? (
+        <PageHeader title="Roles & User Access"
+          description="Inspect permissions and manage scoped role assignments for this utility."
+          actions={canManage ? (
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => setCreateOpen(true)}
+                onClick={() => {
+                  setFeedback(null);
+                  createRoleMutation.reset();
+                  setCreateOpen(true);
+                }}
                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 <Plus className="h-4 w-4" />
@@ -371,83 +412,48 @@ export default function RolesAndUsersPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setAssignOpen(true)}
+                onClick={() => {
+                  setFeedback(null);
+                  assignRoleMutation.reset();
+                  setScope("TENANT");
+                  setAssignOpen(true);
+                }}
                 className="inline-flex items-center gap-1.5 rounded-md bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800"
               >
                 <Users className="h-4 w-4" />
                 Assign Role
               </button>
             </div>
-          ) : null}
+          ) : null} />
+        <SuccessBanner message={feedback} />
+        {canReadUnits && !assignOpen && orgUnitsQuery.isError && <ErrorAlert message="Could not load organization units."
+          onRetry={() => void orgUnitsQuery.refetch()} />}
+        <div className="grid gap-4 sm:grid-cols-3">
+          <StatisticsCard label="Configured Roles" value={roles.length} icon={<ShieldCheck className="h-4 w-4" />} />
+          <StatisticsCard label="Active Members" value={members.length} icon={<Users className="h-4 w-4" />} tone="sky" />
+          <StatisticsCard label="Permission Definitions" value={catalog.length} icon={<KeyRound className="h-4 w-4" />} />
         </div>
 
-        {!tenantId ? (
-          <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            Select a tenant in the header to manage roles and user assignments.
-          </p>
-        ) : null}
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold text-slate-900">Tenant Roles</h2>
+          <DataTable data={roles} columns={roleColumns} searchPlaceholder="Search roles..." />
+        </section>
 
-        {feedback ? (
-          <p className="rounded-md border border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-900">
-            {feedback}
-          </p>
-        ) : null}
-
-        {tenantId ? (
-          <>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <StatisticsCard
-                label="Configured Roles"
-                value={roles.length}
-                icon={<ShieldCheck className="h-4 w-4" />}
-              />
-              <StatisticsCard
-                label="Active Members"
-                value={members.length}
-                icon={<Users className="h-4 w-4" />}
-                tone="sky"
-              />
-              <StatisticsCard
-                label="Permission Definitions"
-                value={catalog.length}
-                icon={<KeyRound className="h-4 w-4" />}
-              />
-            </div>
-
-            <section className="space-y-2">
-              <h2 className="text-lg font-semibold text-slate-900">Tenant Roles</h2>
-              <DataTable
-                data={roles}
-                columns={roleColumns}
-                loading={rolesQuery.isLoading}
-                searchPlaceholder="Search roles..."
-              />
-            </section>
-
-            <section className="space-y-2">
-              <h2 className="text-lg font-semibold text-slate-900">User Role Assignments</h2>
-              <DataTable
-                data={assignments}
-                columns={assignmentColumns}
-                loading={assignmentsQuery.isLoading}
-                searchPlaceholder="Search by user, role, or scope..."
-              />
-            </section>
-          </>
-        ) : null}
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold text-slate-900">User Role Assignments</h2>
+          <DataTable data={assignments} columns={assignmentColumns} searchPlaceholder="Search by user, role, or scope..." />
+        </section>
 
         <DetailDrawer
-          open={createOpen}
+          open={createOpen && canManage}
           title="Create Custom Role"
           subtitle="Permissions can be attached immediately after creation."
-          onClose={() => setCreateOpen(false)}
+          onClose={() => !createRoleMutation.isPending && setCreateOpen(false)}
         >
           <DynamicForm
             schema={createRoleSchema}
             fields={createRoleFields}
-            onSubmit={async (values) => {
-              await createRoleMutation.mutateAsync(values);
-            }}
+            onSubmit={(values) => createRoleMutation.mutate(values)}
             busy={createRoleMutation.isPending}
             error={createRoleMutation.error?.message ?? null}
             submitLabel="Create Role"
@@ -455,18 +461,29 @@ export default function RolesAndUsersPage() {
         </DetailDrawer>
 
         <DetailDrawer
-          open={assignOpen}
+          open={assignOpen && canManage}
           title="Assign Role to User"
-          subtitle="Scope controls tenant, subtree, or single-unit access."
-          onClose={() => setAssignOpen(false)}
+          subtitle="Choose the narrowest scope needed."
+          onClose={() => !assignRoleMutation.isPending && setAssignOpen(false)}
         >
+          <label className="mb-4 block text-xs font-medium text-slate-700">
+            Access Scope
+            <select className="control mt-1 w-full" value={scope} disabled={assignRoleMutation.isPending}
+              onChange={(event) => setScope(event.target.value as RoleScope)}>
+              <option value="TENANT">Entire utility</option>
+              {canReadUnits && <option value="SUBTREE">Unit and descendants</option>}
+              {canReadUnits && <option value="ORGANIZATION_UNIT">Single organization unit</option>}
+              <option value="ASSIGNED_RESOURCE">Assigned resource</option>
+              <option value="SELF">Self</option>
+            </select>
+          </label>
+          {unitScope && orgUnitsQuery.isError && <ErrorAlert message="Could not load organization units."
+            onRetry={() => void orgUnitsQuery.refetch()} />}
           <DynamicForm
             schema={assignRoleSchema}
             fields={assignRoleFields}
-            defaultValues={{ accessScope: "TENANT" }}
-            onSubmit={async (values) => {
-              await assignRoleMutation.mutateAsync(values);
-            }}
+            defaultValues={{ userId: "", roleId: "" }}
+            onSubmit={(values) => assignRoleMutation.mutate(values)}
             busy={assignRoleMutation.isPending}
             error={assignRoleMutation.error?.message ?? null}
             submitLabel="Assign Role"
@@ -477,9 +494,13 @@ export default function RolesAndUsersPage() {
           open={Boolean(editingRole)}
           title={editingRole ? `Permissions: ${editingRole.name}` : "Role Permissions"}
           subtitle={editingRole?.code}
-          onClose={() => setEditingRole(null)}
+          onClose={() => !savePermissionsMutation.isPending && setEditingRole(null)}
         >
+          {codesQuery.isError ? <ErrorAlert message="Could not load role permissions."
+            onRetry={() => void codesQuery.refetch()} />
+          : !codesQuery.data || codesQuery.isFetching ? <LoadingState label="Loading permissions…" /> : (
           <div className="space-y-4">
+            <ErrorAlert message={savePermissionsMutation.error?.message} />
             <p className="text-xs text-slate-500">
               {selectedPermissions.length} permission(s) selected.
             </p>
@@ -499,13 +520,13 @@ export default function RolesAndUsersPage() {
                         >
                           <input
                             type="checkbox"
-                            disabled={!canManage}
+                            disabled={!canManage || savePermissionsMutation.isPending || (!checked && !can(perm.code))}
                             checked={checked}
                             onChange={(e) => {
-                              setSelectedPermissions((prev) =>
+                              setDraft(
                                 e.target.checked
-                                  ? [...prev, perm.code]
-                                  : prev.filter((c) => c !== perm.code),
+                                  ? [...selectedPermissions, perm.code]
+                                  : selectedPermissions.filter((c) => c !== perm.code),
                               );
                             }}
                             className="mt-0.5 rounded border-slate-300 text-sky-700"
@@ -529,7 +550,7 @@ export default function RolesAndUsersPage() {
               <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
                 <button
                   type="button"
-                  disabled={savePermissionsMutation.isPending || selectedPermissions.length === 0}
+                  disabled={savePermissionsMutation.isPending || !draft || selectedPermissions.length === 0}
                   onClick={() =>
                     savePermissionsMutation.mutate({
                       roleId: editingRole.id,
@@ -542,16 +563,17 @@ export default function RolesAndUsersPage() {
                 </button>
               </div>
             ) : null}
-          </div>
+          </div>)}
         </DetailDrawer>
 
         <ConfirmationDialog
-          open={Boolean(revokeTarget)}
+          open={Boolean(revokeTarget) && canManage}
           title="Revoke Role Assignment"
           description="The user will immediately lose permissions granted by this assignment."
           confirmLabel="Revoke"
           destructive
           busy={revokeMutation.isPending}
+          error={revokeMutation.error?.message}
           onCancel={() => setRevokeTarget(null)}
           onConfirm={() => {
             if (revokeTarget) revokeMutation.mutate(revokeTarget.id);

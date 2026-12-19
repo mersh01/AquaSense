@@ -11,7 +11,7 @@ Current **`formatVersion`** is **47**. Consumers should read this field before i
 | Key | Description |
 |-----|-------------|
 | `tenant` | Tenant header (id, code, status, timezone, currency, contacts, national reporting flag) |
-| `settings` | All `tenant_settings` rows |
+| `settings` | All `tenant_settings` rows, excluding the write-only `paymentSandboxCallbackSecret` field. Provision callback credentials separately after a restore. |
 | `organizationLevels` / `organizationUnits` | Full hierarchy snapshot |
 | `organizationLevelRules` | Parent/child level depth rules (codes, min/max depth; no user ids) |
 | `customers` / `customerAccounts` / `customerAccountOwnershipHistory` / `serviceConnections` / `serviceConnectionOrganizationAssignmentHistory` / `serviceConnectionServiceAreaAssignmentHistory` | CRM subset (`customerAccounts` includes `billingCustomerClass` from V067; `customerAccountOwnershipHistory` effective-dated ownership from V069; `serviceConnections` includes `serviceBoundaryId` (V070) plus service-site coordinates from V061; assignment history effective-dated org/service-area from V070; no user ids in history rows) |

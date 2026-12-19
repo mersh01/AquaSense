@@ -1,220 +1,132 @@
 "use client";
 
-import { DynamicForm, type DynamicFieldConfig } from "@/components/shared";
-import { getTenantSettings, patchTenantSettings } from "@/lib/api/settings";
-import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
+import {
+  DynamicForm, ErrorAlert, LoadingState, PageHeader, SuccessBanner, type DynamicFieldConfig,
+} from "@/components/shared";
+import { TenantAccess } from "@/components/shared/tenant-access";
+import { getTenantSettings, patchTenantSettings, type TenantSettingsMap } from "@/lib/api/settings";
+import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { z } from "zod";
 
 const settingsSchema = z.object({
   billingNotificationsEnabled: z.boolean(),
-  deviceOfflineThresholdHours: z.number().min(1).max(720),
+  deviceOfflineThresholdHours: z.number().int().min(1).max(720),
   billingVatRatePercent: z.number().min(0).max(100),
   billingAdjustmentsRequireApproval: z.boolean(),
+  connectionStatusChangesRequireApproval: z.boolean(),
   paymentRefundsRequireApproval: z.boolean(),
-  supportResponseTargetHours: z.number().min(1).max(720),
-  supportResolutionTargetHours: z.number().min(1).max(2160),
+  supportResponseTargetHours: z.number().int().min(1).max(720),
+  supportResolutionTargetHours: z.number().int().min(1).max(2160),
   highConsumptionThresholdM3: z.number().positive(),
   leakMinFlowM3PerHour: z.number().positive(),
   manualReadingsRequireApproval: z.boolean(),
-  maxHierarchyDepth: z.number().min(1).max(20),
+  workloadQuotaNearLimitPercent: z.number().int().min(50).max(99),
+  maxHierarchyDepth: z.number().int().min(1).max(20),
 });
+type Settings = z.infer<typeof settingsSchema>;
 
-type SettingsFormValues = z.infer<typeof settingsSchema>;
+const fields: DynamicFieldConfig<keyof Settings>[] = [
+  { name: "billingVatRatePercent", label: "Billing VAT Rate (%)", type: "number", step: "0.01", min: 0, max: 100 },
+  { name: "deviceOfflineThresholdHours", label: "Device Offline Threshold (hours)", type: "number", min: 1, max: 720 },
+  { name: "supportResponseTargetHours", label: "Support SLA Response Target (hours)", type: "number", min: 1, max: 720 },
+  { name: "supportResolutionTargetHours", label: "Support SLA Resolution Target (hours)", type: "number", min: 1, max: 2160 },
+  { name: "highConsumptionThresholdM3", label: "High Consumption Alert Threshold (m³)", type: "number", step: "any" },
+  { name: "leakMinFlowM3PerHour", label: "Leak Detection Flow Threshold (m³/h)", type: "number", step: "any" },
+  { name: "maxHierarchyDepth", label: "Max Organization Hierarchy Depth", type: "number", min: 1, max: 20 },
+  { name: "workloadQuotaNearLimitPercent", label: "Quota Warning Threshold (%)", type: "number", min: 50, max: 99 },
+  { name: "billingNotificationsEnabled", label: "Enable Billing Notifications", type: "checkbox" },
+  { name: "billingAdjustmentsRequireApproval", label: "Require Maker-Checker Approval for Invoice Adjustments", type: "checkbox" },
+  { name: "paymentRefundsRequireApproval", label: "Require Maker-Checker Approval for Payment Refunds", type: "checkbox" },
+  { name: "manualReadingsRequireApproval", label: "Require Approval for Manual Meter Readings", type: "checkbox" },
+  { name: "connectionStatusChangesRequireApproval", label: "Require Approval for Connection Status Changes", type: "checkbox" },
+];
+
+function settingsValues({ general = {}, organization = {} }: TenantSettingsMap): Settings {
+  const flag = (key: string, fallback = false) => {
+    const value = general[key] ?? fallback;
+    return typeof value === "number" ? Math.trunc(value) !== 0 : String(value).trim().toLowerCase() === "true";
+  };
+  return {
+    billingNotificationsEnabled: flag("billingNotificationsEnabled", true),
+    deviceOfflineThresholdHours: Number(general.deviceOfflineThresholdHours ?? 72),
+    billingVatRatePercent: Number(general.billingVatRatePercent ?? 0),
+    billingAdjustmentsRequireApproval: flag("billingAdjustmentsRequireApproval"),
+    connectionStatusChangesRequireApproval: flag("connectionStatusChangesRequireApproval"),
+    paymentRefundsRequireApproval: flag("paymentRefundsRequireApproval"),
+    supportResponseTargetHours: Number(general.supportResponseTargetHours ?? 24),
+    supportResolutionTargetHours: Number(general.supportResolutionTargetHours ?? 72),
+    highConsumptionThresholdM3: Number(general.highConsumptionThresholdM3 ?? 50),
+    leakMinFlowM3PerHour: Number(general.leakMinFlowM3PerHour ?? 0.5),
+    manualReadingsRequireApproval: flag("manualReadingsRequireApproval"),
+    workloadQuotaNearLimitPercent: Number(general.workloadQuotaNearLimitPercent ?? 80),
+    maxHierarchyDepth: Number(organization.maxHierarchyDepth ?? 10),
+  };
+}
 
 export default function TenantSettingsPage() {
-  const tenantId = useActiveTenantId();
-  const { can } = useTenantPermissions(tenantId);
-  const queryClient = useQueryClient();
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
-
-  const canManage = can(Permission.tenantSettingsManage);
-
-  const settingsQuery = useQuery({
-    queryKey: ["tenant-settings", tenantId],
-    queryFn: () => getTenantSettings(tenantId!),
-    enabled: Boolean(tenantId),
-  });
-
-  const saveMutation = useMutation({
-    mutationFn: (values: SettingsFormValues) =>
-      patchTenantSettings(tenantId!, {
-        general: {
-          billingNotificationsEnabled: values.billingNotificationsEnabled,
-          deviceOfflineThresholdHours: values.deviceOfflineThresholdHours,
-          billingVatRatePercent: values.billingVatRatePercent,
-          billingAdjustmentsRequireApproval: values.billingAdjustmentsRequireApproval,
-          paymentRefundsRequireApproval: values.paymentRefundsRequireApproval,
-          supportResponseTargetHours: values.supportResponseTargetHours,
-          supportResolutionTargetHours: values.supportResolutionTargetHours,
-          highConsumptionThresholdM3: values.highConsumptionThresholdM3,
-          leakMinFlowM3PerHour: values.leakMinFlowM3PerHour,
-          manualReadingsRequireApproval: values.manualReadingsRequireApproval,
-        },
-        organization: {
-          maxHierarchyDepth: values.maxHierarchyDepth,
-        },
-      }),
-    onSuccess: async () => {
-      setSavedNotice("Tenant settings saved.");
-      await queryClient.invalidateQueries({ queryKey: ["tenant-settings", tenantId] });
-    },
-  });
-
-  const general = (settingsQuery.data?.settings?.general ?? {}) as Record<string, unknown>;
-  const org = (settingsQuery.data?.settings?.organization ?? {}) as Record<string, unknown>;
-
-  const defaultValues: SettingsFormValues | undefined = settingsQuery.data
-    ? {
-        billingNotificationsEnabled: Boolean(general.billingNotificationsEnabled ?? true),
-        deviceOfflineThresholdHours: Number(general.deviceOfflineThresholdHours ?? 72),
-        billingVatRatePercent: Number(general.billingVatRatePercent ?? 0),
-        billingAdjustmentsRequireApproval: Boolean(
-          general.billingAdjustmentsRequireApproval ?? false,
-        ),
-        paymentRefundsRequireApproval: Boolean(general.paymentRefundsRequireApproval ?? false),
-        supportResponseTargetHours: Number(general.supportResponseTargetHours ?? 24),
-        supportResolutionTargetHours: Number(general.supportResolutionTargetHours ?? 72),
-        highConsumptionThresholdM3: Number(general.highConsumptionThresholdM3 ?? 50),
-        leakMinFlowM3PerHour: Number(general.leakMinFlowM3PerHour ?? 0.5),
-        manualReadingsRequireApproval: Boolean(general.manualReadingsRequireApproval ?? false),
-        maxHierarchyDepth: Number(org.maxHierarchyDepth ?? 10),
-      }
-    : undefined;
-
-  const fields: DynamicFieldConfig<keyof SettingsFormValues>[] = [
-    {
-      name: "billingVatRatePercent",
-      label: "Billing VAT Rate (%)",
-      type: "number",
-      step: "0.01",
-      min: 0,
-      max: 100,
-      disabled: !canManage,
-    },
-    {
-      name: "deviceOfflineThresholdHours",
-      label: "Device Offline Threshold (hours)",
-      type: "number",
-      min: 1,
-      max: 720,
-      disabled: !canManage,
-    },
-    {
-      name: "supportResponseTargetHours",
-      label: "Support SLA Response Target (hours)",
-      type: "number",
-      min: 1,
-      max: 720,
-      disabled: !canManage,
-    },
-    {
-      name: "supportResolutionTargetHours",
-      label: "Support SLA Resolution Target (hours)",
-      type: "number",
-      min: 1,
-      max: 2160,
-      disabled: !canManage,
-    },
-    {
-      name: "highConsumptionThresholdM3",
-      label: "High Consumption Alert Threshold (m3)",
-      type: "number",
-      step: "0.1",
-      min: 0.1,
-      disabled: !canManage,
-    },
-    {
-      name: "leakMinFlowM3PerHour",
-      label: "Leak Detection Flow Threshold (m3/h)",
-      type: "number",
-      step: "0.01",
-      min: 0.01,
-      disabled: !canManage,
-    },
-    {
-      name: "maxHierarchyDepth",
-      label: "Max Organization Hierarchy Depth",
-      type: "number",
-      min: 1,
-      max: 20,
-      disabled: !canManage,
-    },
-    {
-      name: "billingNotificationsEnabled",
-      label: "Enable Billing Notifications",
-      type: "checkbox",
-      disabled: !canManage,
-    },
-    {
-      name: "billingAdjustmentsRequireApproval",
-      label: "Require Maker-Checker Approval for Invoice Adjustments",
-      type: "checkbox",
-      disabled: !canManage,
-    },
-    {
-      name: "paymentRefundsRequireApproval",
-      label: "Require Maker-Checker Approval for Payment Refunds",
-      type: "checkbox",
-      disabled: !canManage,
-    },
-    {
-      name: "manualReadingsRequireApproval",
-      label: "Require Approval for Manual Meter Readings",
-      type: "checkbox",
-      disabled: !canManage,
-    },
-  ];
-
   return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tenant Settings</h1>
-          <p className="text-sm text-slate-600">
-            Configure billing VAT, maker-checker approvals, telemetry thresholds, and SLA targets
-            for the active utility.
-          </p>
-        </div>
+    <div className="space-y-5">
+      <PageHeader title="Tenant Settings" description="Configure billing, approvals, telemetry thresholds and service targets for the active utility." />
+      <TenantAccess permission={Permission.tenantSettingsRead}>
+        {(tenantId) => <SettingsPanel tenantId={tenantId} />}
+      </TenantAccess>
+    </div>
+  );
+}
 
-        {!tenantId ? (
-          <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            Select a tenant in the header to view or update settings.
-          </p>
-        ) : null}
-
-        {savedNotice ? (
-          <p className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-            {savedNotice}
-          </p>
-        ) : null}
-
-        {tenantId && settingsQuery.isLoading ? (
-          <p className="text-sm text-slate-500">Loading tenant settings...</p>
-        ) : null}
-
-        {tenantId && settingsQuery.error ? (
-          <p className="text-sm text-rose-700">{settingsQuery.error.message}</p>
-        ) : null}
-
-        {tenantId && defaultValues ? (
-          <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-            <DynamicForm
-              key={tenantId}
-              schema={settingsSchema}
-              fields={fields}
-              defaultValues={defaultValues}
-              onSubmit={async (values) => {
-                setSavedNotice(null);
-                await saveMutation.mutateAsync(values);
-              }}
-              busy={saveMutation.isPending}
-              error={saveMutation.error?.message ?? null}
-              submitLabel={canManage ? "Save Settings" : "Read-only"}
-            />
-          </div>
-        ) : null}
-      </div>
+function SettingsPanel({ tenantId }: { tenantId: string }) {
+  const { can, isFallback } = useTenantPermissions(tenantId);
+  const manage = !isFallback && can(Permission.tenantSettingsManage);
+  const client = useQueryClient();
+  const queryKey = ["tenant-settings", tenantId];
+  const query = useQuery({
+    queryKey, queryFn: () => getTenantSettings(tenantId), retry: false, refetchOnWindowFocus: false,
+  });
+  const save = useMutation({
+    mutationFn: (patch: TenantSettingsMap) => patchTenantSettings(tenantId, patch),
+    onSuccess: (updated, patch) => {
+      client.setQueryData(queryKey, updated);
+      if (patch.general) {
+        void client.invalidateQueries({ queryKey: ["tenant-workload", tenantId] });
+        void client.invalidateQueries({ queryKey: ["platform-workload", tenantId] });
+      }
+    },
+  });
+  if (query.isError) return <ErrorAlert message="Could not load tenant settings." onRetry={() => void query.refetch()} />;
+  if (!query.data || query.isFetching) return <LoadingState label="Loading tenant settings…" />;
+  const { settings, generalReadOnly } = query.data;
+  const visibleFields = generalReadOnly
+    ? fields.map((field) => ({ ...field, disabled: field.name !== "maxHierarchyDepth" }))
+    : fields;
+  const defaults = settingsValues(settings);
+  function submit(values: Settings) {
+    if (!manage) return;
+    // Send only edited fields so unrelated settings and concurrent changes are preserved.
+    const patch: TenantSettingsMap = {};
+    for (const { name, disabled } of visibleFields) {
+      if (disabled || values[name] === defaults[name]) continue;
+      const section = name === "maxHierarchyDepth" ? "organization" : "general";
+      patch[section] ??= {};
+      patch[section][name] = values[name];
+    }
+    if (Object.keys(patch).length) save.mutate(patch);
+  }
+  return (
+    <div className="panel space-y-4" onChange={() => { if (save.isSuccess || save.isError) save.reset(); }}>
+      <SuccessBanner message={save.isSuccess ? "Tenant settings saved." : null} />
+      {manage && generalReadOnly && (
+        <p className="text-sm text-amber-900">
+          General settings are read-only because this utility has protected callback settings.
+          You can still update the organization hierarchy depth.
+        </p>
+      )}
+      <fieldset disabled={!manage} className="min-w-0">
+        <DynamicForm key={query.dataUpdatedAt} schema={settingsSchema} fields={visibleFields} defaultValues={defaults}
+          onSubmit={submit} busy={save.isPending} error={save.error?.message}
+          submitLabel={manage ? "Save Settings" : "Read-only"} />
+      </fieldset>
+    </div>
   );
 }

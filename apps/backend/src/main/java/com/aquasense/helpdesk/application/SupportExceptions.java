@@ -53,3 +53,17 @@ class InvalidSupportTicketPriorityEscalationException extends RuntimeException {
         super(message);
     }
 }
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class TicketMessageConflictException extends RuntimeException {
+    TicketMessageConflictException(String message) {
+        super(message);
+    }
+}
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class TicketPhotoNotFoundException extends RuntimeException {
+    TicketPhotoNotFoundException() {
+        super("Ticket photo not found");
+    }
+}

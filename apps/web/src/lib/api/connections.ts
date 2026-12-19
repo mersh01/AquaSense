@@ -1,4 +1,4 @@
-const TENANT_HEADER = "x-tenant-id";
+import { tenantFetch } from "./http";
 
 export type ServiceConnection = {
   id: string;
@@ -48,16 +48,6 @@ export type UpdateConnectionResult = {
   connection: ServiceConnection;
   pendingStatusChangeRequest: ConnectionStatusChangeRequest | null;
 };
-
-async function tenantFetch(
-  tenantId: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set(TENANT_HEADER, tenantId);
-  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
-}
 
 export async function listConnections(
   tenantId: string,

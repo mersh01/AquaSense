@@ -1,135 +1,74 @@
 "use client";
 
-import {
-  getNationalIndicatorsForTenant,
-  type NationalIndicatorsReport,
-} from "@/lib/api/reports";
-import { fetchCurrentUserPermissions } from "@/lib/api/permissions";
-import { useActiveTenantId } from "@/lib/hooks/use-tenant";
-import { hasPermission, Permission } from "@/lib/permissions";
-import { useCallback, useEffect, useState } from "react";
+import { ChartContainer, DataTable, EmptyState, ErrorAlert, LoadingState, PageHeader, StatisticsCard } from "@/components/shared";
+import { TenantAccess } from "@/components/shared/tenant-access";
+import { Definitions, Refresh } from "@/features/monitoring/indicators";
+import { getNationalIndicatorsForTenant, type NationalIndicatorsReport } from "@/lib/api/reports";
+import { Permission } from "@/lib/permissions";
+import { formatDateTime, formatNumber } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
+
+const columns: ColumnDef<NationalIndicatorsReport["tenants"][number]>[] = [
+  { accessorKey: "tenantName", header: "Tenant" },
+  { accessorKey: "tenantCode", header: "Code" },
+  { accessorKey: "totalCustomers", header: "Customers" },
+  { accessorKey: "activeConnections", header: "Active connections" },
+  { accessorKey: "installedMeters", header: "Installed meters" },
+  { accessorKey: "openAlertCount", header: "Open alerts" },
+  { accessorKey: "outstandingBilledAmount", header: "Outstanding (local)" },
+];
 
 export default function NationalReportsPage() {
-  const tenantId = useActiveTenantId();
-  const [canRead, setCanRead] = useState(false);
-  const [report, setReport] = useState<NationalIndicatorsReport | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async (activeTenantId: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const permissions = await fetchCurrentUserPermissions(activeTenantId).catch(() => null);
-      const allowed =
-        permissions === null ||
-        hasPermission(permissions.permissionCodes, Permission.reportNationalRead);
-      setCanRead(allowed);
-      if (!allowed) {
-        setReport(null);
-        return;
-      }
-      const data = await getNationalIndicatorsForTenant(activeTenantId);
-      setReport(data);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load");
-      setReport(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (tenantId) {
-      void load(tenantId);
-    } else {
-      setLoading(false);
-      setCanRead(false);
-    }
-  }, [tenantId, load]);
-
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">National aggregate indicators</h1>
-        <p className="text-sm text-slate-600">
-          Authorized users with <code className="text-xs">report.national.read</code> see aggregates
-          across tenants that participate in national reporting. Assign the National report viewer
-          role or grant the permission via a custom role.
-        </p>
-      </div>
-      {!tenantId ? (
-        <p className="text-sm text-amber-700">Select a tenant in the header.</p>
-      ) : null}
-      {loading && <p className="text-sm text-slate-500">Loading…</p>}
-      {!loading && tenantId && !canRead ? (
-        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          You do not have <code className="text-xs">report.national.read</code> for this tenant.
-          Platform operators can open{" "}
-          <a href="/platform/tenants" className="font-medium text-sky-800 hover:underline">
-            Platform tenants
-          </a>{" "}
-          for national participation controls and platform-wide aggregates.
-        </div>
-      ) : null}
-      {error && (
-        <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-          {error}
-        </div>
-      )}
-      {report && (
-        <>
-          <p className="text-xs text-slate-500">
-            Fresh as of {new Date(report.computedAt).toLocaleString()}
-            {report.coverageDescription ? ` · ${report.coverageDescription}` : ""}
-            {report.currencyNote ? ` · ${report.currencyNote}` : ""}
-          </p>
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Participating tenants" value={String(report.participatingTenantCount)} />
-            <StatCard label="Total customers" value={String(report.totals.totalCustomers)} />
-            <StatCard label="Active connections" value={String(report.totals.activeConnections)} />
-            <StatCard label="Open alerts" value={String(report.totals.openAlertCount)} />
-            <StatCard
-              label="Outstanding billed"
-              value={report.totals.outstandingBilledAmount}
-            />
-          </section>
-          <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-lg font-medium text-slate-900">Per-tenant breakdown</h2>
-            <table className="mt-3 min-w-full divide-y divide-slate-200 text-sm">
-              <thead>
-                <tr className="text-left text-slate-500">
-                  <th className="py-2 pr-3">Tenant</th>
-                  <th className="py-2 pr-3">Customers</th>
-                  <th className="py-2 pr-3">Connections</th>
-                  <th className="py-2 pr-3">Meters</th>
-                  <th className="py-2">Outstanding</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {report.tenants.map((row) => (
-                  <tr key={row.tenantId}>
-                    <td className="py-2 pr-3">{row.tenantName}</td>
-                    <td className="py-2 pr-3">{row.totalCustomers}</td>
-                    <td className="py-2 pr-3">{row.activeConnections}</td>
-                    <td className="py-2 pr-3">{row.installedMeters}</td>
-                    <td className="py-2">{row.outstandingBilledAmount}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        </>
-      )}
+    <div className="space-y-5">
+      <PageHeader title="National reports" description="Aggregated results for utilities participating in national reporting." />
+      <TenantAccess permission={Permission.reportNationalRead}>
+        {(tenantId) => <NationalReport tenantId={tenantId} />}
+      </TenantAccess>
     </div>
   );
 }
 
-function StatCard({ label, value }: { label: string; value: string }) {
+function NationalReport({ tenantId }: { tenantId: string }) {
+  const query = useQuery({
+    queryKey: ["national-indicators", tenantId],
+    queryFn: ({ signal }) => getNationalIndicatorsForTenant(tenantId, signal),
+    retry: false,
+  });
+  if (query.isError) return <ErrorAlert message="National indicators unavailable." onRetry={() => void query.refetch()} />;
+  if (!query.data) return <LoadingState label="Loading national indicators…" />;
+  const { totals, tenants, computedAt, participatingTenantCount, currencyNote, metricDefinitions, coverageDescription } = query.data;
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 text-2xl font-semibold text-slate-900">{value}</p>
-    </div>
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-slate-600">Updated {formatDateTime(computedAt)}</p>
+        <Refresh busy={query.isFetching} onClick={() => void query.refetch()} />
+      </div>
+      {!participatingTenantCount ? <EmptyState title="No participating utilities" /> : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <StatisticsCard label="Participating tenants" value={formatNumber(participatingTenantCount)} />
+            <StatisticsCard label="Customers" value={formatNumber(totals.totalCustomers)} />
+            <StatisticsCard label="Active connections" value={formatNumber(totals.activeConnections)} />
+            <StatisticsCard label="Open alerts" value={formatNumber(totals.openAlertCount)} />
+          </div>
+          <ChartContainer className="panel" title="Network totals" data={[
+            { label: "Total connections", value: totals.totalConnections },
+            { label: "Active connections", value: totals.activeConnections, colorClass: "bg-teal-600" },
+            { label: "Installed meters", value: totals.installedMeters, colorClass: "bg-indigo-500" },
+          ]} />
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold">Participating utilities</h2>
+            <p className="text-sm text-slate-600">{coverageDescription}</p>
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              Outstanding: {totals.outstandingBilledAmount} · {currencyNote || "Tenant-local amounts, not converted to a common currency."}
+            </p>
+            <DataTable columns={columns} data={tenants} searchPlaceholder="Filter participating utilities…" />
+          </section>
+          <Definitions metrics={metricDefinitions} />
+        </>
+      )}
+    </>
   );
 }

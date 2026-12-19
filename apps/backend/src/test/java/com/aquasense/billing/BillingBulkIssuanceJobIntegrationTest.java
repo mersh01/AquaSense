@@ -1,9 +1,13 @@
 package com.aquasense.billing;
 
 import com.aquasense.authorization.application.AuthorizationService;
+import com.aquasense.billing.application.BillingBulkIssuanceJobAsyncExecutor;
+import com.aquasense.billing.application.BillingBulkIssuanceJobService;
+import com.aquasense.billing.application.UnknownBulkIssuanceJobException;
 import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.aquasense.support.TenantTestAuthentication;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -21,6 +25,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -48,9 +53,15 @@ class BillingBulkIssuanceJobIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private BillingBulkIssuanceJobService jobService;
+
     private UUID tenantId;
     private UUID billingPeriodId;
     private UUID tariffPlanId;
+    private UUID customerId;
+    private UUID accountId;
+    private UUID orgUnitId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -85,7 +96,7 @@ class BillingBulkIssuanceJobIntegrationTest extends PostgresIntegrationTest {
                         .with(csrf()))
                 .andExpect(status().isCreated())
                 .andReturn();
-        UUID orgUnitId = UUID.fromString(
+        orgUnitId = UUID.fromString(
                 objectMapper.readTree(unit.getResponse().getContentAsString()).get("id").asText());
 
         MvcResult customer = mockMvc.perform(post("/api/v1/customers")
@@ -102,7 +113,7 @@ class BillingBulkIssuanceJobIntegrationTest extends PostgresIntegrationTest {
                         .with(csrf()))
                 .andExpect(status().isCreated())
                 .andReturn();
-        UUID customerId = UUID.fromString(objectMapper
+        customerId = UUID.fromString(objectMapper
                 .readTree(customer.getResponse().getContentAsString())
                 .get("id")
                 .asText());
@@ -112,7 +123,7 @@ class BillingBulkIssuanceJobIntegrationTest extends PostgresIntegrationTest {
                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
                 .andExpect(status().isOk())
                 .andReturn();
-        UUID accountId = UUID.fromString(objectMapper
+        accountId = UUID.fromString(objectMapper
                 .readTree(accounts.getResponse().getContentAsString())
                 .get(0)
                 .get("id")
@@ -201,6 +212,42 @@ class BillingBulkIssuanceJobIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void workerScopesTheFirstLookupRestoresContextAndDoesNotRepeatACompletedJob() throws Exception {
+        createConnection(customerId, accountId, orgUnitId, "SC-JOB-2");
+        createConnection(customerId, accountId, orgUnitId, "SC-JOB-3");
+        createConnection(customerId, accountId, orgUnitId, "SC-JOB-4");
+        UUID other = tenantManagementService
+                .create("Other job", "TEN-JOB-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
+                .getId();
+        // Execute the worker body on this thread to inspect context after both exits.
+        var worker = new BillingBulkIssuanceJobAsyncExecutor(jobService);
+        try {
+            TenantContext.setTenantId(tenantId);
+            UUID jobId = jobService.createJob(tariffPlanId, billingPeriodId, 2, 3).getId();
+            TenantContext.clear();
+            assertThatThrownBy(() -> worker.runJob(other, jobId, null, null))
+                    .isInstanceOf(UnknownBulkIssuanceJobException.class);
+            assertThat(TenantContext.getTenantId()).isEmpty();
+            TenantContext.setTenantId(tenantId);
+            assertThat(jobService.get(jobId).getStatus()).isEqualTo("PENDING");
+            TenantContext.setTenantId(other);
+            worker.runJob(tenantId, jobId, null, null);
+            assertThat(TenantContext.requireTenantId()).isEqualTo(other);
+            worker.runJob(tenantId, jobId, null, null);
+            TenantContext.setTenantId(tenantId);
+            var completed = jobService.get(jobId);
+            assertThat(completed.getStatus()).isEqualTo("COMPLETED");
+            assertThat(completed.getConnectionsProcessed()).isEqualTo(3);
+            assertThat(completed.getFailedCount()).isZero();
+            var results = jobService.listResults(jobId, org.springframework.data.domain.PageRequest.of(0, 10));
+            assertThat(results.getTotalElements()).isEqualTo(3);
+            assertThat(results.getContent()).extracting("serviceConnectionId").doesNotHaveDuplicates();
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
+    @Test
     void runsBulkIssuanceJobAndPersistsResults() throws Exception {
         MvcResult created = mockMvc.perform(post("/api/v1/billing/bulk-issuance-jobs")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -274,6 +321,9 @@ class BillingBulkIssuanceJobIntegrationTest extends PostgresIntegrationTest {
             terminalStatus =
                     objectMapper.readTree(polled.getResponse().getContentAsString()).get("status").asText();
             if ("COMPLETED".equals(terminalStatus) || "FAILED".equals(terminalStatus)) {
+                var finalJob = objectMapper.readTree(polled.getResponse().getContentAsString());
+                assertThat(finalJob.get("issuedCount").asInt()).isEqualTo(1);
+                assertThat(finalJob.get("failedCount").asInt()).isZero();
                 break;
             }
         }

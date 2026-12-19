@@ -1,42 +1,37 @@
 "use client";
 
-import { fetchMyTenants } from "@/lib/api/tenants";
+import { useOidcEnabled } from "@/components/providers/session-provider";
 import { clearDevTenantId, setDevTenantId } from "@/lib/dev/tenant-session";
-import { useActiveTenantId } from "@/lib/hooks/use-tenant";
-import { useQuery } from "@tanstack/react-query";
+import { useActiveTenantId, useTenantMemberships } from "@/lib/hooks/use-tenant";
 import { Building2, Check, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function ActiveTenantPicker() {
+  const oidc = useOidcEnabled();
   const activeTenantId = useActiveTenantId();
   const [manualInput, setManualInput] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
 
-  const membershipsQuery = useQuery({
-    queryKey: ["my-tenants"],
-    queryFn: fetchMyTenants,
-    retry: false,
-  });
-
-  const memberships = useMemo(
-    () => membershipsQuery.data ?? [],
-    [membershipsQuery.data],
-  );
+  const membershipsQuery = useTenantMemberships(!oidc);
+  const memberships = membershipsQuery.isSuccess ? membershipsQuery.data : undefined;
 
   useEffect(() => {
-    if (!membershipsQuery.isSuccess || memberships.length === 0) {
+    if (!memberships?.length) {
+      if (oidc && activeTenantId && (membershipsQuery.isSuccess || membershipsQuery.isError)) {
+        clearDevTenantId();
+      }
       return;
     }
     const valid = activeTenantId && memberships.some((m) => m.tenantId === activeTenantId);
     if (!valid) {
       setDevTenantId(memberships[0].tenantId);
     }
-  }, [activeTenantId, memberships, membershipsQuery.isSuccess]);
+  }, [activeTenantId, memberships, membershipsQuery.isSuccess, membershipsQuery.isError, oidc]);
 
-  if (memberships.length > 0) {
+  if (memberships?.length) {
     const selectedValue = memberships.some((m) => m.tenantId === activeTenantId)
       ? (activeTenantId ?? memberships[0].tenantId)
       : memberships[0].tenantId;
@@ -46,7 +41,7 @@ export function ActiveTenantPicker() {
         <Building2 className="hidden h-4 w-4 shrink-0 text-slate-400 sm:block" aria-hidden="true" />
         <select
           aria-label="Active tenant"
-          className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+          className="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-medium text-slate-800"
           value={selectedValue}
           onChange={(event) => setDevTenantId(event.target.value)}
         >
@@ -66,6 +61,14 @@ export function ActiveTenantPicker() {
         Loading tenants...
       </span>
     );
+  }
+
+  if (oidc) {
+    return membershipsQuery.isError ? (
+      <button className="text-xs font-medium text-sky-800" onClick={() => void membershipsQuery.refetch()}>
+        Retry loading tenants
+      </button>
+    ) : <span className="text-xs text-slate-600">No active memberships</span>;
   }
 
   if (manualOpen) {
@@ -88,7 +91,7 @@ export function ActiveTenantPicker() {
           value={manualInput}
           onChange={(e) => setManualInput(e.target.value)}
           placeholder="Tenant UUID"
-          className="w-36 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 focus:border-sky-500 focus:outline-none sm:w-48"
+          className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-2 text-xs text-slate-900"
         />
         <button
           type="submit"

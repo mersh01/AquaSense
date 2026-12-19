@@ -3,6 +3,8 @@ package com.aquasense.customer.infrastructure;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -31,6 +33,9 @@ public interface ServiceConnectionRepository extends JpaRepository<ServiceConnec
             Pageable pageable);
 
     Optional<ServiceConnectionEntity> findByTenantIdAndId(UUID tenantId, UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<ServiceConnectionEntity> findLockedByTenantIdAndId(UUID tenantId, UUID id);
 
     List<ServiceConnectionEntity> findByTenantIdAndAccountId(UUID tenantId, UUID accountId);
 

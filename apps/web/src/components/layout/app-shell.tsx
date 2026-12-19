@@ -1,71 +1,69 @@
 "use client";
 
-import { AppHeaderNav } from "@/components/layout/app-header-nav";
-import { SidebarNav } from "@/components/layout/sidebar-nav";
+import { useOidcEnabled, useSessionExpired } from "@/components/providers/session-provider";
+import { LoadingState } from "@/components/shared/feedback";
+import { ActiveMemberships, useActiveTenantId, useTenantMemberships } from "@/lib/hooks/use-tenant";
 import { X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useSession } from "next-auth/react";
+import { Suspense, useRef, type ReactNode } from "react";
+import { AppHeaderNav } from "./app-header-nav";
+import { Brand } from "./brand";
+import { SidebarNav } from "./sidebar-nav";
+import { SignIn } from "./sign-in";
 
-type AppShellProps = {
-  children: ReactNode;
-};
+export function AppShell({ children, online }: { children: ReactNode; online?: boolean }) {
+  const oidc = useOidcEnabled();
+  const session = useSession();
+  const expired = useSessionExpired();
+  const signedIn = Boolean(session.data?.subject) && !expired;
+  const memberships = useTenantMemberships(oidc && signedIn);
 
-function isOidcEnabledForUi(): boolean {
-  const flag = process.env.NEXT_PUBLIC_OIDC_ENABLED;
-  if (flag === "true") {
-    return true;
+  if (oidc && session.status === "loading") {
+    return <main className="grid min-h-dvh place-items-center"><LoadingState label="Opening AquaSense…" /></main>;
   }
-  if (flag === "false") {
-    return false;
+  if (oidc && !signedIn) {
+    return (
+      <Suspense fallback={<main className="grid min-h-dvh place-items-center"><LoadingState label="Opening AquaSense…" /></main>}>
+        <SignIn online={online} expired={expired} />
+      </Suspense>
+    );
   }
-  return Boolean(process.env.NEXT_PUBLIC_AUTH_KEYCLOAK_ISSUER);
+  if (oidc && memberships.isLoading) {
+    return <main className="grid min-h-dvh place-items-center"><LoadingState label="Loading memberships…" /></main>;
+  }
+
+  const active = memberships.isSuccess ? memberships.data : [];
+  return (
+    <ActiveMemberships.Provider value={oidc ? new Set(active.map((m) => m.tenantId)) : null}>
+      <Workspace>{children}</Workspace>
+    </ActiveMemberships.Provider>
+  );
 }
 
-export function AppShell({ children }: AppShellProps) {
-  const oidcEnabled = isOidcEnabledForUi();
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-
+function Workspace({ children }: { children: ReactNode }) {
+  const oidc = useOidcEnabled();
+  const tenantId = useActiveTenantId();
+  const nav = useRef<HTMLDialogElement>(null);
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <AppHeaderNav
-        oidcEnabled={oidcEnabled}
-        onToggleSidebar={() => setMobileNavOpen((prev) => !prev)}
-      />
-
-      <div className="mx-auto flex max-w-[1440px]">
-        <aside className="hidden w-60 shrink-0 border-r border-slate-200 bg-white lg:block">
-          <div className="sticky top-14 max-h-[calc(100vh-3.5rem)] overflow-y-auto">
-            <SidebarNav />
-          </div>
+    <>
+      <a href="#workspace" className="sr-only z-50 bg-white p-3 focus:not-sr-only focus:fixed">Skip to content</a>
+      <AppHeaderNav oidcEnabled={oidc} onToggleSidebar={() => nav.current?.showModal()} />
+      <div className="mx-auto flex max-w-[1680px]">
+        <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 overflow-y-auto border-r border-slate-200 bg-white lg:block">
+          <SidebarNav />
         </aside>
-
-        {mobileNavOpen ? (
-          <div className="fixed inset-0 z-40 flex lg:hidden">
-            <div
-              className="fixed inset-0 bg-slate-900/40"
-              onClick={() => setMobileNavOpen(false)}
-              aria-hidden="true"
-            />
-            <aside className="relative z-10 flex w-64 flex-col border-r border-slate-200 bg-white shadow-xl">
-              <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
-                <span className="font-semibold text-sky-800">AquaSense</span>
-                <button
-                  type="button"
-                  onClick={() => setMobileNavOpen(false)}
-                  className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
-                  aria-label="Close navigation"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto">
-                <SidebarNav onNavigate={() => setMobileNavOpen(false)} />
-              </div>
-            </aside>
+        <dialog ref={nav} aria-label="Workspace navigation" className="m-0 h-dvh max-h-none w-72 p-0 shadow-xl">
+          <div className="sticky top-0 flex h-16 items-center justify-between border-b bg-white px-4">
+            <Brand />
+            <button className="p-2" onClick={() => nav.current?.close()} aria-label="Close navigation"><X size={20} /></button>
           </div>
-        ) : null}
-
-        <main className="min-w-0 flex-1 px-4 py-6 lg:px-8">{children}</main>
+          <SidebarNav onNavigate={() => nav.current?.close()} />
+        </dialog>
+        {/* Drop tenant-local drafts, drawers, filters and non-query state on a switch. */}
+        <main id="workspace" key={tenantId ?? "none"} className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:p-8">
+          {children}
+        </main>
       </div>
-    </div>
+    </>
   );
 }

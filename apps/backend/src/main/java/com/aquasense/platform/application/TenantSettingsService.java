@@ -6,6 +6,7 @@ import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,49 +25,63 @@ public class TenantSettingsService {
         this.initializationService = initializationService;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Map<String, Map<String, Object>> getSettingsForCurrentTenant() {
         UUID tenantId = TenantContext.requireTenantId();
-        ensureInitialized(tenantId);
-        return toSettingsMap(tenantSettingsRepository.findByTenantIdOrderBySettingKeyAsc(tenantId));
+        return toSettingsMap(ensureInitialized(tenantId,
+                tenantSettingsRepository.findByTenantIdOrderBySettingKeyAsc(tenantId)));
     }
 
     @Transactional
     public Map<String, Map<String, Object>> patchSettingsForCurrentTenant(Map<String, Map<String, Object>> updates) {
         UUID tenantId = TenantContext.requireTenantId();
-        ensureInitialized(tenantId);
+        // Lock before reading the JSON sections so concurrent edits to different fields compose.
+        var existing = ensureInitialized(tenantId,
+                tenantSettingsRepository.findForUpdateByTenantIdOrderBySettingKeyAsc(tenantId));
+        Map<String, TenantSettingsEntity> sections = new LinkedHashMap<>();
+        existing.forEach(entity -> sections.put(entity.getSettingKey(), entity));
         for (Map.Entry<String, Map<String, Object>> entry : updates.entrySet()) {
             validateSettingKey(entry.getKey());
             if (TenantSettingsDefaults.KEY_QUOTAS.equals(entry.getKey())) {
                 throw new TenantSettingsPolicyException("Workload quotas are managed by platform operators");
             }
-            TenantSettingsEntity entity = tenantSettingsRepository
-                    .findByTenantIdAndSettingKey(tenantId, entry.getKey())
-                    .orElseGet(() -> {
-                        TenantSettingsEntity created = new TenantSettingsEntity();
-                        created.setTenantId(tenantId);
-                        created.setSettingKey(entry.getKey());
-                        return created;
-                    });
-            entity.setSettingValue(entry.getValue() != null ? entry.getValue() : Map.of());
+            if (entry.getValue() == null) {
+                throw new TenantSettingsPolicyException("A settings section must be an object");
+            }
+            TenantSettingsEntity entity = sections.get(entry.getKey());
+            if (entity == null) {
+                entity = new TenantSettingsEntity();
+                entity.setTenantId(tenantId);
+                entity.setSettingKey(entry.getKey());
+            }
+            var merged = new LinkedHashMap<>(entity.getSettingValue());
+            merged.putAll(entry.getValue());
+            entity.setSettingValue(merged);
             tenantSettingsRepository.save(entity);
         }
         return toSettingsMap(tenantSettingsRepository.findByTenantIdOrderBySettingKeyAsc(tenantId));
     }
 
-    private void ensureInitialized(UUID tenantId) {
-        List<TenantSettingsEntity> existing = tenantSettingsRepository.findByTenantIdOrderBySettingKeyAsc(tenantId);
-        if (existing.size() < TenantSettingsDefaults.approvedDefaults().size()) {
-            initializationService.initializeForTenant(tenantId);
-        }
+    private List<TenantSettingsEntity> ensureInitialized(UUID tenantId, List<TenantSettingsEntity> existing) {
+        var keys = existing.stream().map(TenantSettingsEntity::getSettingKey).toList();
+        if (keys.containsAll(TenantSettingsDefaults.approvedDefaults().keySet())) return existing;
+        initializationService.initializeForTenant(tenantId);
+        return tenantSettingsRepository.findByTenantIdOrderBySettingKeyAsc(tenantId);
     }
 
     private static Map<String, Map<String, Object>> toSettingsMap(List<TenantSettingsEntity> entities) {
         Map<String, Map<String, Object>> settings = new LinkedHashMap<>();
         for (TenantSettingsEntity entity : entities) {
-            settings.put(entity.getSettingKey(), Map.copyOf(entity.getSettingValue()));
+            settings.put(entity.getSettingKey(), publicValues(entity.getSettingValue()));
         }
         return settings;
+    }
+
+    static Map<String, Object> publicValues(Map<String, Object> stored) {
+        var visible = new LinkedHashMap<>(stored);
+        visible.remove("paymentSandboxCallbackSecret");
+        // Unlimited quotas are explicit nulls, which Map.copyOf rejects.
+        return Collections.unmodifiableMap(visible);
     }
 
     private static void validateSettingKey(String key) {

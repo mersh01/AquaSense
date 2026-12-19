@@ -73,8 +73,13 @@ public class InventorySerialUnitController {
 
     @PostMapping("/{unitId}/link-device")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"inventory.serial.manage\")")
-    SerialUnitResponse linkDevice(@PathVariable UUID unitId, @Valid @RequestBody LinkDeviceRequest request) {
-        return SerialUnitResponse.from(inventorySerialUnitService.linkToDevice(unitId, request.deviceId()));
+    SerialUnitResponse linkDevice(
+            @PathVariable UUID unitId,
+            @RequestParam(defaultValue = "true") boolean issue,
+            @Valid @RequestBody LinkDeviceRequest request) {
+        return SerialUnitResponse.from(issue
+                ? inventorySerialUnitService.linkToDevice(unitId, request.deviceId())
+                : inventorySerialUnitService.prepareForField(unitId, request.deviceId()));
     }
 
     public record ReceiveSerialUnitRequest(

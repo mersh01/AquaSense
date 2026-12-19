@@ -241,4 +241,8 @@ public class SupportTicketEntity {
     public Instant getUpdatedAt() {
         return updatedAt;
     }
+
+    public void markConversationUpdated() {
+        updatedAt = Instant.now();
+    }
 }

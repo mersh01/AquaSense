@@ -1,0 +1,100 @@
+import { DynamicForm, ErrorAlert, SuccessBanner, type DynamicFieldConfig } from "@/components/shared";
+import {
+  receiveSerialUnit, recordStockAdjustment, recordStockIssue, recordStockReceipt, recordStockTransfer,
+  type InventoryItem, type StockLocation,
+} from "@/lib/api/inventory";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { z } from "zod";
+import { stockQuantity } from "./stock-quantity";
+
+const kinds = ["Receipt", "Issue", "Transfer", "Adjustment", "Receive serial"] as const;
+type Operation = typeof kinds[number];
+
+const fields = {
+  inventoryItemId: z.string().min(1, "Choose an item."),
+  stockLocationId: z.string().min(1, "Choose a stock location."),
+  referenceNumber: z.string().trim().max(150),
+};
+const serialSchema = z.object({ ...fields, serialNumber: z.string().trim().min(1).max(150) });
+const quantitySchema = z.object({
+  ...fields,
+  quantity: stockQuantity.refine((s) => /[1-9]/.test(s), "Enter a positive quantity."),
+  notes: z.string().trim().max(2000),
+  destination: z.string().optional(),
+  increase: z.boolean().optional(),
+});
+
+export type StockChoices = { tenantId: string; items: InventoryItem[]; locations: StockLocation[] };
+
+export function StockOperations({ tenantId, items, locations, move, serial }: StockChoices & {
+  move: boolean; serial: boolean;
+}) {
+  const client = useQueryClient();
+  const [selected, setSelected] = useState<Operation>("Receipt");
+  const [revision, setRevision] = useState(0);
+  const available = kinds.filter((kind) => kind === "Receive serial"
+    ? serial && items.some((item) => item.tracksSerial)
+    : move && items.some((item) => !item.tracksSerial) && (kind !== "Transfer" || locations.length > 1));
+  const kind = available.includes(selected) ? selected : available[0];
+  const save = useMutation({
+    mutationFn: async (values: z.infer<typeof serialSchema> | z.infer<typeof quantitySchema>) => {
+      const { inventoryItemId, stockLocationId } = values;
+      const referenceNumber = values.referenceNumber || undefined;
+      if ("serialNumber" in values) {
+        await receiveSerialUnit(tenantId, { inventoryItemId, stockLocationId, referenceNumber, serialNumber: values.serialNumber });
+      } else {
+        const body = { inventoryItemId, quantity: values.quantity, referenceNumber, notes: values.notes || undefined };
+        if (kind === "Transfer") {
+          if (!values.destination || values.destination === stockLocationId) throw new Error("Choose a different destination.");
+          await recordStockTransfer(tenantId, { ...body, fromLocationId: stockLocationId, toLocationId: values.destination });
+        } else if (kind === "Adjustment") {
+          await recordStockAdjustment(tenantId, { ...body, stockLocationId, increase: Boolean(values.increase) });
+        } else {
+          const record = kind === "Receipt" ? recordStockReceipt : recordStockIssue;
+          await record(tenantId, { ...body, stockLocationId });
+        }
+      }
+    },
+    onSuccess: () => {
+      setRevision((value) => value + 1);
+      return client.invalidateQueries({ queryKey: ["inventory", tenantId] });
+    },
+  });
+  if (!kind || !locations.length) return null;
+  const sites = locations.map((location) => ({ label: `${location.code} · ${location.name}`, value: location.id }));
+  const base: DynamicFieldConfig<keyof typeof fields>[] = [
+    { name: "inventoryItemId", label: "Item", type: "searchable-select", placeholder: "Choose item",
+      options: items.filter((i) => i.tracksSerial === (kind === "Receive serial"))
+        .map((item) => ({ label: `${item.itemCode} · ${item.name}`, value: item.id })) },
+    { name: "stockLocationId", label: kind === "Transfer" ? "From location" : "Location", type: "select", options: sites },
+    { name: "referenceNumber", label: "Reference (optional)", type: "text" },
+  ];
+  const extra: DynamicFieldConfig<"destination" | "increase">[] = [];
+  if (kind === "Transfer") extra.push({ name: "destination", label: "To location", type: "select", options: sites });
+  if (kind === "Adjustment") extra.push({ name: "increase", label: "Increase on hand (uncheck to decrease)", type: "checkbox" });
+  return (
+    <section className="panel space-y-4">
+      <h2 className="font-semibold">Stock operations</h2>
+      <div className="flex flex-wrap gap-2">
+        {available.map((op) => (
+          <button key={op} className="control aria-pressed:bg-sky-100" aria-pressed={op === kind} disabled={save.isPending}
+            onClick={() => { setSelected(op); save.reset(); }}>{op}</button>
+        ))}
+      </div>
+      <ErrorAlert message={save.error?.message} />
+      <SuccessBanner message={save.isSuccess ? "Stock recorded." : null} />
+      {kind === "Receive serial" ? (
+        <DynamicForm key={`serial-${revision}`} schema={serialSchema} busy={save.isPending}
+          onSubmit={(v) => save.mutate(v)} submitLabel="Receive unit"
+          fields={[...base, { name: "serialNumber", type: "text", label: "Serial number" }]} />
+      ) : (
+        <DynamicForm key={`${kind}-${revision}`} schema={quantitySchema}
+          defaultValues={{ quantity: "1", increase: true }} busy={save.isPending}
+          onSubmit={(v) => save.mutate(v)} submitLabel={`Record ${kind.toLowerCase()}`}
+          fields={[...base, { name: "quantity", type: "text", label: "Quantity" }, ...extra,
+            { name: "notes", type: "text", label: "Notes (optional)", colSpan: 2 }]} />
+      )}
+    </section>
+  );
+}

@@ -2,7 +2,7 @@
 
 import { useIsPlatformOperator, useHasPortalAccess } from "@/lib/hooks/use-session-roles";
 import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
-import { Permission } from "@/lib/permissions";
+import { Permission, portalPermissions } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import {
   Activity,
@@ -70,7 +70,9 @@ const NAV_GROUPS: NavGroup[] = [
         icon: FileSpreadsheet,
         permissionAny: [
           Permission.billingInvoiceRead,
-          Permission.billingPreviewRead,
+          Permission.billingPeriodRead,
+          Permission.billingPeriodManage,
+          Permission.tariffRead,
           Permission.tariffManage,
         ],
       },
@@ -81,7 +83,14 @@ const NAV_GROUPS: NavGroup[] = [
     title: "Field & Support",
     items: [
       { href: "/admin/inventory", label: "Inventory", icon: Package, permission: Permission.inventoryItemRead },
-      { href: "/admin/maintenance", label: "Maintenance", icon: Wrench, permission: Permission.maintenanceWorkOrderRead },
+      {
+        href: "/admin/maintenance", label: "Maintenance", icon: Wrench,
+        permissionAny: [
+          Permission.maintenanceRequestRead,
+          Permission.maintenanceWorkOrderRead,
+          Permission.maintenanceScheduleRead,
+        ],
+      },
       { href: "/admin/support", label: "Support", icon: LifeBuoy, permission: Permission.supportTicketRead },
       { href: "/admin/alerts", label: "Alerts", icon: BellRing, permission: Permission.alertRead },
     ],
@@ -106,11 +115,7 @@ const NAV_GROUPS: NavGroup[] = [
         label: "Customer Portal",
         icon: UserCheck,
         customerPortalLink: true,
-        permissionAny: [
-          Permission.portalAccountSelfRead,
-          Permission.portalInvoiceSelfRead,
-          Permission.portalConsumptionSelfRead,
-        ],
+        permissionAny: Object.values(portalPermissions),
       },
       {
         href: "/platform/tenants",
@@ -122,8 +127,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
-  const pathname = usePathname();
+export function useVisibleNavigation() {
   const tenantId = useActiveTenantId();
   const { can, canAny, isLoading, authDenied } = useTenantPermissions(tenantId);
   const isPlatformOperator = useIsPlatformOperator();
@@ -158,19 +162,24 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     return can(item.permission!);
   }
 
+  return NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(isItemVisible) }))
+    .filter((group) => group.items.length > 0);
+}
+
+export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const groups = useVisibleNavigation();
   return (
-    <nav className="space-y-5 px-3 py-4 text-sm" aria-label="Primary navigation">
-      {NAV_GROUPS.map((group) => {
-        const visibleItems = group.items.filter(isItemVisible);
-        if (visibleItems.length === 0) return null;
+    <nav className="space-y-5 px-3 py-5 text-sm" aria-label="Primary navigation">
+      {groups.map((group) => {
 
         return (
           <div key={group.title}>
-            <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <p className="px-3 text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">
               {group.title}
             </p>
             <ul className="mt-1.5 space-y-0.5">
-              {visibleItems.map((item) => {
+              {group.items.map((item) => {
                 const Icon = item.icon;
                 const active =
                   item.href === "/"
@@ -180,18 +189,19 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                   <li key={item.href}>
                     <Link
                       href={item.href}
+                      aria-current={active ? "page" : undefined}
                       onClick={onNavigate}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors",
+                        "flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                         active
-                          ? "bg-sky-50 text-sky-800"
+                          ? "bg-sky-100 text-sky-900"
                           : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
                       )}
                     >
                       <Icon
                         className={cn(
-                          "h-4 w-4 shrink-0",
-                          active ? "text-sky-700" : "text-slate-400",
+                          "h-[18px] w-[18px] shrink-0",
+                          active ? "text-sky-700" : "text-slate-500",
                         )}
                       />
                       <span className="truncate">{item.label}</span>

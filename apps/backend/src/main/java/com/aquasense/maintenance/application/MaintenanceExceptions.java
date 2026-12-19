@@ -19,6 +19,20 @@ class WorkOrderNotFoundException extends RuntimeException {
     }
 }
 
+@ResponseStatus(HttpStatus.CONFLICT)
+class FieldActionConflictException extends RuntimeException {
+    FieldActionConflictException(String message) {
+        super(message);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidFieldActionException extends RuntimeException {
+    InvalidFieldActionException(String message) {
+        super(message);
+    }
+}
+
 @ResponseStatus(HttpStatus.BAD_REQUEST)
 class MaintenanceTargetRequiredException extends RuntimeException {
     MaintenanceTargetRequiredException() {

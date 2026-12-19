@@ -90,6 +90,24 @@ class CustomerAccountOwnershipTransferIntegrationTest extends PostgresIntegratio
     }
 
     @Test
+    void rejectsCrossTenantOwnershipHistoryAccess() throws Exception {
+        UUID otherTenantId = tenantManagementService
+                .create(
+                        "Other Ownership Tenant",
+                        "TEN-OWN-X-" + UUID.randomUUID().toString().substring(0, 8),
+                        "UTC",
+                        "ETB")
+                .getId();
+        UUID customerId = registerCustomer("CUS-X-OWN", "Cross Owner Corp");
+        UUID accountId = defaultAccountId(customerId, "CUS-X-OWN");
+
+        mockMvc.perform(get("/api/v1/customer-accounts/{accountId}/ownership-history", accountId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(otherTenantId)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void transferOwnershipUpdatesAccountConnectionsAndRetainsHistory() throws Exception {
         UUID customerA = registerCustomer("CUS-A-1", "Seller Corp");
         UUID customerB = registerCustomer("CUS-B-1", "Buyer Corp");

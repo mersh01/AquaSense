@@ -60,17 +60,13 @@ public class UserIdentityService implements UserIdentityApi {
     @Transactional
     public UserEntity syncFromJwt(Jwt jwt) {
         String subject = jwt.getSubject();
-        Optional<UserEntity> existing = userRepository.findByIdentityProviderId(subject);
-        if (existing.isPresent()) {
-            UserEntity user = existing.get();
-            applyClaims(user, jwt);
-            return user;
-        }
-        UserEntity created = new UserEntity();
-        created.setIdentityProviderId(subject);
-        created.setStatus("ACTIVE");
-        applyClaims(created, jwt);
-        return userRepository.save(created);
+        UserEntity user = userRepository.findByIdentityProviderId(subject).orElseGet(() -> {
+            // Parallel first requests may have observed the same missing subject.
+            userRepository.provisionIfAbsent(subject, jwt.getClaimAsString("email"), jwt.getClaimAsString("name"));
+            return getByIdentityProviderId(subject);
+        });
+        applyClaims(user, jwt);
+        return user;
     }
 
     @Transactional(readOnly = true)

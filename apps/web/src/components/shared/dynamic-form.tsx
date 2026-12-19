@@ -3,6 +3,7 @@
 import { SearchableSelect, type SelectOption } from "@/components/shared/searchable-select";
 import { cn } from "@/lib/utils";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useId } from "react";
 import { Controller, useForm, type DefaultValues, type FieldValues, type Path, type Resolver } from "react-hook-form";
 import type { z } from "zod";
 
@@ -54,6 +55,7 @@ export function DynamicForm<TValues extends FieldValues>({
   columns = 2,
   className,
 }: DynamicFormProps<TValues>) {
+  const formId = useId();
   const {
     register,
     control,
@@ -79,6 +81,18 @@ export function DynamicForm<TValues extends FieldValues>({
       >
         {fields.map((field) => {
           const fieldError = errors[field.name]?.message as string | undefined;
+          const id = `${formId}-${field.name}`;
+          const inputProps = {
+            id,
+            "aria-invalid": Boolean(fieldError),
+            "aria-describedby": fieldError ? `${id}-error` : field.description ? `${id}-help` : undefined,
+          };
+          const feedback = (
+            <>
+              {field.description && <p id={`${id}-help`} className="mt-1 text-xs text-slate-500">{field.description}</p>}
+              {fieldError && <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-rose-700">{fieldError}</p>}
+            </>
+          );
           const spanClass = field.colSpan === 2 && columns === 2 ? "sm:col-span-2" : "";
           const fieldPath = field.name as unknown as Path<TValues>;
 
@@ -86,33 +100,30 @@ export function DynamicForm<TValues extends FieldValues>({
             return (
               <div key={field.name} className={cn("flex items-start gap-2 pt-1", spanClass)}>
                 <input
-                  id={field.name}
+                  {...inputProps}
                   type="checkbox"
                   disabled={field.disabled || submitting}
                   {...register(fieldPath)}
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-sky-700 focus:ring-sky-500"
                 />
                 <div>
-                  <label htmlFor={field.name} className="text-sm font-medium text-slate-800">
+                  <label htmlFor={id} className="text-sm font-medium text-slate-800">
                     {field.label}
                   </label>
-                  {field.description ? (
-                    <p className="text-xs text-slate-500">{field.description}</p>
-                  ) : null}
-                  {fieldError ? <p className="text-xs text-rose-600">{fieldError}</p> : null}
+                  {feedback}
                 </div>
               </div>
             );
           }
 
           return (
-            <div key={field.name} className={spanClass}>
-              <label htmlFor={field.name} className="block text-xs font-medium text-slate-700">
+            <div key={field.name} className={cn("min-w-0", spanClass)}>
+              <label htmlFor={id} className="block text-xs font-medium text-slate-700">
                 {field.label}
               </label>
               {field.type === "textarea" ? (
                 <textarea
-                  id={field.name}
+                  {...inputProps}
                   rows={field.rows ?? 3}
                   disabled={field.disabled || submitting}
                   placeholder={field.placeholder}
@@ -121,7 +132,7 @@ export function DynamicForm<TValues extends FieldValues>({
                 />
               ) : field.type === "select" ? (
                 <select
-                  id={field.name}
+                  {...inputProps}
                   disabled={field.disabled || submitting}
                   {...register(fieldPath)}
                   className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:bg-slate-100"
@@ -140,6 +151,7 @@ export function DynamicForm<TValues extends FieldValues>({
                     name={fieldPath}
                     render={({ field: ctrl }) => (
                       <SearchableSelect
+                        {...inputProps}
                         options={field.options ?? []}
                         value={(ctrl.value as string | null) ?? null}
                         onChange={(val) => ctrl.onChange(val ?? "")}
@@ -151,7 +163,7 @@ export function DynamicForm<TValues extends FieldValues>({
                 </div>
               ) : (
                 <input
-                  id={field.name}
+                  {...inputProps}
                   type={field.type === "datetime" ? "datetime-local" : field.type}
                   step={field.step}
                   min={field.min}
@@ -164,17 +176,14 @@ export function DynamicForm<TValues extends FieldValues>({
                   className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:bg-slate-100"
                 />
               )}
-              {field.description ? (
-                <p className="mt-1 text-xs text-slate-500">{field.description}</p>
-              ) : null}
-              {fieldError ? <p className="mt-1 text-xs text-rose-600">{fieldError}</p> : null}
+              {feedback}
             </div>
           );
         })}
       </div>
 
       {error ? (
-        <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+        <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
           {error}
         </p>
       ) : null}

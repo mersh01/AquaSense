@@ -1,4 +1,5 @@
-import { auth } from "@/auth";
+import { getToken } from "next-auth/jwt";
+import { hasLiveAccess } from "./keycloak";
 
 function basicAuthHeader(): string | null {
   const username = process.env.AQUASENSE_API_USERNAME;
@@ -10,13 +11,18 @@ function basicAuthHeader(): string | null {
   return `Basic ${token}`;
 }
 
-/** Prefers the signed-in user's OIDC access token; falls back to dev basic credentials. */
-export async function resolveBackendAuthorizationHeader(): Promise<string | null> {
+/** Basic credentials are for the separate local, non-OIDC configuration only. */
+export async function resolveBackendAuthorizationHeader(request: Request): Promise<string | null> {
   if (process.env.AUTH_KEYCLOAK_ISSUER) {
-    const session = await auth();
-    if (session?.accessToken) {
-      return `Bearer ${session.accessToken}`;
-    }
+    const secret = process.env.AUTH_SECRET;
+    if (!secret) return null;
+    // Only accept the encrypted Auth.js session cookie, not an inbound Authorization header.
+    const token = await getToken({
+      req: { headers: { cookie: request.headers.get("cookie") ?? "" } },
+      secureCookie: new URL(process.env.AUTH_URL ?? request.url).protocol === "https:",
+      secret,
+    });
+    return hasLiveAccess(token) ? `Bearer ${token.accessToken}` : null;
   }
   return basicAuthHeader();
 }

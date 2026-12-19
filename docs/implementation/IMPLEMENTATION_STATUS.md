@@ -1,6 +1,7 @@
 # AquaSense Implementation Status
 
-**Last updated:** 2026-12-18  
+**Last updated:** 2026-12-19
+
 **Repository branch:** `main` (local ahead of `origin/main`; not pushed)  
 **Phase:** 8–9 in progress
 
@@ -13,6 +14,7 @@
 
 ## Completed (latest backend slice)
 
+- **Tenant settings:** The admin form sends edited fields only. Tenant-scoped PATCH locks settings rows before merging fields; omitted values survive editing, and null quota limits remain unlimited. The sandbox payment callback secret is write-only and omitted from tenant exports. Roll out the backend first. Review earlier export access and rotate configured sandbox credentials if previously disclosed.
 - **OIDC Keycloak roles (FR-IAM-001 partial):** `KeycloakJwtGrantedAuthoritiesConverter` + `OidcSecurityConfig` JWT authentication converter for `PLATFORM_OPERATOR` and realm roles.
 - **Tenant access for dual-role users (FR-TEN-003 partial):** platform operators with **active tenant membership** may use tenant APIs; platform-only accounts remain blocked from `/admin` business data (`OrganizationTenantAccessVerifier`; `TenantMembershipAccessIntegrationTest`).
 
@@ -36,6 +38,7 @@
 - **Web**: device detail “Ingestion health” panel.
 - **`GET /api/v1/telemetry/consumption-intervals`**: cumulative register deltas between readings (Phase 7 start).
 - **Consumption classification (FR-MET-003)**: `VALID` / `ZERO_CONSUMPTION` / `NEGATIVE_DELTA`; **`GET /api/v1/telemetry/consumption-totals`** sums billable volume only.
+- **Full-period totals (FR-MET-004 / FR-POR-001 / FR-BIL-003)**: the totals service streams eligible readings across the full requested range in one transaction. The 500-reading limit remains for interval detail, not customer portal totals, charge previews or new invoices. Prior invoices have not been changed. Review historical periods with more than 500 eligible readings through the approved financial adjustment process if necessary.
 - **Connection-scoped telemetry (FR-MET-004)**: optional `serviceConnectionId` on readings, ingestion summary, consumption intervals/totals, and ingestion failures; resolves active meter via `DeviceQueryApi.requireActiveDeviceForServiceConnection`.
 - **Sequence validation (FR-IOT-002)**: rejects negative `sequenceNumber` on ingest.
 - **Web**: connection detail shows 90-day billable consumption when an active installation exists.
@@ -54,6 +57,7 @@
 - **Invoice cancellation (FR-BIL-007 partial)**: `V022` partial unique index (one `ISSUED` per period+connection); `POST /api/v1/billing/invoices/{id}/cancel` with reason; blocks when `paid_amount` &gt; 0; enables re-issue; `billing.invoice.cancel`; web cancel form on invoice detail.
 - **Rebill linkage (FR-BIL-007 partial)**: `V023` `replaces_invoice_id` on issue; optional `replacesInvoiceId` on `POST` issue; validates cancelled invoice + period/connection match; unique active rebill per cancelled invoice; web shows link to replaced invoice.
 - **Bulk issuance jobs (FR-BIL-008 partial)**: `V024` durable `billing_bulk_issuance_jobs` + per-connection results; `POST/GET /api/v1/billing/bulk-issuance-jobs` (sync default, `asyncJob: true` runs in background via `@EnableAsync`); `GET .../results`; web polls until job completes.
+- **Bulk job execution**: The worker receives the tenant from the server-created job before its first lookup. Programmatic transactions set PostgreSQL's transaction-local tenant. Only pending jobs can be claimed; paging is ordered by connection ID and honors `maxConnections` even on a partial page. No existing jobs are replayed.
 - **Invoice adjustments (FR-BIL-007 partial)**: `V025` immutable `invoice_adjustments`; `POST/GET /api/v1/billing/invoices/{id}/adjustments` (CREDIT/DEBIT on `ISSUED` only); `balanceDue` on invoice detail; `billing.invoice.adjust`; web adjustment form + history on invoice detail.
 - **Tenant VAT policy (FR-BIL-009 partial)**: `general.billingVatRatePercent` in tenant settings (0–100, default 0); `V026` snapshots `vat_rate_percent` on invoices; charge preview + issuance apply VAT on subtotal (`HALF_UP`); optional `TAX` line item; web shows VAT on invoice detail when non-zero.
 - **Manual payments (FR-PAY-001 / FR-PAY-003 partial)**: `payment` module; `V027` `payment_transactions` + `payment_allocations`; `POST /api/v1/payments/manual` with reference + idempotency; allocates to invoices via `BillingInvoicePaymentApi`; updates `paid_amount`; `payment.read` / `payment.record`; web record form on invoice detail.
@@ -71,6 +75,7 @@
 - **Financial ledger (FR-PAY-006 partial)**: `V032` `financial_ledger_entries`; invoice issue/cancel events + payment/refund recording; `GET /api/v1/payments/ledger` + `GET /api/v1/payments/ledger/reconciliation` + `GET /api/v1/payments/ledger/export` (CSV, 5k rows); Payments page ledger/reconciliation panel + CSV download; `PaymentFinancialLedgerIntegrationTest`.
 - **Refund approval (FR-PAY-005 / FR-IAM-009 partial)**: `V033` refund `status` (`PENDING`/`COMPLETED`/`REJECTED`); tenant `general.paymentRefundsRequireApproval`; `POST .../refunds/{id}/approve|reject` (`payment.refund.approve`); pending reserves balance without invoice reversal; payment detail includes `refunds[]`; web approve/reject + allocation-reversal refund form; `PaymentRefundIntegrationTest` maker-checker case.
 - **Provider statement reconciliation (FR-PAY-004 partial)**: `V034` `payment_statement_batches`, `payment_statement_lines`, `payment_reconciliations`; `payment.reconcile`; `POST /api/v1/payments/reconciliation/statements`, `.../batches/{id}/match`, `GET .../batches/{id}`; `POST /api/v1/payments/{id}/reconcile`; unmatched internal payments in period; `PaymentStatementReconciliationIntegrationTest` + tenant isolation.
+- **Currency discrepancies**: A statement line in a different currency from the internal payment remains unlinked with `CURRENCY_MISMATCH`. Review earlier multi-currency matches separately; no historical payment or reconciliation was changed automatically.
 - **Inventory catalog and locations (FR-INV-001 partial)**: `V035` `inventory_items` + `stock_locations`; `inventory.item.*` / `inventory.location.*` permissions; `GET|POST|PATCH /api/v1/inventory/items` and `.../locations` (org-scoped location access); `TenantContextFilter` inventory routes; `InventoryItemIntegrationTest`, `InventoryStockLocationIntegrationTest`.
 - **Stock movements and balances (FR-INV-002 / FR-INV-003 partial)**: `V036` `stock_movements` + `stock_balances`; receipt/issue/transfer/adjustment APIs with org manage checks; pessimistic balance updates; serial-tracked items rejected for quantity moves; `GET /api/v1/inventory/movements` + `.../balances` + `.../balances/low-stock`; `StockMovementIntegrationTest`, `StockMovementTenantIsolationIntegrationTest`.
 - **Serialized meter stock (FR-INV-004 partial)**: `V037` `inventory_serial_units`; receive serial + `POST .../serials/{id}/link-device` (serial must match device); serial-specific stock movements; `DeviceQueryApi.findSerialByDeviceId`; `InventorySerialDeviceLinkIntegrationTest`; web `/admin/inventory` read-only dashboard.
@@ -83,6 +88,7 @@
 - **Work order create UI (FR-MNT-001 partial)**: `/admin/maintenance` creates work order from open requests (`maintenance.workorder.manage`).
 - **Field evidence (FR-MNT-004 partial)**: `V039` work order evidence, photo references, parts-used with inventory issue via `InventoryStockIssueApi`; `POST/GET /api/v1/maintenance/work-orders/{id}/evidence`; `MaintenanceWorkOrderEvidenceIntegrationTest`; web evidence form on work order detail.
 - **Stock counts (FR-INV-005 partial)**: `V040` stock count sessions/lines; variance approval issues adjustment movement (maker-checker: approver ≠ creator); APIs under `/api/v1/inventory/stock-counts`; `StockCountVarianceIntegrationTest`, `StockCountTenantIsolationIntegrationTest`; web stock count workflow on `/admin/inventory`.
+- **Stock count precision and closure (`V071`)**: Count lines match the four-decimal balance scale. Edits and review lock the tenant session and check location access. Matched submissions close directly. For pre-upgrade `SUBMITTED` matches, verify source quantities before choosing **Close matched count** in Inventory; previously rounded digits cannot be recovered. No automatic historical adjustments.
 - **Preventive maintenance (FR-MNT-005 partial)**: `V041` `preventive_maintenance_schedules`; due/overdue reports and generate-work-order (one open WO per due); advances `next_due_at` on WO completion; `PreventiveMaintenanceScheduleIntegrationTest`, `PreventiveMaintenanceTenantIsolationIntegrationTest`; web due tasks + schedule create on `/admin/maintenance`.
 - **Tenant file storage (FR-MNT-004 / API standards partial)**: `file` module; `V042` `stored_files`; `POST/GET /api/v1/files` with content validation; metadata in tenant export v30+ (bytes excluded); local/S3 backends; `aquasense-file://` evidence URIs; MinIO in Compose; web work order upload.
 - **Stock count reject (FR-INV-005 partial)**: `POST .../stock-counts/{session}/lines/{line}/reject` with maker-checker; web reject action.
@@ -135,7 +141,8 @@
 - **Tariff customer class & versioning (FR-BIL-001 partial)**: `V067`–`V068`; web tariff list/create + linear and tiered (two-block) version forms; `TariffPlanIntegrationTest`.
 - **Customer account ownership (FR-CUS-006 partial)**: `V069`; web ownership transfer + history; `CustomerAccountOwnershipTransferIntegrationTest`.
 - **FR-ORG-005 (partial)**: `V070` assignment APIs + web connection detail forms; `ServiceConnectionAssignmentIntegrationTest`.
-- **KI-06 RLS**: status-change requests, invoice sequences, ownership history, assignment history, authorization tables (`roles`, `user_roles`, `role_permissions`), and `support_ticket_sequences` under `aquasense_app`.
+- **KI-06 RLS**: status-change requests, invoice sequences, ownership history, assignment history, `tenant_memberships`, authorization tables (`roles`, `user_roles`, `role_permissions`), global `permissions` catalog reads, and `support_ticket_sequences` under `aquasense_app`.
+- **FR-ORG-005 / FR-CUS-006 (tenant isolation)**: cross-tenant **403** on assignment history, assignment snapshot, and account ownership history APIs.
 
 ## Evidence
 
@@ -145,6 +152,7 @@
 | Backend targeted tests (V066–V070, export v47, KI-06) | **Passed** (2026-12-18); full `./mvnw test` not re-run (local fork OOM risk) |
 
 - **Customer import (FR-CUS-007 partial)**: `POST /api/v1/customers/import` + `POST /api/v1/customers/import/csv` (header row, quoted fields); max **200 rows** per request; row-level validation, tenant-scoped duplicate detection, optional connection per row (optional `serviceLatitude`/`serviceLongitude` CSV columns); `CustomerImportIntegrationTest`, `CustomerCsvImportParserTest`; web JSON + CSV import and downloadable template on `/admin/customers`.
+- **Customer import access and reporting:** Templates reflect connection creation permission. Both formats check `connection.create` before processing a batch that includes connections. Customer-only batches still require only `customer.create`. The UI reports failed rows separately from individual validation messages.
 
 ## OIDC + tenant access (2026-12-19)
 
@@ -154,19 +162,29 @@
 - **FR-CUS-003/007**: optional service coordinates on connection create + customer import (JSON/CSV); integration tests.
 - **FR-BIL-001 (partial)**: web tiered tariff create/version + tariff rules viewer.
 
-## Next tasks (backend remainder, then frontend pass)
+## Frontend workspace (2026-12-19)
 
-**Backend (continue before full UI pass)**
+- Navigation, dashboard links and Ctrl/Cmd+K search share the same visibility rules. The OIDC sign-in screen exposes backend reachability without requesting tenant data. The header uses active memberships; switching tenants remounts module state.
+- Monitoring (F2): tenant-scoped queries for indicators, national reports and quotas, organization filtering, reporting coverage and units, shared open alerts, API pagination for alerts/audit and redacted audit change inspection.
+- Organization (F3): search visible units and their parents, add levels and units, edit units, confirm moves and activation changes. The backend remains responsible for hierarchy, scope and status validation.
+- Auth.js: public-client PKCE + state, protected return paths, server-only access token handling and explicit expiry. Sign-out clears Auth.js and the local tenant choice before browser logout at Keycloak. A 401 stops workspace requests. The shell owns OIDC membership loading; the picker observes the same query and allows manual retry after a failed load.
+- OIDC provisioning uses the unique identity-provider subject to handle concurrent first requests without duplicating accounts or reactivating inactive users. No migration or public Spring API change.
+- Administration and core operations (F3–F4): permission-aware role and settings forms, platform lifecycle reviews and quotas, customer import, connections, meter installation and readings. Feature components under `apps/web/src/features/` share the form, table, drawer and dialog primitives.
+- Finance (F5): billing periods, tariffs, charge previews, invoice issuance and adjustments, payment allocation, refunds and reconciliation. `financialRequest` negotiates `application/vnd.aquasense.decimal+json` for exact values, including portal invoices and reporting amounts, with a numeric-token fallback for older backends.
+- Field and self-service (F6–F7): stock, maintenance, tickets, GIS and the portal use shared tenant-aware UI. The portal uses separate self-service permissions. Feature API clients share the authenticated transport, including file uploads and downloads.
 
-1. Broaden KI-06 RLS spot-checks for remaining tenant tables (e.g. global `permissions` catalog visibility under `aquasense_app`).
+## Next tasks
+
+**Backend backlog**
+
+1. Broaden KI-06 RLS spot-checks for remaining tenant tables (e.g. `users` table visibility, platform-scoped rows).
 2. Optional: effective-dated `user_organization_assignments` (staff history) — not started.
-3. GIS PostGIS in Compose/CI (KI-09); NRW/distribution domain scaffolding; mobile app scaffold.
+3. GIS PostGIS in Compose/CI (KI-09); NRW/distribution domain scaffolding.
+4. Mobile app (`apps/mobile`): Flutter customer and technician clients are implemented against the existing API. Device builds, live Keycloak sign-in, push notifications, payment checkout, and realm self-registration are not verified here. See `apps/mobile/README.md`.
 4. **Configure later:** OQ-01/OQ-02 device/MQTT, OQ-07 live payment keys, OQ-06 destructive offboarding.
 
 **Frontend (continued)**
 
-1. Production OIDC build flags; adopt `PageHeader`/shared feedback on module pages incrementally.
-2. ~~Tiered tariff version UI~~ (billing page); connections register uses customer/account/org selectors (detail page already labeled).
-3. Admin and portal pages use `useActiveTenantId` for tenant-picker reload (`AdminNav` included).
-3. Module UIs: billing previews, device telemetry replay, GIS workflows, support lifecycle, portal payments shell.
-4. Expand Vitest coverage for critical forms beyond F1 suite.
+1. Verify signed-in workflows against the configured Keycloak redirect origin with real memberships.
+2. Exercise maker/checker workflows with separate identities, tenant changes and the customer portal with a linked customer. Component tests cover these areas with fixtures, not live tenant data.
+3. Decide and validate the Keycloak refresh/idle policy before introducing silent session renewal. Sign-in is required after access expiry.

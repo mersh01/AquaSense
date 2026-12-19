@@ -1,18 +1,26 @@
 package com.aquasense.helpdesk.api;
 
+import com.aquasense.file.api.TicketPhotoApi;
 import com.aquasense.helpdesk.application.SupportTicketLinkService;
 import com.aquasense.helpdesk.application.SupportTicketManagementService;
+import com.aquasense.helpdesk.application.TicketConversationService;
 import com.aquasense.helpdesk.infrastructure.SupportTicketEntity;
 import com.aquasense.helpdesk.infrastructure.SupportTicketStatusHistoryEntity;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -22,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.util.List;
@@ -35,12 +44,15 @@ public class SupportTicketController {
 
     private final SupportTicketManagementService supportTicketManagementService;
     private final SupportTicketLinkService supportTicketLinkService;
+    private final TicketConversationService conversation;
 
     public SupportTicketController(
             SupportTicketManagementService supportTicketManagementService,
-            SupportTicketLinkService supportTicketLinkService) {
+            SupportTicketLinkService supportTicketLinkService,
+            TicketConversationService conversation) {
         this.supportTicketManagementService = supportTicketManagementService;
         this.supportTicketLinkService = supportTicketLinkService;
+        this.conversation = conversation;
     }
 
     @GetMapping
@@ -88,6 +100,40 @@ public class SupportTicketController {
                 request.description(),
                 request.priority()));
     }
+
+    @GetMapping("/{ticketId}/messages")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('support.ticket.read')")
+    TicketConversationService.MessagePage messages(
+            @PathVariable UUID ticketId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return conversation.staffHistory(ticketId, page, size);
+    }
+
+    @PostMapping(value = "/{ticketId}/messages", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('support.ticket.manage')")
+    TicketConversationService.Message reply(
+            @PathVariable UUID ticketId, @Valid @ModelAttribute PublicReply request) {
+        return conversation.staffReply(ticketId, request.operationId(), request.body(), request.photo());
+    }
+
+    @GetMapping("/{ticketId}/messages/{messageId}/photo")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('support.ticket.read')")
+    ResponseEntity<Resource> photo(@PathVariable UUID ticketId, @PathVariable UUID messageId) {
+        return photoResponse(conversation.staffPhoto(ticketId, messageId));
+    }
+
+    static ResponseEntity<Resource> photoResponse(TicketPhotoApi.Photo photo) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(photo.contentType()))
+                .header("X-Content-Type-Options", "nosniff")
+                .body(photo.content());
+    }
+
+    public record PublicReply(
+            @NotNull UUID operationId, @NotBlank @Size(max = 2000) String body, MultipartFile photo) {}
 
     @GetMapping("/{ticketId}/status-history")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.read\")")

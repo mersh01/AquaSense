@@ -2,9 +2,12 @@ package com.aquasense.payment.api;
 
 import com.aquasense.payment.application.PaymentStatementReconciliationService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -69,12 +72,12 @@ public class PaymentReconciliationController {
             @NotBlank @Size(max = 200) String statementReference,
             @NotNull @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodFrom,
             @NotNull @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodTo,
-            @NotEmpty List<@Valid StatementLineRequest> lines) {}
+            @NotEmpty List<@NotNull @Valid StatementLineRequest> lines) {}
 
     public record StatementLineRequest(
             @NotBlank @Size(max = 200) String providerReference,
-            @NotNull BigDecimal amount,
-            @Size(min = 3, max = 3) String currencyCode,
+            @NotNull @Positive @Digits(integer = 18, fraction = 2) BigDecimal amount,
+            @Pattern(regexp = "[A-Za-z]{3}") String currencyCode,
             @NotNull Instant transactionAt) {}
 
     public record StatementBatchResponse(
@@ -137,12 +140,13 @@ public class PaymentReconciliationController {
         }
     }
 
-    public record UnmatchedInternalPaymentResponse(UUID paymentId, String providerReference, BigDecimal amount) {
+    public record UnmatchedInternalPaymentResponse(
+            UUID paymentId, String providerReference, BigDecimal amount, String currencyCode) {
 
         static UnmatchedInternalPaymentResponse from(
                 PaymentStatementReconciliationService.UnmatchedInternalPaymentView view) {
             return new UnmatchedInternalPaymentResponse(
-                    view.paymentId(), view.providerReference(), view.amount());
+                    view.paymentId(), view.providerReference(), view.amount(), view.currencyCode());
         }
     }
 }

@@ -5,12 +5,12 @@ import type { ReactNode } from "react";
 
 type CardTone = "default" | "sky" | "emerald" | "amber" | "rose";
 
-const TONE_BORDER: Record<CardTone, string> = {
-  default: "border-slate-200 bg-white",
-  sky: "border-sky-200 bg-sky-50/40",
-  emerald: "border-emerald-200 bg-emerald-50/40",
-  amber: "border-amber-200 bg-amber-50/40",
-  rose: "border-rose-200 bg-rose-50/40",
+const ICON_TONES: Record<CardTone, string> = {
+  default: "bg-indigo-50 text-indigo-700",
+  sky: "bg-sky-50 text-sky-700",
+  emerald: "bg-teal-50 text-teal-700",
+  amber: "bg-amber-50 text-amber-700",
+  rose: "bg-rose-50 text-rose-700",
 };
 
 export type StatisticsCardProps = {
@@ -33,16 +33,15 @@ export function StatisticsCard({
   return (
     <div
       className={cn(
-        "rounded-lg border p-4 shadow-sm transition-colors",
-        TONE_BORDER[tone],
+        "panel h-full transition-colors",
         className,
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-        {icon ? <span className="text-slate-400">{icon}</span> : null}
+      <div className="flex flex-wrap-reverse items-center justify-between gap-1">
+        <p className="text-sm font-medium text-slate-600">{label}</p>
+        {icon ? <span className={cn("rounded-xl p-2", ICON_TONES[tone])}>{icon}</span> : null}
       </div>
-      <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{value}</p>
+      <p className="mt-2 break-words text-2xl font-semibold tracking-tight text-[var(--ink)] tabular-nums">{value}</p>
       {subtitle ? <p className="mt-1 text-xs text-slate-500">{subtitle}</p> : null}
     </div>
   );

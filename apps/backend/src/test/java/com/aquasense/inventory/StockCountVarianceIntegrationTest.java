@@ -3,7 +3,10 @@ package com.aquasense.inventory;
 import com.aquasense.authorization.application.AuthorizationService;
 import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
+import com.aquasense.inventory.infrastructure.StockCountSessionEntity;
+import com.aquasense.inventory.infrastructure.StockCountSessionRepository;
 import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.aquasense.support.TenantTestAuthentication;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -17,13 +20,16 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -46,6 +52,9 @@ class StockCountVarianceIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private StockCountSessionRepository sessions;
+
     private UUID tenantId;
     private UUID itemId;
     private UUID locationId;
@@ -65,21 +74,23 @@ class StockCountVarianceIntegrationTest extends PostgresIntegrationTest {
         locationId = createLocation(orgUnit, "Main Store", "MAIN");
         itemId = createItem("PART-CNT", "Washer", false);
 
-        mockMvc.perform(post("/api/v1/inventory/movements/receipt")
+        receive("5.000").andExpect(status().isCreated());
+    }
+
+    private ResultActions receive(String quantity) throws Exception {
+        return mockMvc.perform(post("/api/v1/inventory/movements/receipt")
                         .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "stock-counter"))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                                 """
-                                {"inventoryItemId":"%s","stockLocationId":"%s","quantity":"5.000"}
+                                {"inventoryItemId":"%s","stockLocationId":"%s","quantity":"%s"}
                                 """
-                                        .formatted(itemId, locationId))
-                        .with(csrf()))
-                .andExpect(status().isCreated());
+                                        .formatted(itemId, locationId, quantity))
+                        .with(csrf()));
     }
 
-    @Test
-    void approvedVarianceProducesAdjustmentMovement() throws Exception {
+    private UUID openSession() throws Exception {
         MvcResult session = mockMvc.perform(post("/api/v1/inventory/stock-counts")
                         .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "stock-counter"))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -91,26 +102,99 @@ class StockCountVarianceIntegrationTest extends PostgresIntegrationTest {
                         .with(csrf()))
                 .andExpect(status().isCreated())
                 .andReturn();
-        UUID sessionId = UUID.fromString(
+        return UUID.fromString(
                 objectMapper.readTree(session.getResponse().getContentAsString()).get("id").asText());
+    }
 
-        mockMvc.perform(post("/api/v1/inventory/stock-counts/{id}/lines", sessionId)
+    private ResultActions count(UUID sessionId, UUID item, String quantity) throws Exception {
+        return mockMvc.perform(post("/api/v1/inventory/stock-counts/{id}/lines", sessionId)
                         .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "stock-counter"))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                                 """
-                                {"inventoryItemId":"%s","countedQuantity":"4.000"}
+                                {"inventoryItemId":"%s","countedQuantity":"%s"}
                                 """
-                                        .formatted(itemId))
-                        .with(csrf()))
-                .andExpect(status().isCreated());
+                                        .formatted(item, quantity))
+                        .with(csrf()));
+    }
 
-        mockMvc.perform(post("/api/v1/inventory/stock-counts/{id}/submit", sessionId)
+    private ResultActions submit(UUID sessionId) throws Exception {
+        return mockMvc.perform(post("/api/v1/inventory/stock-counts/{id}/submit", sessionId)
                         .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "stock-counter"))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
-                        .with(csrf()))
-                .andExpect(status().isOk());
+                        .with(csrf()));
+    }
+
+    @Test
+    void closesMatchingCountOnSubmissionWithoutAnAdjustment() throws Exception {
+        UUID id = openSession();
+        submit(id).andExpect(status().isBadRequest());
+        count(id, itemId, "5.00001").andExpect(status().isBadRequest());
+        count(id, itemId, "10000000000000000").andExpect(status().isBadRequest());
+        receive("0.00001").andExpect(status().isBadRequest());
+        receive("0.0001").andExpect(status().isCreated());
+        count(id, itemId, "5.0001").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.lineStatus").value("NO_VARIANCE"));
+        submit(id).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.submittedAt").isNotEmpty());
+        count(id, itemId, "6").andExpect(status().isBadRequest());
+        submit(id).andExpect(status().isBadRequest());
+        assertThat(firstBalance(locationId).get("quantityOnHand").decimalValue()).isEqualByComparingTo("5.0001");
+    }
+
+    @Test
+    void finishesLegacyMatchedSubmissionWithoutChangingTimestamp() throws Exception {
+        UUID id = openSession();
+        count(id, itemId, "5").andExpect(status().isCreated());
+        Instant submittedAt = Instant.parse("2026-01-01T00:00:00Z");
+        TenantContext.setTenantId(tenantId);
+        try {
+            var session = sessions.findByTenantIdAndId(tenantId, id).orElseThrow();
+            session.setStatus(StockCountSessionEntity.STATUS_SUBMITTED);
+            session.setSubmittedAt(submittedAt);
+            sessions.saveAndFlush(session);
+        } finally {
+            TenantContext.clear();
+        }
+        submit(id).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.submittedAt").value(submittedAt.toString()));
+    }
+
+    @Test
+    void fourthDecimalInMixedCountNeedsIndependentApproval() throws Exception {
+        UUID id = openSession();
+        UUID other = createItem("PART-ZERO", "Seal", false);
+        count(id, other, "0").andExpect(status().isCreated());
+        MvcResult pending = count(id, itemId, "4.9999").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.lineStatus").value("PENDING")).andReturn();
+        String lineId = objectMapper.readTree(pending.getResponse().getContentAsString()).get("id").asText();
+        submit(id).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SUBMITTED"));
+        submit(id).andExpect(status().isBadRequest());
+        String approve = "/api/v1/inventory/stock-counts/{sid}/lines/{lid}/approve";
+        mockMvc.perform(post(approve, id, lineId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "stock-counter"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)).with(csrf()))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post(approve, id, lineId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "stock-approver"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.adjustmentMovementId").isNotEmpty());
+        mockMvc.perform(post(approve, id, lineId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "stock-approver"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)).with(csrf()))
+                .andExpect(status().isBadRequest());
+        assertThat(firstBalance(locationId).get("quantityOnHand").decimalValue()).isEqualByComparingTo("4.9999");
+    }
+
+    @Test
+    void approvedVarianceProducesAdjustmentMovement() throws Exception {
+        UUID sessionId = openSession();
+        count(sessionId, itemId, "4.000").andExpect(status().isCreated());
+        submit(sessionId).andExpect(status().isOk());
 
         MvcResult detail = mockMvc.perform(get("/api/v1/inventory/stock-counts/{id}", sessionId)
                         .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "stock-counter"))

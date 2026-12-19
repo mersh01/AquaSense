@@ -863,6 +863,10 @@ Inventory balances should be derived from validated stock movements or maintaine
 
 Do not update inventory balances without recording the corresponding stock movement.
 
+## 13.4 Stock counts
+
+`stock_count_lines.system_quantity_on_hand`, `counted_quantity` and `variance_quantity` use `NUMERIC(20,4)` to match movements and balances (Flyway `V071`). The migration widens existing columns without recomputing historical snapshots or altering posted movements. It cannot reconstruct digits previously rounded away. Schedule the table rewrite during a low-traffic period for large installations.
+
 # 14. Maintenance Management
 
 ## 14.1 Maintenance Requests

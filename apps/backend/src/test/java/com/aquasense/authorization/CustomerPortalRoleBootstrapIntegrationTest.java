@@ -75,6 +75,7 @@ class CustomerPortalRoleBootstrapIntegrationTest extends PostgresIntegrationTest
         assertThat(authorizationService.listRolePermissionCodes(tenantId, portalRole.getId()))
                 .containsExactlyInAnyOrder(
                         "portal.account.self.read",
+                        "portal.account.self.contact",
                         "portal.consumption.self.read",
                         "portal.invoice.self.read",
                         "portal.request.self.read",

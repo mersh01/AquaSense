@@ -192,11 +192,12 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 {
                                   "settings": {
                                     "general": {
-                                      "connectionStatusChangesRequireApproval": true
+                                      "connectionStatusChangesRequireApproval": true,
+                                      "paymentSandboxCallbackSecret": "%s"
                                     }
                                   }
                                 }
-                                """))
+                                """.formatted(UUID.randomUUID())))
                 .andExpect(status().isOk());
 
         mockMvc.perform(patch("/api/v1/service-connections/{id}", connectionId)
@@ -999,6 +1000,8 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("recordCounts").get("organization_units").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("organization_level_rules").asLong()).isEqualTo(1);
         assertThat(root.get("recordCounts").get("tenant_settings").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(root.get("settings").findValue("connectionStatusChangesRequireApproval").asBoolean()).isTrue();
+        assertThat(root.findValue("paymentSandboxCallbackSecret")).isNull();
         assertThat(root.get("customers").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("customers").get("items").get(0).get("customerNumber").asText())
                 .isEqualTo("CUS-EXP");

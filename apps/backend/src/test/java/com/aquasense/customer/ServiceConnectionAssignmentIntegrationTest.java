@@ -147,6 +147,31 @@ class ServiceConnectionAssignmentIntegrationTest extends PostgresIntegrationTest
     }
 
     @Test
+    void rejectsCrossTenantAssignmentHistoryAccess() throws Exception {
+        UUID otherTenantId = tenantManagementService
+                .create(
+                        "Other Assignment Tenant",
+                        "TEN-ASN-X-" + UUID.randomUUID().toString().substring(0, 8),
+                        "UTC",
+                        "ETB")
+                .getId();
+        UUID customerId = registerCustomer("CUS-X-1", "Cross Tenant Corp");
+        UUID accountId = defaultAccountId(customerId, "CUS-X-1");
+        UUID connectionId = registerConnection(customerId, accountId, "CONN-X-1", northOrgUnitId);
+
+        mockMvc.perform(get("/api/v1/service-connections/{id}/organization-assignment-history", connectionId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(otherTenantId)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/service-connections/{id}/assignments/at", connectionId)
+                        .param("effectiveAt", "2026-06-01T00:00:00Z")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(otherTenantId)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void assignsServiceAreaWithinOrgSubtree() throws Exception {
         UUID customerId = registerCustomer("CUS-AREA-1", "Area Corp");
         UUID accountId = defaultAccountId(customerId, "CUS-AREA-1");

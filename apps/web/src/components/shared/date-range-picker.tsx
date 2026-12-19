@@ -29,10 +29,11 @@ export function DateRangePicker({
 }: DateRangePickerProps) {
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
-      <div className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-sm">
+      <div className="flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-sm">
         <Calendar className="h-4 w-4 text-slate-400" />
         <input
           type="date"
+          max={value.to || undefined}
           value={value.from}
           onChange={(e) => onChange({ ...value, from: e.target.value })}
           className="bg-transparent text-xs text-slate-800 focus:outline-none"
@@ -41,6 +42,7 @@ export function DateRangePicker({
         <span className="text-slate-400">→</span>
         <input
           type="date"
+          min={value.from || undefined}
           value={value.to}
           onChange={(e) => onChange({ ...value, to: e.target.value })}
           className="bg-transparent text-xs text-slate-800 focus:outline-none"

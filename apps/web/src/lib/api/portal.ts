@@ -1,14 +1,6 @@
-const TENANT_HEADER = "x-tenant-id";
-
-async function tenantFetch(
-  tenantId: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set(TENANT_HEADER, tenantId);
-  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
-}
+import { tenantRequest } from "@/lib/api/http";
+import { financialRequest } from "./financial";
+export { portalPermissions } from "@/lib/permissions";
 
 export type PortalCustomerSummary = {
   id: string;
@@ -28,7 +20,7 @@ export type PortalCustomerAccount = {
   accountType: string;
   status: string;
   openedAt: string;
-  closedAt: string | null;
+  billingCustomerClass: string | null;
 };
 
 export type PortalConnection = {
@@ -92,45 +84,26 @@ export type PortalInvoiceItem = {
   itemType: string;
 };
 
-export type PortalInvoiceDetail = {
-  id: string;
-  serviceConnectionId: string;
+export type PortalInvoiceDetail = PortalInvoiceSummary & {
   billingPeriodId: string;
-  invoiceNumber: string;
-  issueDate: string;
-  dueDate: string;
-  subtotal: string;
-  taxAmount: string;
   vatRatePercent: string;
-  totalAmount: string;
-  paidAmount: string;
-  balanceDue: string;
-  currencyCode: string;
-  status: string;
   tariffCode: string;
   tariffName: string;
-  consumptionUnit: string | null;
-  billableConsumption: string;
-  measuredFrom: string;
-  measuredTo: string;
-  createdAt: string;
   items: PortalInvoiceItem[];
 };
 
-export type PagedPortalInvoices = {
-  content: PortalInvoiceSummary[];
+export type PortalPage<T> = {
+  content: T[];
   page: number;
   size: number;
   totalElements: number;
   totalPages: number;
 };
 
+export type PagedPortalInvoices = PortalPage<PortalInvoiceSummary>;
+
 export async function getPortalAccount(tenantId: string): Promise<PortalAccountOverview> {
-  const res = await tenantFetch(tenantId, "me/portal/account");
-  if (!res.ok) {
-    throw new Error(`Failed to load portal account (${res.status})`);
-  }
-  return res.json();
+  return tenantRequest(tenantId, "me/portal/account");
 }
 
 export async function getPortalConsumption(
@@ -142,11 +115,7 @@ export async function getPortalConsumption(
   const params = new URLSearchParams({ serviceConnectionId });
   if (measuredFrom) params.set("measuredFrom", measuredFrom);
   if (measuredTo) params.set("measuredTo", measuredTo);
-  const res = await tenantFetch(tenantId, `me/portal/consumption?${params.toString()}`);
-  if (!res.ok) {
-    throw new Error(`Failed to load consumption (${res.status})`);
-  }
-  return res.json();
+  return financialRequest(tenantId, `me/portal/consumption?${params}`);
 }
 
 export async function listPortalInvoices(
@@ -154,25 +123,14 @@ export async function listPortalInvoices(
   page = 0,
   size = 20,
 ): Promise<PagedPortalInvoices> {
-  const res = await tenantFetch(
-    tenantId,
-    `me/portal/invoices?page=${page}&size=${size}`,
-  );
-  if (!res.ok) {
-    throw new Error(`Failed to load invoices (${res.status})`);
-  }
-  return res.json();
+  return financialRequest(tenantId, `me/portal/invoices?page=${page}&size=${size}`);
 }
 
 export async function getPortalInvoice(
   tenantId: string,
   invoiceId: string,
 ): Promise<PortalInvoiceDetail> {
-  const res = await tenantFetch(tenantId, `me/portal/invoices/${invoiceId}`);
-  if (!res.ok) {
-    throw new Error(`Failed to load invoice detail (${res.status})`);
-  }
-  return res.json();
+  return financialRequest(tenantId, `me/portal/invoices/${encodeURIComponent(invoiceId)}`);
 }
 
 export type PortalServiceRequest = {
@@ -190,27 +148,21 @@ export type PortalServiceRequest = {
   updatedAt: string;
 };
 
-export type PagedPortalServiceRequests = {
-  content: PortalServiceRequest[];
-  page: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
-};
+export type PagedPortalServiceRequests = PortalPage<PortalServiceRequest>;
 
 export async function listPortalServiceRequests(
   tenantId: string,
   page = 0,
   size = 20,
 ): Promise<PagedPortalServiceRequests> {
-  const res = await tenantFetch(
-    tenantId,
-    `me/portal/service-requests?page=${page}&size=${size}`,
-  );
-  if (!res.ok) {
-    throw new Error(`Failed to load service requests (${res.status})`);
-  }
-  return res.json();
+  return tenantRequest(tenantId, `me/portal/service-requests?page=${page}&size=${size}`);
+}
+
+export async function getPortalServiceRequest(
+  tenantId: string,
+  requestId: string,
+): Promise<PortalServiceRequest> {
+  return tenantRequest(tenantId, `me/portal/service-requests/${encodeURIComponent(requestId)}`);
 }
 
 export async function submitPortalServiceRequest(
@@ -222,15 +174,10 @@ export async function submitPortalServiceRequest(
     priority: string;
   },
 ): Promise<PortalServiceRequest> {
-  const res = await tenantFetch(tenantId, "me/portal/service-requests", {
+  return tenantRequest(tenantId, "me/portal/service-requests", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    throw new Error(`Failed to submit service request (${res.status})`);
-  }
-  return res.json();
 }
 
 export type PortalSupportTicket = {
@@ -252,35 +199,21 @@ export type PortalSupportTicket = {
   createdAt: string;
 };
 
-export type PagedPortalSupportTickets = {
-  content: PortalSupportTicket[];
-  page: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
-};
+export type PagedPortalSupportTickets = PortalPage<PortalSupportTicket>;
 
 export async function listPortalSupportTickets(
   tenantId: string,
   page = 0,
   size = 20,
 ): Promise<PagedPortalSupportTickets> {
-  const res = await tenantFetch(tenantId, `me/support/tickets?page=${page}&size=${size}`);
-  if (!res.ok) {
-    throw new Error(`Failed to load support tickets (${res.status})`);
-  }
-  return res.json();
+  return tenantRequest(tenantId, `me/support/tickets?page=${page}&size=${size}`);
 }
 
 export async function getPortalSupportTicket(
   tenantId: string,
   ticketId: string,
 ): Promise<PortalSupportTicket> {
-  const res = await tenantFetch(tenantId, `me/support/tickets/${ticketId}`);
-  if (!res.ok) {
-    throw new Error(`Failed to load support ticket (${res.status})`);
-  }
-  return res.json();
+  return tenantRequest(tenantId, `me/support/tickets/${encodeURIComponent(ticketId)}`);
 }
 
 export async function createPortalSupportTicket(
@@ -293,13 +226,8 @@ export async function createPortalSupportTicket(
     priority: string;
   },
 ): Promise<PortalSupportTicket> {
-  const res = await tenantFetch(tenantId, "me/support/tickets", {
+  return tenantRequest(tenantId, "me/support/tickets", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    throw new Error(`Failed to create support ticket (${res.status})`);
-  }
-  return res.json();
 }

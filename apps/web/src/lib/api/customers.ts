@@ -1,4 +1,4 @@
-const TENANT_HEADER = "x-tenant-id";
+import { tenantFetch, tenantRequest } from "./http";
 
 export type Customer = {
   id: string;
@@ -18,16 +18,6 @@ export type PagedCustomers = {
   totalElements: number;
   totalPages: number;
 };
-
-async function tenantFetch(
-  tenantId: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set(TENANT_HEADER, tenantId);
-  return fetch(`/api/backend/${path}`, { ...init, headers, cache: "no-store" });
-}
 
 export async function listCustomers(
   tenantId: string,
@@ -165,26 +155,27 @@ export type CustomerImportConnectionInput = {
   connectionNumber: string;
   organizationUnitId: string;
   serviceType: string;
-  serviceAddress?: string;
-  serviceLatitude?: number;
-  serviceLongitude?: number;
-  serviceLocationSource?: string;
-  serviceLocationAccuracyMeters?: number;
+  serviceAddress?: string | null;
+  serviceLatitude?: number | null;
+  serviceLongitude?: number | null;
+  serviceLocationSource?: string | null;
+  serviceLocationAccuracyMeters?: number | null;
 };
 
 export type CustomerImportRowInput = {
   customerNumber: string;
   customerType: string;
   fullName: string;
-  phone?: string;
-  email?: string;
-  address?: string;
-  connection?: CustomerImportConnectionInput;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  connection?: CustomerImportConnectionInput | null;
 };
 
 export type CustomerImportResult = {
   submittedCount: number;
   successCount: number;
+  failedRowCount?: number;
   errorCount: number;
   successes: Array<{
     rowIndex: number;
@@ -204,25 +195,24 @@ export async function importCustomers(
   tenantId: string,
   rows: CustomerImportRowInput[],
 ): Promise<CustomerImportResult> {
-  const response = await tenantFetch(tenantId, "customers/import", {
+  return tenantRequest(tenantId, "customers/import", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ rows }),
   });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Customer import failed (${response.status})`);
-  }
-  return response.json() as Promise<CustomerImportResult>;
 }
 
-export const CUSTOMER_IMPORT_CSV_TEMPLATE = `customerNumber,customerType,fullName,phone,email,address,connectionNumber,organizationUnitId,serviceType,serviceAddress,serviceLatitude,serviceLongitude
-CUS-001,INDIVIDUAL,Jane Doe,+251911000000,jane@example.com,123 Main St,SC-001,00000000-0000-0000-0000-000000000000,POTABLE_WATER,Meter box 1,9.0100,38.7600
-CUS-002,BUSINESS,Acme Water Co,,,456 Industrial Ave,,,,,,,
+export function customerImportCsvTemplate(includeConnections: boolean): string {
+  const headers = "customerNumber,customerType,fullName,phone,email,address";
+  const example = "CUS-001,INDIVIDUAL,Jane Doe,+251911000000,jane@example.com,123 Main St";
+  if (!includeConnections) return `${headers}\n${example}\n`;
+  return `${headers},connectionNumber,organizationUnitId,serviceType,serviceAddress,serviceLatitude,serviceLongitude
+${example},SC-001,00000000-0000-0000-0000-000000000000,POTABLE_WATER,Meter box 1,9.0100,38.7600
+CUS-002,BUSINESS,Acme Water Co,,,456 Industrial Ave,,,,,,
 `;
+}
 
-export function downloadCustomerImportCsvTemplate(): void {
-  const blob = new Blob([CUSTOMER_IMPORT_CSV_TEMPLATE], { type: "text/csv;charset=utf-8" });
+export function downloadCustomerImportCsvTemplate(includeConnections: boolean): void {
+  const blob = new Blob([customerImportCsvTemplate(includeConnections)], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -235,14 +225,9 @@ export async function importCustomersCsv(
   tenantId: string,
   csvText: string,
 ): Promise<CustomerImportResult> {
-  const response = await tenantFetch(tenantId, "customers/import/csv", {
+  return tenantRequest(tenantId, "customers/import/csv", {
     method: "POST",
     headers: { "Content-Type": "text/csv; charset=utf-8" },
     body: csvText,
   });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Customer CSV import failed (${response.status})`);
-  }
-  return response.json() as Promise<CustomerImportResult>;
 }
