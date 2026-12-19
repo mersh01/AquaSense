@@ -79,8 +79,7 @@ class Session extends ChangeNotifier {
     final generation = _generation;
     _stage(Stage.busy);
     if (!Deployment.ready) {
-      return _stage(Stage.login,
-          'Configure the HTTPS API and Keycloak issuer to continue.');
+      return _stage(Stage.login);
     }
     try {
       if (login) {

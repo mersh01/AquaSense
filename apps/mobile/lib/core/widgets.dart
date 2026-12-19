@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
+import 'brand.dart';
 import 'network/aqua_api.dart';
 
 ThemeData aquaTheme() {
-  const ink = Color(0xff073852);
-  final palette = ColorScheme.fromSeed(seedColor: const Color(0xff007E85))
-      .copyWith(primary: const Color(0xff006C73), onSurface: ink);
+  final palette = ColorScheme.fromSeed(seedColor: AquaColors.brand)
+      .copyWith(primary: AquaColors.brand, onSurface: AquaColors.ink);
   return ThemeData(
     useMaterial3: true,
     colorScheme: palette,
     scaffoldBackgroundColor: const Color(0xffF2F7F9),
-    appBarTheme:
-        const AppBarTheme(backgroundColor: ink, foregroundColor: Colors.white),
+    appBarTheme: const AppBarTheme(
+        backgroundColor: AquaColors.ink, foregroundColor: Colors.white),
     inputDecorationTheme: const InputDecorationTheme(
         border: OutlineInputBorder(), filled: true, fillColor: Colors.white),
     filledButtonTheme: FilledButtonThemeData(

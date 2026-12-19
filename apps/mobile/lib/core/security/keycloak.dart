@@ -8,6 +8,9 @@ class Deployment {
   static const issuer = String.fromEnvironment('AQUASENSE_ISSUER');
   static const client = String.fromEnvironment('AQUASENSE_CLIENT',
       defaultValue: 'aquasense-mobile');
+  /// Required for phones hitting a local ERP/Keycloak over Wi‑Fi during development.
+  static const allowHttp =
+      bool.fromEnvironment('AQUASENSE_ALLOW_HTTP', defaultValue: false);
   static const redirect = 'com.aquasense.mobile:/oauthredirect';
   static const signedOut = 'com.aquasense.mobile:/signedout';
 
@@ -22,8 +25,22 @@ class Deployment {
         !value.endsWith('/');
   }
 
+  static bool trusted(String value) {
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        value.endsWith('/')) {
+      return false;
+    }
+    if (uri.scheme == 'https') return true;
+    return allowHttp && uri.scheme == 'http';
+  }
+
   static bool get ready =>
-      secure(origin) && secure(issuer) && client.isNotEmpty;
+      trusted(origin) && trusted(issuer) && client.isNotEmpty;
 }
 
 class Keycloak {

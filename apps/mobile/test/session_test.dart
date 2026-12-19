@@ -71,6 +71,8 @@ void main() {
     expect(Deployment.secure('http://example.org'), isFalse);
     expect(Deployment.secure('https://user@example.org'), isFalse);
     expect(Deployment.secure('https://example.org/realms/utility'), isTrue);
+    expect(Deployment.trusted('http://example.org'), isFalse);
+    expect(Deployment.trusted('https://example.org'), isTrue);
     final api = AquaApi(
         'https://example.org',
         () => throw StateError('no token'),

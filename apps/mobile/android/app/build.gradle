@@ -46,7 +46,13 @@ android {
         versionName = flutterVersionName
     }
 
-    // Distribution builds are signed by the release pipeline, never the debug key.
+    buildTypes {
+        release {
+            // Local release APKs must be signed or Android reports "App not installed".
+            // Replace with a production keystore in CI before store distribution.
+            signingConfig signingConfigs.debug
+        }
+    }
 }
 
 flutter {

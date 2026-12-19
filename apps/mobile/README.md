@@ -21,7 +21,7 @@ Technician screens show only work assigned to the signed-in user. Installation, 
 - Notifications are in-app refreshes of authorized records. There is no push provider.
 - Service requests accept a connection, issue type, priority, and description. Address, contact, notes, and optional GPS are written into that description because the request API has no separate attachment fields.
 - Customer approval records a decision. Meter activation stays with the authorized ERP processing step, which rechecks stock, device, assignment, and customer ownership.
-- The app accepts only HTTPS API and issuer origins, with no trailing slash. A local HTTP backend cannot be used until it is published through HTTPS.
+- Production builds must use HTTPS API and issuer origins with no trailing slash. For Wi‑Fi testing against a laptop, build with `AQUASENSE_ALLOW_HTTP=true` and your PC LAN IP (see below).
 
 ## Prerequisites
 
@@ -50,6 +50,19 @@ flutter run `
 ```
 
 Replace the example hosts with the deployed HTTPS origins. Do not put client secrets in the app. `aquasense-mobile` is a public PKCE client.
+
+## Phone on the same Wi‑Fi (local ERP)
+
+1. Copy `config/local.env.example.json` to `config/local.env.json`.
+2. Replace `192.168.1.50` with your computer’s LAN address. The phone must reach ports **8080** (API) and **8180** (Keycloak).
+3. Build or run with that file (values are baked into the APK at compile time):
+
+```powershell
+flutter run --dart-define-from-file=config/local.env.json
+flutter build apk --dart-define-from-file=config/local.env.json
+```
+
+An APK built without these defines cannot sign in; the Sign in button stays dimmed because no API or issuer URL was embedded.
 
 ## Android
 

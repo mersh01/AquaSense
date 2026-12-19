@@ -31,6 +31,9 @@ migrate_working_dir/
 .pub/
 /build/
 
+# Machine-specific API/Keycloak URLs for local APK builds
+config/local.env.json
+
 # Symbolication related
 app.*.symbols
 
