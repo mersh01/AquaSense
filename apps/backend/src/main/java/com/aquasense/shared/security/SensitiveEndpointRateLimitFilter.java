@@ -13,6 +13,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -39,47 +40,79 @@ public class SensitiveEndpointRateLimitFilter extends OncePerRequestFilter {
             @NonNull HttpServletRequest request,
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
-        Integer limit = resolveLimit(request);
-        if (limit != null && !tryConsume(resolveKey(request), limit)) {
+        RateLimitEndpointCategory category = resolveCategory(request);
+        if (category == null) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+        int limit = resolveLimit(category);
+        if (!tryConsume(resolveKey(category, resolveClientAddress(request)), limit)) {
             response.sendError(429, "Rate limit exceeded");
             return;
         }
         filterChain.doFilter(request, response);
     }
 
-    private Integer resolveLimit(HttpServletRequest request) {
+    RateLimitEndpointCategory resolveCategory(HttpServletRequest request) {
         String path = request.getRequestURI();
         if (path.startsWith("/api/v1/payments/callbacks/")) {
-            return properties.paymentCallbackMaxPerMinute();
+            return RateLimitEndpointCategory.PAYMENT_CALLBACK;
         }
         if (path.startsWith("/api/v1/telemetry/readings") && HttpMethod.POST.matches(request.getMethod())) {
-            return properties.telemetryIngestMaxPerMinute();
+            return RateLimitEndpointCategory.TELEMETRY_INGEST;
         }
         return null;
     }
 
-    private static String resolveKey(HttpServletRequest request) {
-        String path = request.getRequestURI();
-        String client = request.getRemoteAddr();
-        String tenant = request.getHeader("X-Tenant-ID");
-        if (tenant != null && !tenant.isBlank()) {
-            return path + "|" + tenant.trim() + "|" + client;
-        }
-        return path + "|" + client;
+    static String resolveKey(RateLimitEndpointCategory category, String clientAddress) {
+        return category.name() + "|" + clientAddress;
     }
 
-    private boolean tryConsume(String key, int limit) {
+    String resolveClientAddress(HttpServletRequest request) {
+        String remote = normalizeAddress(request.getRemoteAddr());
+        if (!properties.trustForwardedHeaders()) {
+            return remote;
+        }
+        if (properties.trustedProxyAddresses().stream().noneMatch(proxy -> proxy.equalsIgnoreCase(remote))) {
+            return remote;
+        }
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded == null || forwarded.isBlank()) {
+            return remote;
+        }
+        String firstHop = forwarded.split(",")[0].trim();
+        return firstHop.isEmpty() ? remote : normalizeAddress(firstHop);
+    }
+
+    private static String normalizeAddress(String value) {
+        if (value == null || value.isBlank()) {
+            return "unknown";
+        }
+        return value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private int resolveLimit(RateLimitEndpointCategory category) {
+        return switch (category) {
+            case PAYMENT_CALLBACK -> properties.paymentCallbackMaxPerMinute();
+            case TELEMETRY_INGEST -> properties.telemetryIngestMaxPerMinute();
+        };
+    }
+
+    boolean tryConsume(String key, int limit) {
         long windowStart = Instant.now().getEpochSecond() / 60;
         String windowKey = key + "|" + windowStart;
+        if (counters.size() >= properties.maxCounterEntries() && !counters.containsKey(windowKey)) {
+            pruneStaleWindows(windowStart);
+        }
+        if (counters.size() >= properties.maxCounterEntries() && !counters.containsKey(windowKey)) {
+            return false;
+        }
         WindowCounter counter = counters.computeIfAbsent(windowKey, ignored -> new WindowCounter());
         pruneStaleWindows(windowStart);
         return counter.count.incrementAndGet() <= limit;
     }
 
     private void pruneStaleWindows(long currentWindow) {
-        if (counters.size() < 10_000) {
-            return;
-        }
         counters.keySet().removeIf(key -> {
             int separator = key.lastIndexOf('|');
             if (separator < 0) {
@@ -92,6 +125,9 @@ public class SensitiveEndpointRateLimitFilter extends OncePerRequestFilter {
                 return true;
             }
         });
+        if (counters.size() > properties.maxCounterEntries()) {
+            counters.keySet().stream().limit(counters.size() - properties.maxCounterEntries()).forEach(counters::remove);
+        }
     }
 
     private static final class WindowCounter {
