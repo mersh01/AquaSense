@@ -66,6 +66,22 @@ export async function createMaintenanceRequest(
   return response.json() as Promise<MaintenanceRequest>;
 }
 
+export async function updateMaintenanceRequestStatus(
+  tenantId: string,
+  requestId: string,
+  status: string,
+): Promise<MaintenanceRequest> {
+  const response = await tenantFetch(tenantId, `maintenance/requests/${requestId}/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update request status (${response.status})`);
+  }
+  return response.json() as Promise<MaintenanceRequest>;
+}
+
 export async function listMaintenanceRequests(
   tenantId: string,
   page = 0,
@@ -349,6 +365,16 @@ export async function listPreventiveSchedules(
     throw new Error(`Failed to list preventive schedules (${response.status})`);
   }
   return response.json() as Promise<Paged<PreventiveSchedule>>;
+}
+
+export async function listPreventiveOverdueReport(
+  tenantId: string,
+): Promise<{ asOf: string; schedules: PreventiveSchedule[] }> {
+  const response = await tenantFetch(tenantId, "maintenance/preventive-schedules/overdue-report");
+  if (!response.ok) {
+    throw new Error(`Failed to load overdue preventive report (${response.status})`);
+  }
+  return response.json() as Promise<{ asOf: string; schedules: PreventiveSchedule[] }>;
 }
 
 export async function listPreventiveDueTasks(

@@ -136,6 +136,73 @@ export async function updateCustomerAccountBillingClass(
   return response.json() as Promise<CustomerAccount>;
 }
 
+export async function updateCustomer(
+  tenantId: string,
+  customerId: string,
+  input: {
+    fullName?: string;
+    phone?: string;
+    email?: string;
+    address?: string;
+    status?: string;
+  },
+): Promise<Customer> {
+  const response = await tenantFetch(tenantId, `customers/${customerId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update customer (${response.status})`);
+  }
+  return response.json() as Promise<Customer>;
+}
+
+export async function createCustomerAccount(
+  tenantId: string,
+  customerId: string,
+  input: { accountNumber: string; accountType: string },
+): Promise<CustomerAccount> {
+  const response = await tenantFetch(tenantId, `customers/${customerId}/accounts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to open account (${response.status})`);
+  }
+  return response.json() as Promise<CustomerAccount>;
+}
+
+export async function linkCustomerUser(
+  tenantId: string,
+  customerId: string,
+  userId: string,
+): Promise<{ id: string; userId: string; customerId: string; status: string }> {
+  const response = await tenantFetch(tenantId, `customers/${customerId}/user-links`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to link portal user (${response.status})`);
+  }
+  return response.json();
+}
+
+export async function unlinkCustomerUser(
+  tenantId: string,
+  customerId: string,
+  userId: string,
+): Promise<void> {
+  const response = await tenantFetch(tenantId, `customers/${customerId}/user-links/${userId}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to unlink portal user (${response.status})`);
+  }
+}
+
 export async function createCustomer(
   tenantId: string,
   input: CreateCustomerInput,

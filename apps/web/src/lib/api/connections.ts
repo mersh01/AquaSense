@@ -141,6 +141,38 @@ export async function updateConnectionServiceLocation(
   return response.json() as Promise<ServiceConnection>;
 }
 
+export async function updateConnectionDetails(
+  tenantId: string,
+  connectionId: string,
+  input: { serviceAddress?: string; notes?: string },
+): Promise<UpdateConnectionResult> {
+  const response = await tenantFetch(tenantId, `service-connections/${connectionId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update connection (${response.status})`);
+  }
+  return response.json() as Promise<UpdateConnectionResult>;
+}
+
+export async function getConnectionAssignmentsAt(
+  tenantId: string,
+  connectionId: string,
+  effectiveAt: string,
+): Promise<Record<string, unknown>> {
+  const params = new URLSearchParams({ effectiveAt });
+  const response = await tenantFetch(
+    tenantId,
+    `service-connections/${connectionId}/assignments/at?${params}`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load assignment snapshot (${response.status})`);
+  }
+  return response.json() as Promise<Record<string, unknown>>;
+}
+
 export async function updateConnectionStatus(
   tenantId: string,
   connectionId: string,

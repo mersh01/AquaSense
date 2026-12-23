@@ -4,6 +4,7 @@ import {
 import {
   getMapFeatures, listGeographicAssets, listServiceBoundaries, type BoundingBox, type GeographicAsset,
 } from "@/lib/api/gis";
+import { CreateBoundary } from "./create-boundary";
 import { listOrganizationUnits } from "@/lib/api/organization";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
@@ -53,7 +54,8 @@ export function GeographicAssets({ tenantId }: { tenantId: string }) {
         </section>
       )}
       <AssetMap key={unit} tenantId={tenantId} unit={unit ?? undefined} manage={manage} />
-      {access.can(Permission.gisBoundaryRead) && <Boundaries key={`boundaries-${unit}`} tenantId={tenantId} unit={unit ?? undefined} />}
+      {access.can(Permission.gisBoundaryRead) && <Boundaries key={`boundaries-${unit}`} tenantId={tenantId} unit={unit ?? undefined}
+        manage={!access.isFallback && access.can(Permission.gisBoundaryManage)} />}
     </>
   );
 }
@@ -131,7 +133,7 @@ function AssetMap({ tenantId, unit, manage }: { tenantId: string; unit?: string;
   );
 }
 
-function Boundaries({ tenantId, unit }: { tenantId: string; unit?: string }) {
+function Boundaries({ tenantId, unit, manage }: { tenantId: string; unit?: string; manage: boolean }) {
   const [page, setPage] = useState(0);
   const boundaries = useQuery({
     queryKey: ["gis", tenantId, "boundaries", unit, page],
@@ -140,6 +142,8 @@ function Boundaries({ tenantId, unit }: { tenantId: string; unit?: string }) {
   return (
     <section className="panel space-y-3">
       <h2 className="font-semibold">Service boundaries</h2>
+      {manage && (unit ? <CreateBoundary key={unit} tenantId={tenantId} unit={unit} />
+        : <p className="text-sm text-slate-600">Select a unit to add a service boundary.</p>)}
       {boundaries.error ? <ErrorAlert message={boundaries.error.message} onRetry={() => void boundaries.refetch()} /> : (
         <DataTable data={boundaries.data?.content ?? []} loading={boundaries.isPending} pageSize={20}
           searchPlaceholder="Filter this page of boundaries"

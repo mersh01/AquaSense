@@ -1,5 +1,5 @@
 import { DetailDrawer, DynamicForm, ErrorAlert, LoadingState, SuccessBanner } from "@/components/shared";
-import { addSupportTicketLink, listSupportTicketLinks } from "@/lib/api/support";
+import { addSupportTicketLink, listSupportTicketLinks, removeSupportTicketLink } from "@/lib/api/support";
 import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -27,6 +27,13 @@ export function TicketLinks({ tenantId, ticketId, manage }: {
       addSupportTicketLink(tenantId, ticketId, linkType, linkedEntityId),
     onSuccess: () => client.invalidateQueries({ queryKey }),
   });
+  const remove = useMutation({
+    mutationFn: (linkId: string) => removeSupportTicketLink(tenantId, ticketId, linkId),
+    onSuccess: () => {
+      setSelected(null);
+      return client.invalidateQueries({ queryKey });
+    },
+  });
   return (
     <section className="panel space-y-3">
       <h2 className="font-semibold">Related records</h2>
@@ -36,12 +43,16 @@ export function TicketLinks({ tenantId, ticketId, manage }: {
         ) : (
           <ul className="space-y-2 text-sm">
             {links.data.map((row) => (
-              <li key={row.id}>
+              <li key={row.id} className="flex flex-wrap items-center gap-2">
                 {row.targetAccessible ? (
                   <button className="control" onClick={() => setSelected(row.id)}>
                     {row.linkType} · {row.displayLabel ?? "View record"}
                   </button>
                 ) : `${row.linkType} (restricted)`}
+                {manage && (
+                  <button className="text-rose-700 hover:underline" disabled={remove.isPending}
+                    onClick={() => remove.mutate(row.id)}>Remove</button>
+                )}
               </li>
             ))}
           </ul>
@@ -56,8 +67,8 @@ export function TicketLinks({ tenantId, ticketId, manage }: {
       )}
       {manage && (
         <>
-          <ErrorAlert message={add.error?.message} />
-          <SuccessBanner message={add.isSuccess ? "Record linked." : null} />
+          <ErrorAlert message={add.error?.message ?? remove.error?.message} />
+          <SuccessBanner message={add.isSuccess ? "Record linked." : remove.isSuccess ? "Link removed." : null} />
           <DynamicForm key={add.data?.id} schema={linkSchema} submitLabel="Add link" busy={add.isPending}
             onSubmit={(values) => add.mutate(values)} fields={[
               { name: "linkType", type: "select", label: "Record type",

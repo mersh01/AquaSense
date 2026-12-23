@@ -4,6 +4,7 @@ import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Consumption } from "./consumption";
+import { PortalContactForm } from "./contact-form";
 import { Invoices, ServiceRequests, SupportTickets } from "./records";
 
 export function CustomerPortal({ tenantId }: { tenantId: string }) {
@@ -67,6 +68,7 @@ export function CustomerPortal({ tenantId }: { tenantId: string }) {
               ) : <EmptyState title="No service connections linked" />}
             </div>
           )}
+          {overview && can(permissions.contact) && <PortalContactForm tenantId={tenantId} customer={overview.customer} />}
         </section>
       ) : canAny(permissions.consumption, permissions.submitRequest, permissions.openTicket) && (
         <EmptyState title="Account access required to select a service connection" />

@@ -92,6 +92,22 @@ export async function listSupportTicketStatusHistory(
   return response.json() as Promise<SupportTicketStatusHistoryEntry[]>;
 }
 
+export async function assignSupportTicket(
+  tenantId: string,
+  ticketId: string,
+  assignedTo: string,
+): Promise<SupportTicket> {
+  const response = await tenantFetch(tenantId, `support/tickets/${ticketId}/assignment`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ assignedTo }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to assign ticket (${response.status})`);
+  }
+  return response.json() as Promise<SupportTicket>;
+}
+
 export async function updateSupportTicketStatus(
   tenantId: string,
   ticketId: string,
@@ -144,6 +160,19 @@ export async function addSupportTicketLink(
     throw new Error(`Failed to add ticket link (${response.status})`);
   }
   return response.json() as Promise<SupportTicketLink>;
+}
+
+export async function removeSupportTicketLink(
+  tenantId: string,
+  ticketId: string,
+  linkId: string,
+): Promise<void> {
+  const response = await tenantFetch(tenantId, `support/tickets/${ticketId}/links/${linkId}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to remove ticket link (${response.status})`);
+  }
 }
 
 export async function escalateSupportTicketPriority(

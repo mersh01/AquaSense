@@ -3,9 +3,10 @@ import {
 } from "@/components/shared";
 import { SupportSlaPanel } from "@/components/support/support-sla-panel";
 import {
-  escalateSupportTicketPriority, getSupportTicket, listSupportTicketStatusHistory,
+  assignSupportTicket, escalateSupportTicketPriority, getSupportTicket, listSupportTicketStatusHistory,
   updateSupportTicketStatus, type SupportTicket,
 } from "@/lib/api/support";
+import { listTenantMembers } from "@/lib/api/roles";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,6 +39,7 @@ export function TicketDetail({ tenantId, ticketId }: { tenantId: string; ticketI
           <p className="text-sm">{data.category} · <StatusBadge status={data.priority} /> · Assigned to {data.assignedTo ?? "—"}</p>
           <SupportSlaPanel ticket={data} />
           {manage && data.status !== "CLOSED" && <ManageTicket tenantId={tenantId} ticket={data} />}
+          {manage && data.status !== "CLOSED" && <AssignTicket tenantId={tenantId} ticket={data} />}
           <TicketLinks tenantId={tenantId} ticketId={ticketId} manage={manage} />
           <TicketConversation tenantId={tenantId} ticketId={ticketId} status={data.status} manage={manage} />
           <section className="panel space-y-4">
@@ -57,6 +59,7 @@ export function TicketDetail({ tenantId, ticketId }: { tenantId: string; ticketI
 }
 
 const changeSchema = z.object({ action: z.string().min(1, "Choose an action."), notes: z.string().trim() });
+const assignSchema = z.object({ assignedTo: z.string().min(1, "Choose a staff member.") });
 const priorities = ["LOW", "NORMAL", "HIGH", "URGENT"];
 
 function ManageTicket({ tenantId, ticket }: { tenantId: string; ticket: SupportTicket }) {
@@ -86,6 +89,35 @@ function ManageTicket({ tenantId, ticket }: { tenantId: string; ticket: SupportT
           ] },
           { name: "notes", type: "text", label: "Notes (optional)" },
         ]} />
+    </section>
+  );
+}
+
+function AssignTicket({ tenantId, ticket }: { tenantId: string; ticket: SupportTicket }) {
+  const client = useQueryClient();
+  const members = useQuery({
+    queryKey: ["tenant-members", tenantId],
+    queryFn: () => listTenantMembers(tenantId),
+  });
+  const assign = useMutation({
+    mutationFn: (assignedTo: string) => assignSupportTicket(tenantId, ticket.id, assignedTo),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["support", tenantId] }),
+  });
+  return (
+    <section className="panel space-y-3">
+      <h2 className="font-semibold">Assign ticket</h2>
+      <ErrorAlert message={members.error?.message} onRetry={() => void members.refetch()} />
+      <ErrorAlert message={assign.error?.message} />
+      <SuccessBanner message={assign.isSuccess ? "Ticket assigned." : null} />
+      {members.data?.length ? (
+        <DynamicForm key={ticket.assignedTo ?? "unassigned"} schema={assignSchema} busy={assign.isPending}
+          submitLabel="Assign" defaultValues={{ assignedTo: ticket.assignedTo ?? "" }}
+          onSubmit={(values) => assign.mutate(values.assignedTo)} fields={[
+            { name: "assignedTo", type: "select", label: "Staff member", colSpan: 2, options: members.data.map((member) => ({
+              value: member.id, label: member.fullName || member.email || member.id,
+            })) },
+          ]} />
+      ) : members.isSuccess ? <p className="text-sm text-slate-600">No tenant members available to assign.</p> : null}
     </section>
   );
 }

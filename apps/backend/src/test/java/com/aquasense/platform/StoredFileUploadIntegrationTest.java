@@ -58,6 +58,23 @@ class StoredFileUploadIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void acceptsMultipartUploadWithinConfiguredSizeLimit() throws Exception {
+        byte[] jpeg = new byte[2 * 1024 * 1024];
+        jpeg[0] = (byte) 0xff;
+        jpeg[1] = (byte) 0xd8;
+        jpeg[2] = (byte) 0xff;
+        jpeg[3] = (byte) 0xdb;
+        MockMultipartFile file = new MockMultipartFile("file", "large.jpg", "image/jpeg", jpeg);
+
+        mockMvc.perform(multipart("/api/v1/files")
+                        .file(file)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void uploadsImageAndReturnsStorageUri() throws Exception {
         byte[] jpeg = new byte[16];
         jpeg[0] = (byte) 0xff;

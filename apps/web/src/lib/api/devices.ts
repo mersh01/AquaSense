@@ -163,6 +163,38 @@ export async function listConnectionInstallations(
   return response.json() as Promise<DeviceInstallation[]>;
 }
 
+export async function updateDevice(
+  tenantId: string,
+  deviceId: string,
+  input: { status?: string; firmwareVersion?: string },
+): Promise<Device> {
+  const response = await tenantFetch(tenantId, `devices/${deviceId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update device (${response.status})`);
+  }
+  return response.json() as Promise<Device>;
+}
+
+export async function removeDeviceInstallation(
+  tenantId: string,
+  installationId: string,
+  notes?: string,
+): Promise<DeviceInstallation> {
+  const response = await tenantFetch(tenantId, `device-installations/${installationId}/removal`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ notes: notes?.trim() || undefined }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to remove installation (${response.status})`);
+  }
+  return response.json() as Promise<DeviceInstallation>;
+}
+
 export async function updateDeviceInstallLocation(
   tenantId: string,
   deviceId: string,

@@ -1,5 +1,7 @@
 import { DataTable, DetailDrawer, DynamicForm, ErrorAlert, StatusBadge, SuccessBanner } from "@/components/shared";
-import { createWorkOrder, listMaintenanceRequests, listWorkOrders, type MaintenanceRequest } from "@/lib/api/maintenance";
+import {
+  createWorkOrder, listMaintenanceRequests, listWorkOrders, updateMaintenanceRequestStatus, type MaintenanceRequest,
+} from "@/lib/api/maintenance";
 import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -9,14 +11,18 @@ import { NewVisit } from "./new-visit";
 
 const orderSchema = z.object({ notes: z.string().trim().max(4000), scheduledAt: z.string() });
 
-export function Requests({ tenantId, create, dispatch }: {
-  tenantId: string; create: boolean; dispatch: boolean;
+export function Requests({ tenantId, create, dispatch, manage }: {
+  tenantId: string; create: boolean; dispatch: boolean; manage: boolean;
 }) {
   const [page, setPage] = useState(0);
   const [request, setRequest] = useState<MaintenanceRequest | null>(null);
   const client = useQueryClient();
   const requests = useQuery({
     queryKey: ["maintenance", tenantId, "requests", page], queryFn: () => listMaintenanceRequests(tenantId, page),
+  });
+  const status = useMutation({
+    mutationFn: ({ id, next }: { id: string; next: string }) => updateMaintenanceRequestStatus(tenantId, id, next),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["maintenance", tenantId, "requests"] }),
   });
   const order = useMutation({
     mutationFn: ({ notes, scheduledAt }: z.infer<typeof orderSchema>) => createWorkOrder(tenantId, {
@@ -33,7 +39,8 @@ export function Requests({ tenantId, create, dispatch }: {
     <section className="panel space-y-4">
       <h2 className="font-semibold">Requests</h2>
       {create && <NewVisit tenantId={tenantId} kind="request" />}
-      <SuccessBanner message={order.isSuccess ? `Work order ${order.data.id} created.` : null} />
+      <SuccessBanner message={order.isSuccess ? `Work order ${order.data.id} created.` : status.isSuccess ? "Request status updated." : null} />
+      <ErrorAlert message={status.error?.message} />
       {requests.error ? <ErrorAlert message={requests.error.message} onRetry={() => void requests.refetch()} /> : (
         <DataTable data={requests.data?.content ?? []} loading={requests.isPending}
           searchPlaceholder="Filter this page of requests" emptyMessage="No matching requests."
@@ -49,10 +56,23 @@ export function Requests({ tenantId, create, dispatch }: {
             { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
             { header: "Connection or device", accessorFn: (r) => r.serviceConnectionId ?? r.deviceId ?? "—" },
             { accessorKey: "createdAt", header: "Created", cell: ({ row }) => formatDateTime(row.original.createdAt) },
-            { id: "order", header: "", cell: ({ row }) => dispatch && !["CANCELLED", "RESOLVED"].includes(row.original.status) && (
-              <button className="control" disabled={order.isPending} onClick={() => { order.reset(); setRequest(row.original); }}>
-                Create work order
-              </button>
+            { id: "order", header: "", cell: ({ row }) => (
+              <div className="flex flex-wrap gap-2">
+                {manage && !["CANCELLED", "RESOLVED"].includes(row.original.status) && (
+                  <select className="control" aria-label={`Status for ${row.original.issueType}`} value={row.original.status}
+                    disabled={status.isPending}
+                    onChange={(event) => status.mutate({ id: row.original.id, next: event.target.value })}>
+                    {["OPEN", "IN_PROGRESS", "RESOLVED", "CANCELLED"].map((value) => (
+                      <option key={value} value={value}>{value}</option>
+                    ))}
+                  </select>
+                )}
+                {dispatch && !["CANCELLED", "RESOLVED"].includes(row.original.status) && (
+                  <button className="control" disabled={order.isPending} onClick={() => { order.reset(); setRequest(row.original); }}>
+                    Create work order
+                  </button>
+                )}
+              </div>
             ) },
           ]} />
       )}

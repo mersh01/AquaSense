@@ -4,6 +4,7 @@ import { ErrorAlert, LoadingState, PageHeader, StatusBadge } from "@/components/
 import { TenantAccess } from "@/components/shared/tenant-access";
 import { LocationEditor } from "@/features/connections/location-editor";
 import { Credentials } from "@/features/devices/credentials";
+import { DeviceUpdateForm, RemoveInstallation } from "@/features/devices/device-admin";
 import { InstallationHistory } from "@/features/devices/installations";
 import { ManualReadings, ManualSubmission } from "@/features/devices/manual-readings";
 import { Quarantine } from "@/features/devices/quarantine";
@@ -51,6 +52,8 @@ function DeviceDetail({ tenantId, deviceId, access }: {
         <ErrorAlert message={installations.error?.message} onRetry={() => void installations.refetch()} />
         {installations.isLoading && <LoadingState />}
         {installations.data && <InstallationHistory rows={installations.data} link={can(Permission.connectionRead) ? "connections" : undefined} />}
+        {can(Permission.deviceInstall) && installations.data && <RemoveInstallation tenantId={tenantId} rows={installations.data} />}
+        {can(Permission.deviceUpdate) && <DeviceUpdateForm tenantId={tenantId} device={device} />}
         {can(Permission.inventorySerialRead) && can(Permission.inventorySerialManage) && <SerialLink tenantId={tenantId} device={device} />}
         {can(Permission.deviceUpdate) && <LocationEditor title="Install location" latitude={device.installLatitude}
           longitude={device.installLongitude}
@@ -60,7 +63,7 @@ function DeviceDetail({ tenantId, deviceId, access }: {
             await client.invalidateQueries({ queryKey: ["devices", tenantId, "registry"] });
           }}
           sync={!isFallback && can(Permission.gisAssetManage) ? () => syncDeviceToMap(tenantId, deviceId) : undefined} />}
-        {can(Permission.telemetryRead) && <Readings tenantId={tenantId} deviceId={deviceId} />}
+        {can(Permission.telemetryRead) && <Readings tenantId={tenantId} deviceId={deviceId} canCorrect={can(Permission.telemetryCorrect)} />}
         {can(Permission.telemetryManualSubmit) && can(Permission.fileUpload) && <ManualSubmission tenantId={tenantId} deviceId={deviceId} />}
         {can(Permission.telemetryRead) && <>
           <ManualReadings tenantId={tenantId} deviceId={deviceId} canApprove={can(Permission.telemetryManualApprove)} />

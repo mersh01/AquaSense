@@ -205,6 +205,7 @@ public class PaymentRefundService {
                 paymentRefundAllocationRepository.findByTenantIdAndPaymentRefundIdOrderByCreatedAtAsc(
                         tenantId, refund.getId());
 
+        allocationRows.sort((left, right) -> left.getInvoiceId().compareTo(right.getInvoiceId()));
         for (PaymentRefundAllocationEntity row : allocationRows) {
             billingInvoicePaymentApi.reversePaymentAllocation(
                     tenantId, row.getInvoiceId(), row.getReversedAmount());

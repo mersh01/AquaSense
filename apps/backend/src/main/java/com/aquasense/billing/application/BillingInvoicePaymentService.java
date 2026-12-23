@@ -54,13 +54,13 @@ public class BillingInvoicePaymentService implements BillingInvoicePaymentApi {
         if (allocatedAmount == null || allocatedAmount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("allocatedAmount must be positive");
         }
-        InvoicePaymentView view = requireAllocatableInvoice(tenantId, invoiceId);
-        if (allocatedAmount.compareTo(view.balanceDue()) > 0) {
-            throw new InvoiceAllocationExceedsBalanceDueException(invoiceId, view.balanceDue());
+        InvoiceEntity invoice = requireIssuedInvoiceForUpdate(tenantId, invoiceId);
+        List<InvoiceAdjustmentEntity> adjustments =
+                adjustmentRepository.findByTenantIdAndInvoiceIdOrderByCreatedAtAsc(tenantId, invoiceId);
+        BigDecimal balanceDue = BillingInvoiceAdjustmentService.computeBalanceDue(invoice, adjustments);
+        if (allocatedAmount.compareTo(balanceDue) > 0) {
+            throw new InvoiceAllocationExceedsBalanceDueException(invoiceId, balanceDue);
         }
-        InvoiceEntity invoice = invoiceRepository
-                .findByTenantIdAndId(tenantId, invoiceId)
-                .orElseThrow(() -> new UnknownInvoiceException(invoiceId));
         invoice.setPaidAmount(invoice.getPaidAmount().add(allocatedAmount));
         invoiceRepository.save(invoice);
     }
@@ -71,16 +71,21 @@ public class BillingInvoicePaymentService implements BillingInvoicePaymentApi {
         if (reversedAmount == null || reversedAmount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("reversedAmount must be positive");
         }
-        InvoiceEntity invoice = invoiceRepository
-                .findByTenantIdAndId(tenantId, invoiceId)
-                .orElseThrow(() -> new UnknownInvoiceException(invoiceId));
-        if (!BillingInvoiceIssueService.STATUS_ISSUED.equals(invoice.getStatus())) {
-            throw new InvoiceNotPayableForPaymentException(invoiceId);
-        }
+        InvoiceEntity invoice = requireIssuedInvoiceForUpdate(tenantId, invoiceId);
         if (reversedAmount.compareTo(invoice.getPaidAmount()) > 0) {
             throw new InvoicePaidAmountReversalExceedsException(invoiceId, invoice.getPaidAmount());
         }
         invoice.setPaidAmount(invoice.getPaidAmount().subtract(reversedAmount));
         invoiceRepository.save(invoice);
+    }
+
+    private InvoiceEntity requireIssuedInvoiceForUpdate(UUID tenantId, UUID invoiceId) {
+        InvoiceEntity invoice = invoiceRepository
+                .findByTenantIdAndIdForUpdate(tenantId, invoiceId)
+                .orElseThrow(() -> new UnknownInvoiceException(invoiceId));
+        if (!BillingInvoiceIssueService.STATUS_ISSUED.equals(invoice.getStatus())) {
+            throw new InvoiceNotPayableForPaymentException(invoiceId);
+        }
+        return invoice;
     }
 }

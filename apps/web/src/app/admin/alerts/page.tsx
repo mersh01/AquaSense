@@ -15,6 +15,7 @@ import {
 } from "@/components/shared";
 import {
   acknowledgeAlert,
+  assignAlert,
   escalateAlert,
   getAlertHistory,
   listAlerts,
@@ -24,6 +25,7 @@ import {
   type OperationalAlert,
 } from "@/lib/api/alerts";
 import { TenantAccess } from "@/components/shared/tenant-access";
+import { listTenantMembers } from "@/lib/api/roles";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils";
@@ -61,6 +63,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
   const [severityFilter, setSeverityFilter] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [resolveTarget, setResolveTarget] = useState<OperationalAlert | null>(null);
+  const [assignTarget, setAssignTarget] = useState<OperationalAlert | null>(null);
   const [historyDrawer, setHistoryDrawer] = useState<{
     alert: OperationalAlert;
     entries: AlertHistoryEntry[];
@@ -77,6 +80,11 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
   });
 
   const alerts = alertsQuery.data?.content ?? [];
+  const members = useQuery({
+    queryKey: ["tenant-members", tenantId],
+    queryFn: () => listTenantMembers(tenantId),
+    enabled: canManage,
+  });
 
   async function refreshAlerts() {
     setError(null);
@@ -110,6 +118,15 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
     mutationFn: (id: string) => escalateAlert(tenantId, id, "Escalated by operator"),
     onSuccess: refreshAlerts,
     onError: () => setError("Could not escalate the alert."),
+  });
+
+  const assignMutation = useMutation({
+    mutationFn: ({ id, assignedToUserId }: { id: string; assignedToUserId: string }) =>
+      assignAlert(tenantId, id, assignedToUserId),
+    onSuccess: async () => {
+      setAssignTarget(null);
+      await refreshAlerts();
+    },
   });
 
   const resolveMutation = useMutation({
@@ -177,6 +194,13 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
             </button>
             {canManage && alert.status !== "RESOLVED" ? (
               <>
+                <button
+                  type="button"
+                  onClick={() => setAssignTarget(alert)}
+                  className="text-sky-700 hover:underline"
+                >
+                  Assign
+                </button>
                 {alert.status === "OPEN" ? (
                   <button
                     type="button"
@@ -356,6 +380,32 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
         onClose={() => setHistoryDrawer(null)}
       >
         <AuditTimeline events={timelineEvents} />
+      </DetailDrawer>
+
+      <DetailDrawer
+        open={canManage && Boolean(assignTarget)}
+        title="Assign alert"
+        subtitle={assignTarget?.title}
+        onClose={() => { if (!assignMutation.isPending) setAssignTarget(null); }}
+      >
+        <ErrorAlert message={members.error?.message} onRetry={() => void members.refetch()} />
+        {members.data?.length ? (
+          <DynamicForm
+            schema={z.object({ assignedToUserId: z.string().min(1, "Choose a staff member.") })}
+            fields={[{
+              name: "assignedToUserId", label: "Staff member", type: "select", colSpan: 2,
+              options: members.data.map((member) => ({
+                value: member.id, label: member.fullName || member.email || member.id,
+              })),
+            }]}
+            busy={assignMutation.isPending}
+            error={assignMutation.error?.message ?? null}
+            submitLabel="Assign"
+            onSubmit={(values) => {
+              if (assignTarget) assignMutation.mutate({ id: assignTarget.id, assignedToUserId: values.assignedToUserId });
+            }}
+          />
+        ) : members.isSuccess ? <p className="text-sm text-slate-600">No tenant members available.</p> : null}
       </DetailDrawer>
 
       <ConfirmationDialog

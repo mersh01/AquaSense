@@ -1,0 +1,16 @@
+# Local HTTP Basic development — activate with SPRING_PROFILES_ACTIVE=dev
+aquasense:
+  security:
+    dev-users:
+      enabled: true
+      users:
+        - username: platform
+          password: ${AQUASENSE_PLATFORM_PASSWORD:platform-dev}
+          roles:
+            - PLATFORM_OPERATOR
+          tenant-ids: []
+        - username: tenant-admin
+          password: ${AQUASENSE_TENANT_DEV_PASSWORD:tenant-dev}
+          roles:
+            - DEV_TENANT_MEMBER
+          tenant-ids: []

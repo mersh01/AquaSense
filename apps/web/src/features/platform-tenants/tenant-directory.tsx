@@ -14,11 +14,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { QuotaDrawer } from "./quota-drawer";
 import { TenantActionDialog, type TenantAction } from "./tenant-actions";
-import { CreateTenantDrawer, MembershipDrawer } from "./tenant-forms";
+import { CreateTenantDrawer, EditTenantDrawer, MembershipDrawer, RevokeMembershipDrawer } from "./tenant-forms";
 
 type Operation = TenantAction
   | { type: "create" }
   | { type: "grant"; tenant: PlatformTenant }
+  | { type: "revoke"; tenant: PlatformTenant }
+  | { type: "edit"; tenant: PlatformTenant }
   | { type: "quotas"; tenant: PlatformTenant };
 
 export function TenantDirectory() {
@@ -88,7 +90,9 @@ function DirectoryContent({ tenants }: { tenants: PlatformTenant[] }) {
             </button>
             <button className="control min-h-8 text-xs" onClick={() => open({ type: "export", tenant })}>Export JSON</button>
             <button className="control min-h-8 text-xs" onClick={() => open({ type: "quotas", tenant })}>Quotas</button>
+            <button className="control min-h-8 text-xs" onClick={() => open({ type: "edit", tenant })}>Edit</button>
             <button className="control min-h-8 text-xs" onClick={() => open({ type: "grant", tenant })}>Grant access</button>
+            <button className="control min-h-8 text-xs" onClick={() => open({ type: "revoke", tenant })}>Revoke access</button>
           </div>
         );
       },
@@ -139,8 +143,15 @@ function DirectoryContent({ tenants }: { tenants: PlatformTenant[] }) {
         }} />
       ) : operation?.type === "quotas" ? (
         <QuotaDrawer tenant={operation.tenant} onClose={close} onSaved={saved} />
+      ) : operation?.type === "edit" ? (
+        <EditTenantDrawer tenant={operation.tenant} onClose={close} onSaved={(tenant) => {
+          updateTenant(tenant);
+          saved(`Updated ${tenant.name}.`);
+        }} />
       ) : operation?.type === "grant" ? (
         <MembershipDrawer tenant={operation.tenant} onClose={close} onSaved={saved} />
+      ) : operation?.type === "revoke" ? (
+        <RevokeMembershipDrawer tenant={operation.tenant} onClose={close} onSaved={saved} />
       ) : operation && (
         <TenantActionDialog action={operation} onClose={close} onSaved={saved} onUpdated={updateTenant} />
       )}

@@ -47,6 +47,63 @@ export async function listInventoryItems(
   return financialRequest(tenantId, `inventory/items?${params}`);
 }
 
+export async function updateInventoryItem(
+  tenantId: string,
+  itemId: string,
+  body: {
+    name?: string;
+    category?: string;
+    unitOfMeasure?: string;
+    tracksSerial?: boolean;
+    minimumStock?: string | number | null;
+    status?: string;
+  },
+): Promise<InventoryItem> {
+  const response = await tenantFetch(tenantId, `inventory/items/${itemId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...body,
+      minimumStock:
+        body.minimumStock === "" || body.minimumStock == null
+          ? undefined
+          : Number(body.minimumStock),
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update inventory item (${response.status})`);
+  }
+  return response.json() as Promise<InventoryItem>;
+}
+
+export async function createInventoryItem(
+  tenantId: string,
+  body: {
+    itemCode: string;
+    name: string;
+    category: string;
+    unitOfMeasure: string;
+    tracksSerial?: boolean;
+    minimumStock?: string | number | null;
+  },
+): Promise<InventoryItem> {
+  const response = await tenantFetch(tenantId, "inventory/items", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...body,
+      minimumStock:
+        body.minimumStock === "" || body.minimumStock == null
+          ? undefined
+          : Number(body.minimumStock),
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create inventory item (${response.status})`);
+  }
+  return response.json() as Promise<InventoryItem>;
+}
+
 export async function listSerialUnits(
   tenantId: string,
   page = 0,
@@ -65,6 +122,15 @@ export async function listSerialUnits(
     throw new Error(`Failed to load serial units (${response.status})`);
   }
   return response.json() as Promise<Paged<SerialUnit>>;
+}
+
+export async function listLowStockBalances(
+  tenantId: string,
+  page = 0,
+  size = 20,
+): Promise<Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string }>> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  return financialRequest(tenantId, `inventory/balances/low-stock?${params}`);
 }
 
 export async function listStockBalances(
@@ -89,6 +155,37 @@ export async function listStockLocations(
     throw new Error(`Failed to load stock locations (${response.status})`);
   }
   return response.json() as Promise<Paged<StockLocation>>;
+}
+
+export async function updateStockLocation(
+  tenantId: string,
+  locationId: string,
+  body: { name?: string; status?: string },
+): Promise<StockLocation> {
+  const response = await tenantFetch(tenantId, `inventory/locations/${locationId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update stock location (${response.status})`);
+  }
+  return response.json() as Promise<StockLocation>;
+}
+
+export async function createStockLocation(
+  tenantId: string,
+  body: { organizationUnitId: string; name: string; code: string },
+): Promise<StockLocation> {
+  const response = await tenantFetch(tenantId, "inventory/locations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create stock location (${response.status})`);
+  }
+  return response.json() as Promise<StockLocation>;
 }
 
 export type StockMovement = {

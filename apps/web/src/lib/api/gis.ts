@@ -205,6 +205,19 @@ export async function getMapFeatures(
   return res.json();
 }
 
+export async function createServiceBoundary(
+  tenantId: string,
+  payload: { organizationUnitId: string; name: string; boundaryGeojson: Record<string, unknown> },
+): Promise<ServiceBoundary> {
+  const res = await tenantFetch(tenantId, "gis/service-boundaries", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Failed to create service boundary (${res.status})`);
+  return res.json();
+}
+
 export async function listServiceBoundaries(
   tenantId: string,
   params?: { organizationUnitId?: string; page?: number; size?: number },

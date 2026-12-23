@@ -1,6 +1,6 @@
 import { AuditTimeline, ConfirmationDialog, DataTable, ErrorAlert, StatusBadge, SuccessBanner } from "@/components/shared";
 import {
-  generatePreventiveWorkOrder, listPreventiveDueTasks, listPreventiveSchedules,
+  generatePreventiveWorkOrder, listPreventiveDueTasks, listPreventiveOverdueReport, listPreventiveSchedules,
   updatePreventiveScheduleStatus, type PreventiveSchedule,
 } from "@/lib/api/maintenance";
 import { formatDateTime } from "@/lib/utils";
@@ -20,6 +20,9 @@ export function Schedules({ tenantId, manage, connections }: {
   });
   const due = useQuery({
     queryKey: ["maintenance", tenantId, "due"], queryFn: () => listPreventiveDueTasks(tenantId),
+  });
+  const overdue = useQuery({
+    queryKey: ["maintenance", tenantId, "overdue"], queryFn: () => listPreventiveOverdueReport(tenantId),
   });
   const action = useMutation({
     mutationFn: async ({ task, operation }: { task: PreventiveSchedule; operation: "status" | "generate" }) => {
@@ -50,6 +53,15 @@ export function Schedules({ tenantId, manage, connections }: {
               <button className="control" disabled={action.isPending}
                 onClick={() => action.mutate({ task: row.original, operation: "generate" })}>Generate work order</button>
             )) },
+          ]} />
+      )}
+      <h2 className="font-semibold">Overdue preventive report</h2>
+      {overdue.error ? <ErrorAlert message={overdue.error.message} onRetry={() => void overdue.refetch()} /> : (
+        <DataTable data={overdue.data?.schedules ?? []} loading={overdue.isPending} emptyMessage="No overdue schedules."
+          searchPlaceholder="Filter overdue schedules" columns={[
+            { accessorKey: "title", header: "Title" },
+            { accessorKey: "nextDueAt", header: "Was due", cell: ({ row }) => formatDateTime(row.original.nextDueAt) },
+            { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
           ]} />
       )}
       <h2 className="font-semibold">Preventive schedules</h2>

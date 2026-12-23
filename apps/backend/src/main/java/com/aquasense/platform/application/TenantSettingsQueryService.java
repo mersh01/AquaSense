@@ -140,6 +140,16 @@ public class TenantSettingsQueryService implements TenantSettingsQueryApi {
     @Transactional(readOnly = true)
     public String resolvePaymentSandboxCallbackSecret(UUID tenantId) {
         initializationService.initializeForTenant(tenantId);
+        return readPaymentSandboxCallbackSecret(tenantId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String findPaymentSandboxCallbackSecretConfigured(UUID tenantId) {
+        return readPaymentSandboxCallbackSecret(tenantId);
+    }
+
+    private String readPaymentSandboxCallbackSecret(UUID tenantId) {
         return tenantSettingsRepository
                 .findByTenantIdAndSettingKey(tenantId, TenantSettingsDefaults.KEY_GENERAL)
                 .map(entity -> parsePaymentSandboxCallbackSecret(entity.getSettingValue()))

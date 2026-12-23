@@ -3,6 +3,7 @@
 import { ErrorAlert, LoadingState, PageHeader, StatisticsCard, StatusBadge } from "@/components/shared";
 import { TenantAccess } from "@/components/shared/tenant-access";
 import { Assignments } from "@/features/connections/assignments";
+import { AssignmentSnapshot, ConnectionAddressForm } from "@/features/connections/connection-details";
 import { LocationEditor } from "@/features/connections/location-editor";
 import { StatusHistory } from "@/features/connections/status";
 import { InstallationHistory } from "@/features/devices/installations";
@@ -66,6 +67,8 @@ function ConnectionDetail({ tenantId, connectionId, can }: {
             value={`${totals.data.billableConsumption} ${totals.data.unit ?? ""}`} />}
         </div>
         <ErrorAlert message={totals.error?.message} onRetry={() => void totals.refetch()} />
+        {can(Permission.connectionUpdate) && <ConnectionAddressForm tenantId={tenantId} connection={item} />}
+        <AssignmentSnapshot tenantId={tenantId} connectionId={connectionId} />
         {can(Permission.connectionUpdate) && <LocationEditor title="Service location" latitude={item.serviceLatitude}
           longitude={item.serviceLongitude} save={async (position) => {
             await updateConnectionServiceLocation(tenantId, connectionId, position);

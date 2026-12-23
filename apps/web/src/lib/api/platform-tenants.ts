@@ -75,6 +75,16 @@ export async function getPlatformTenantWorkload(id: string) {
   return snapshot;
 }
 
+export function updatePlatformTenant(
+  id: string,
+  input: { name: string; contactEmail?: string; contactPhone?: string },
+) {
+  return apiRequest<PlatformTenant>(`${tenants}/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
 export function updatePlatformTenantQuotas(id: string, limits: TenantWorkloadLimits) {
   return apiRequest<TenantWorkloadLimits>(`${tenants}/${id}/quotas`, {
     method: "PATCH", body: JSON.stringify(limits),
@@ -119,5 +129,11 @@ export function rejectTenantLifecycleRequest(requestId: string) {
 export function grantPlatformTenantMembership(tenantId: string, input: GrantPlatformMembershipInput) {
   return apiRequest<PlatformMembershipResult>(`${tenants}/${tenantId}/memberships`, {
     method: "POST", body: JSON.stringify(input),
+  });
+}
+
+export function revokePlatformTenantMembership(tenantId: string, userId: string) {
+  return apiRequest<PlatformMembershipResult>(`${tenants}/${tenantId}/memberships/${userId}`, {
+    method: "DELETE",
   });
 }

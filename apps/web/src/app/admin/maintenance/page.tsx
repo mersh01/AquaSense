@@ -26,7 +26,7 @@ function Maintenance({ tenantId }: { tenantId: string }) {
     <>
       {can(Permission.maintenanceRequestRead) && (
         <Requests tenantId={tenantId} create={connections && can(Permission.maintenanceRequestCreate)}
-          dispatch={can(Permission.maintenanceWorkOrderManage)} />
+          dispatch={can(Permission.maintenanceWorkOrderManage)} manage={can(Permission.maintenanceRequestManage)} />
       )}
       {can(Permission.maintenanceWorkOrderRead) && <WorkOrders tenantId={tenantId} />}
       {can(Permission.maintenanceScheduleRead) && (

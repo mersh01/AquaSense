@@ -3,6 +3,7 @@
 import { DataTable, ErrorAlert, LoadingState, PageHeader, StatusBadge, SuccessBanner } from "@/components/shared";
 import { TenantAccess } from "@/components/shared/tenant-access";
 import { AccountTransfer } from "@/features/customers/account-transfer";
+import { CustomerPortalLink, CustomerProfileForm, OpenCustomerAccount } from "@/features/customers/customer-admin-actions";
 import { listConnections, type ServiceConnection } from "@/lib/api/connections";
 import { getCustomer, listCustomerAccounts, updateCustomerAccountBillingClass, type CustomerAccount } from "@/lib/api/customers";
 import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
@@ -52,6 +53,8 @@ function CustomerDetail({ tenantId, customerId, can }: {
       <ErrorAlert message={customer.error?.message} onRetry={() => void customer.refetch()} />
       {customer.isLoading && <LoadingState />}
       {customer.isSuccess && <>
+        {can(Permission.customerUpdate) && customer.data && <CustomerProfileForm tenantId={tenantId} customer={customer.data} />}
+        {can(Permission.customerUpdate) && <CustomerPortalLink tenantId={tenantId} customerId={customerId} />}
         <section className="space-y-3">
           <h2 className="font-semibold">Accounts</h2>
           <ErrorAlert message={accounts.error?.message} onRetry={() => void accounts.refetch()} />
@@ -74,6 +77,7 @@ function CustomerDetail({ tenantId, customerId, can }: {
                 ) : item.billingCustomerClass ?? "—" },
             ]} />}
         </section>
+        {can(Permission.customerCreate) && <OpenCustomerAccount tenantId={tenantId} customerId={customerId} />}
         {can(Permission.customerAccountTransfer) && accounts.data &&
           <AccountTransfer tenantId={tenantId} customerId={customerId} accounts={accounts.data} />}
         {can(Permission.connectionRead) && <section className="space-y-3">

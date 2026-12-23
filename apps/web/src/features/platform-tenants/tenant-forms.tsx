@@ -1,6 +1,7 @@
 import { DetailDrawer, DynamicForm, type DynamicFieldConfig } from "@/components/shared";
 import {
-  createPlatformTenant, grantPlatformTenantMembership, type PlatformTenant,
+  createPlatformTenant, grantPlatformTenantMembership, revokePlatformTenantMembership, updatePlatformTenant,
+  type PlatformTenant,
 } from "@/lib/api/platform-tenants";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -54,6 +55,41 @@ const membershipFields: DynamicFieldConfig<keyof z.infer<typeof membershipSchema
   },
 ];
 
+const editSchema = z.object({
+  name: z.string().trim().min(1, "Enter a utility name").max(200),
+  contactEmail: z.string().trim().max(255).email().or(z.literal("")),
+  contactPhone: z.string().trim().max(30),
+});
+
+export function EditTenantDrawer({ tenant, onClose, onSaved }: {
+  tenant: PlatformTenant;
+  onClose: () => void;
+  onSaved: (tenant: PlatformTenant) => void;
+}) {
+  const save = useMutation({
+    mutationFn: (values: z.infer<typeof editSchema>) => updatePlatformTenant(tenant.id, {
+      name: values.name,
+      contactEmail: values.contactEmail || undefined,
+      contactPhone: values.contactPhone || undefined,
+    }),
+    onSuccess: onSaved,
+  });
+  return (
+    <DetailDrawer open title={`Edit ${tenant.name}`} subtitle={tenant.code}
+      onClose={() => !save.isPending && onClose()}>
+      <DynamicForm schema={editSchema} busy={save.isPending} error={save.error?.message} submitLabel="Save utility"
+        defaultValues={{
+          name: tenant.name, contactEmail: tenant.contactEmail ?? "", contactPhone: tenant.contactPhone ?? "",
+        }}
+        onSubmit={(values) => save.mutate(values)} fields={[
+          { name: "name", label: "Name", type: "text", colSpan: 2 },
+          { name: "contactEmail", label: "Contact email", type: "text" },
+          { name: "contactPhone", label: "Contact phone", type: "text" },
+        ]} />
+    </DetailDrawer>
+  );
+}
+
 export function MembershipDrawer({ tenant, onClose, onSaved }: {
   tenant: PlatformTenant;
   onClose: () => void;
@@ -76,6 +112,37 @@ export function MembershipDrawer({ tenant, onClose, onSaved }: {
       onClose={() => !grant.isPending && onClose()}>
       <DynamicForm schema={membershipSchema} fields={membershipFields} submitLabel="Grant membership"
         busy={grant.isPending} error={grant.error?.message} onSubmit={(values) => grant.mutate(values)} />
+    </DetailDrawer>
+  );
+}
+
+const revokeSchema = z.object({
+  userId: z.string().trim().pipe(z.guid("Enter the application user UUID.")),
+});
+
+export function RevokeMembershipDrawer({ tenant, onClose, onSaved }: {
+  tenant: PlatformTenant;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const client = useQueryClient();
+  const revoke = useMutation({
+    mutationFn: (values: z.infer<typeof revokeSchema>) => revokePlatformTenantMembership(tenant.id, values.userId),
+    onSuccess: () => {
+      for (const key of ["tenant-members", "user-roles", "platform-workload", "tenant-workload"]) {
+        void client.invalidateQueries({ queryKey: [key, tenant.id] });
+      }
+      void client.invalidateQueries({ queryKey: ["my-tenants"] });
+      onSaved(`Revoked membership on ${tenant.name}.`);
+    },
+  });
+  return (
+    <DetailDrawer open title={`Revoke access — ${tenant.name}`} subtitle={tenant.code}
+      onClose={() => !revoke.isPending && onClose()}>
+      <p className="mb-3 text-sm text-slate-600">Enter the AquaSense user ID from Roles & Users, not the Keycloak subject.</p>
+      <DynamicForm schema={revokeSchema} fields={[{ name: "userId", label: "User ID", type: "text", colSpan: 2 }]}
+        submitLabel="Revoke membership" busy={revoke.isPending} error={revoke.error?.message}
+        onSubmit={(values) => revoke.mutate(values)} />
     </DetailDrawer>
   );
 }

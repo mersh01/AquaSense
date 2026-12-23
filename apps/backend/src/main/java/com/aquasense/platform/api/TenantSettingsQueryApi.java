@@ -28,6 +28,12 @@ public interface TenantSettingsQueryApi {
     /** Empty when sandbox callbacks are disabled for the tenant. */
     String resolvePaymentSandboxCallbackSecret(UUID tenantId);
 
+    /**
+     * Read-only callback secret lookup for unauthenticated payment webhooks.
+     * Does not seed default tenant settings.
+     */
+    String findPaymentSandboxCallbackSecretConfigured(UUID tenantId);
+
     long DEFAULT_SUPPORT_RESPONSE_TARGET_HOURS = 24;
     long MIN_SUPPORT_RESPONSE_TARGET_HOURS = 1;
     long MAX_SUPPORT_RESPONSE_TARGET_HOURS = 720;

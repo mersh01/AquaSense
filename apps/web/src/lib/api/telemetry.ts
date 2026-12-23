@@ -120,6 +120,45 @@ export async function getIngestionSummary(
   return response.json() as Promise<TelemetryIngestionSummary>;
 }
 
+export async function correctMeterReading(
+  tenantId: string,
+  readingId: string,
+  body: { correctedValue: string; correctedUnit?: string; reason: string },
+): Promise<unknown> {
+  const response = await tenantFetch(tenantId, `telemetry/readings/${readingId}/correct`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to correct reading (${response.status})`);
+  }
+  return response.json();
+}
+
+export async function listReadingCorrections(
+  tenantId: string,
+  readingId: string,
+): Promise<{ id: string; originalValue: number; correctedValue: number; reason: string; createdAt: string }[]> {
+  const response = await tenantFetch(tenantId, `telemetry/readings/${readingId}/corrections`);
+  if (!response.ok) {
+    throw new Error(`Failed to load reading corrections (${response.status})`);
+  }
+  return response.json();
+}
+
+export async function evaluateConsumptionAnomalies(
+  tenantId: string,
+  deviceId: string,
+): Promise<{ alertsRaised?: number; [key: string]: unknown }> {
+  const params = new URLSearchParams({ deviceId });
+  const response = await tenantFetch(tenantId, `telemetry/anomaly-check?${params}`, { method: "POST" });
+  if (!response.ok) {
+    throw new Error(`Failed to evaluate anomalies (${response.status})`);
+  }
+  return response.json();
+}
+
 export async function listIngestionFailures(
   tenantId: string,
   deviceId: string,

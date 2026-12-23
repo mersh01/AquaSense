@@ -82,6 +82,23 @@ export async function raiseAlert(
   return res.json();
 }
 
+export async function assignAlert(
+  tenantId: string,
+  alertId: string,
+  assignedToUserId: string,
+  notes?: string,
+): Promise<OperationalAlert> {
+  const res = await tenantFetch(tenantId, `alerts/${alertId}/assign`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ assignedToUserId, notes: notes?.trim() || null }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to assign alert (${res.status})`);
+  }
+  return res.json();
+}
+
 export async function acknowledgeAlert(
   tenantId: string,
   alertId: string,

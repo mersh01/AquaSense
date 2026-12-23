@@ -61,7 +61,13 @@ public class PaymentSandboxCallbackAuthFilter extends OncePerRequestFilter {
             }
 
             byte[] body = request.getInputStream().readAllBytes();
-            String secret = tenantSettingsQueryApi.resolvePaymentSandboxCallbackSecret(tenantId);
+            TenantContext.setTenantId(tenantId);
+            String secret;
+            try {
+                secret = tenantSettingsQueryApi.findPaymentSandboxCallbackSecretConfigured(tenantId);
+            } finally {
+                TenantContext.clear();
+            }
             if (secret.isBlank()) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND, "Sandbox payment callback is not enabled");
                 return;

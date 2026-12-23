@@ -31,8 +31,13 @@ docker compose up -d postgres redis
 
 ```bash
 cd apps/backend
+export SPRING_PROFILES_ACTIVE=dev
 ./mvnw spring-boot:run
 ```
+
+On Windows PowerShell: `$env:SPRING_PROFILES_ACTIVE = "dev"`.
+
+The default configuration disables in-memory development users. The `dev` profile restores HTTP Basic `platform` / `tenant-admin` accounts for local work only.
 
 Verify:
 

@@ -1,4 +1,4 @@
-import { tenantRequest } from "@/lib/api/http";
+import { tenantFetch, tenantRequest } from "@/lib/api/http";
 import { financialRequest } from "./financial";
 export { portalPermissions } from "@/lib/permissions";
 
@@ -104,6 +104,20 @@ export type PagedPortalInvoices = PortalPage<PortalInvoiceSummary>;
 
 export async function getPortalAccount(tenantId: string): Promise<PortalAccountOverview> {
   return tenantRequest(tenantId, "me/portal/account");
+}
+
+export async function updatePortalContact(
+  tenantId: string,
+  body: { phone?: string; email?: string; address?: string },
+): Promise<void> {
+  const response = await tenantFetch(tenantId, "me/portal/account/contact", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update contact details (${response.status})`);
+  }
 }
 
 export async function getPortalConsumption(

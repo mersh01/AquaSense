@@ -37,7 +37,9 @@ export const Permission = {
   tariffRead: "tariff.read",
   tariffManage: "tariff.manage",
   inventoryItemRead: "inventory.item.read",
+  inventoryItemManage: "inventory.item.manage",
   inventoryLocationRead: "inventory.location.read",
+  inventoryLocationManage: "inventory.location.manage",
   inventoryMovementRead: "inventory.movement.read",
   inventoryMovementManage: "inventory.movement.manage",
   inventoryStockCountRead: "inventory.stockcount.read",
@@ -47,6 +49,7 @@ export const Permission = {
   inventorySerialManage: "inventory.serial.manage",
   maintenanceRequestCreate: "maintenance.request.create",
   maintenanceRequestRead: "maintenance.request.read",
+  maintenanceRequestManage: "maintenance.request.manage",
   maintenanceWorkOrderRead: "maintenance.workorder.read",
   maintenanceWorkOrderManage: "maintenance.workorder.manage",
   maintenanceScheduleRead: "maintenance.schedule.read",
@@ -57,6 +60,7 @@ export const Permission = {
   supportTicketCreate: "support.ticket.create",
   supportTicketManage: "support.ticket.manage",
   portalAccountSelfRead: "portal.account.self.read",
+  portalAccountSelfContact: "portal.account.self.contact",
   portalConsumptionSelfRead: "portal.consumption.self.read",
   portalInvoiceSelfRead: "portal.invoice.self.read",
   portalRequestSelfRead: "portal.request.self.read",
@@ -77,10 +81,12 @@ export const Permission = {
   telemetryReplay: "telemetry.replay",
   telemetryManualSubmit: "telemetry.manual.submit",
   telemetryManualApprove: "telemetry.manual.approve",
+  telemetryCorrect: "telemetry.correct",
 } as const;
 
 export const portalPermissions = {
   account: Permission.portalAccountSelfRead,
+  contact: Permission.portalAccountSelfContact,
   consumption: Permission.portalConsumptionSelfRead,
   invoices: Permission.portalInvoiceSelfRead,
   requests: Permission.portalRequestSelfRead,
