@@ -57,6 +57,13 @@ class SensitiveEndpointRateLimitFilterTest {
 
         request.setRemoteAddr("10.0.0.1");
         assertThat(filter.resolveClientAddress(request)).isEqualTo("198.51.100.8");
+
+        MockHttpServletRequest spoofed = callbackRequest(null);
+        spoofed.setRemoteAddr("10.0.0.1");
+        spoofed.addHeader("X-Forwarded-For", "203.0.113.99, 198.51.100.8, 10.0.0.1");
+        assertThat(filter.resolveClientAddress(spoofed))
+                .isEqualTo("198.51.100.8")
+                .isNotEqualTo("203.0.113.99");
     }
 
     @Test

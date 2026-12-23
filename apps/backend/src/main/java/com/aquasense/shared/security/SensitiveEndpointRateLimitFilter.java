@@ -80,8 +80,19 @@ public class SensitiveEndpointRateLimitFilter extends OncePerRequestFilter {
         if (forwarded == null || forwarded.isBlank()) {
             return remote;
         }
-        String firstHop = forwarded.split(",")[0].trim();
-        return firstHop.isEmpty() ? remote : normalizeAddress(firstHop);
+        String[] hops = forwarded.split(",");
+        for (int index = hops.length - 1; index >= 0; index--) {
+            String hop = normalizeAddress(hops[index]);
+            if (hop.isEmpty() || "unknown".equals(hop)) {
+                continue;
+            }
+            boolean trusted = properties.trustedProxyAddresses().stream()
+                    .anyMatch(proxy -> proxy.equalsIgnoreCase(hop));
+            if (!trusted) {
+                return hop;
+            }
+        }
+        return remote;
     }
 
     private static String normalizeAddress(String value) {
