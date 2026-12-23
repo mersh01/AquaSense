@@ -52,16 +52,22 @@ public class PaymentAllocationService {
             throw new PaymentUnappliedBalanceException(paymentId, current.unappliedAmount());
         }
 
-        BillingInvoicePaymentApi.InvoicePaymentView invoice = billingInvoicePaymentApi.requireAllocatableInvoice(
-                tenantId, invoiceId);
-        if (!payment.getCustomerId().equals(invoice.customerId())) {
-            throw InvalidPaymentAllocationException.customerMismatch();
+        try {
+            billingInvoicePaymentApi.applyPaymentAllocation(
+                    tenantId,
+                    invoiceId,
+                    payment.getCustomerId(),
+                    payment.getCurrencyCode(),
+                    allocatedAmount);
+        } catch (IllegalArgumentException ex) {
+            if ("Invoice customer does not match payment customer".equals(ex.getMessage())) {
+                throw InvalidPaymentAllocationException.customerMismatch();
+            }
+            if ("Invoice currency does not match payment currency".equals(ex.getMessage())) {
+                throw InvalidPaymentAllocationException.currencyMismatch();
+            }
+            throw ex;
         }
-        if (!payment.getCurrencyCode().equalsIgnoreCase(invoice.currencyCode())) {
-            throw InvalidPaymentAllocationException.currencyMismatch();
-        }
-
-        billingInvoicePaymentApi.applyPaymentAllocation(tenantId, invoiceId, allocatedAmount);
 
         PaymentAllocationEntity row = new PaymentAllocationEntity();
         row.setTenantId(tenantId);
