@@ -64,6 +64,12 @@ public class BillingBulkIssuanceJobEntity {
     @Column(name = "completed_at")
     private Instant completedAt;
 
+    @Column(name = "last_heartbeat_at")
+    private Instant lastHeartbeatAt;
+
+    @Column(name = "active_worker_id")
+    private UUID activeWorkerId;
+
     public UUID getId() {
         return id;
     }
@@ -190,6 +196,22 @@ public class BillingBulkIssuanceJobEntity {
 
     public void setCompletedAt(Instant completedAt) {
         this.completedAt = completedAt;
+    }
+
+    public Instant getLastHeartbeatAt() {
+        return lastHeartbeatAt;
+    }
+
+    public void setLastHeartbeatAt(Instant lastHeartbeatAt) {
+        this.lastHeartbeatAt = lastHeartbeatAt;
+    }
+
+    public UUID getActiveWorkerId() {
+        return activeWorkerId;
+    }
+
+    public void setActiveWorkerId(UUID activeWorkerId) {
+        this.activeWorkerId = activeWorkerId;
     }
 
     @PrePersist
