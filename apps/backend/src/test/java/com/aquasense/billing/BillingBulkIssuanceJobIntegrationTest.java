@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -55,6 +56,9 @@ class BillingBulkIssuanceJobIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private BillingBulkIssuanceJobService jobService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private UUID tenantId;
     private UUID billingPeriodId;
@@ -245,6 +249,40 @@ class BillingBulkIssuanceJobIntegrationTest extends PostgresIntegrationTest {
         } finally {
             TenantContext.clear();
         }
+    }
+
+    @Test
+    void resumeReclaimsStaleHeartbeatAndAssignsNewWorker() throws Exception {
+        TenantContext.setTenantId(tenantId);
+        UUID jobId = jobService.createJob(tariffPlanId, billingPeriodId, 50, 500).getId();
+        TenantContext.clear();
+        UUID oldWorker = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                UPDATE billing_bulk_issuance_jobs
+                SET status = 'RUNNING',
+                    started_at = NOW(),
+                    last_heartbeat_at = NOW() - INTERVAL '10 minutes',
+                    active_worker_id = ?
+                WHERE id = ?
+                """,
+                oldWorker,
+                jobId);
+
+        mockMvc.perform(post("/api/v1/billing/bulk-issuance-jobs/{jobId}/resume", jobId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")
+                        .with(csrf()))
+                .andExpect(status().isOk());
+
+        UUID newWorker = jdbcTemplate.queryForObject(
+                "SELECT active_worker_id FROM billing_bulk_issuance_jobs WHERE id = ?", UUID.class, jobId);
+        Instant heartbeat = jdbcTemplate.queryForObject(
+                "SELECT last_heartbeat_at FROM billing_bulk_issuance_jobs WHERE id = ?", Instant.class, jobId);
+        assertThat(newWorker).isNotNull().isNotEqualTo(oldWorker);
+        assertThat(heartbeat).isAfter(Instant.now().minusSeconds(60));
     }
 
     @Test

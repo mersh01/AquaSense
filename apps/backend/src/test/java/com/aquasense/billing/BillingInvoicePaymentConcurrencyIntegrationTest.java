@@ -4,6 +4,9 @@ import com.aquasense.authorization.application.AuthorizationService;
 import com.aquasense.billing.api.BillingInvoicePaymentApi;
 import com.aquasense.billing.api.InvoiceAllocationExceedsBalanceDueException;
 import com.aquasense.billing.infrastructure.InvoiceRepository;
+import com.aquasense.payment.application.InvalidPaymentAllocationException;
+import com.aquasense.payment.application.ManualPaymentRecordingService;
+import com.aquasense.shared.security.Roles;
 import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.platform.application.TenantManagementService;
@@ -21,10 +24,14 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -69,7 +76,11 @@ class BillingInvoicePaymentConcurrencyIntegrationTest extends PostgresIntegratio
     @Autowired
     private TransactionTemplate transactionTemplate;
 
+    @Autowired
+    private ManualPaymentRecordingService manualPaymentRecordingService;
+
     private UUID tenantId;
+    private UUID customerId;
     private UUID invoiceId;
     private String externalDeviceId;
     private RequestPostProcessor tenantAdmin;
@@ -129,7 +140,7 @@ class BillingInvoicePaymentConcurrencyIntegrationTest extends PostgresIntegratio
                         .with(csrf()))
                 .andExpect(status().isCreated())
                 .andReturn();
-        UUID customerId = UUID.fromString(
+        customerId = UUID.fromString(
                 objectMapper.readTree(customer.getResponse().getContentAsString()).get("id").asText());
 
         MvcResult accounts = mockMvc.perform(get("/api/v1/customers/{id}/accounts", customerId)
@@ -265,9 +276,90 @@ class BillingInvoicePaymentConcurrencyIntegrationTest extends PostgresIntegratio
     }
 
     @Test
+    void concurrentManualPaymentsCannotOverpaySameInvoice() throws Exception {
+        UUID localTenantId = tenantId;
+        UUID localInvoiceId = invoiceId;
+        UUID localCustomerId = customerId;
+        BigDecimal balanceDue = transactionTemplate.execute(status -> {
+            TenantContext.setTenantId(localTenantId);
+            try {
+                var invoice = invoiceRepository
+                        .findByTenantIdAndId(localTenantId, localInvoiceId)
+                        .orElseThrow();
+                return invoice.getTotalAmount().subtract(invoice.getPaidAmount());
+            } finally {
+                TenantContext.clear();
+            }
+        });
+        BigDecimal partial = balanceDue.subtract(new BigDecimal("0.01"));
+        assertThat(partial.compareTo(BigDecimal.ZERO)).isGreaterThan(0);
+        AtomicInteger successCount = new AtomicInteger();
+        AtomicInteger rejectedCount = new AtomicInteger();
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch started = new CountDownLatch(1);
+
+        var authentication = new UsernamePasswordAuthenticationToken(
+                "race-admin",
+                "n/a",
+                List.of(new SimpleGrantedAuthority(Roles.tenantAuthority(localTenantId))));
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            for (int i = 0; i < 2; i++) {
+                int attempt = i;
+                pool.submit(() -> {
+                    ready.countDown();
+                    try {
+                        started.await(10, TimeUnit.SECONDS);
+                        transactionTemplate.executeWithoutResult(status -> {
+                            TenantContext.setTenantId(localTenantId);
+                            SecurityContextHolder.getContext().setAuthentication(authentication);
+                            try {
+                                manualPaymentRecordingService.recordManualPayment(
+                                        new ManualPaymentRecordingService.RecordManualPaymentCommand(
+                                                localCustomerId,
+                                                partial,
+                                                "ETB",
+                                                "RCPT-RACE-" + attempt,
+                                                "idem-race-" + attempt,
+                                                Instant.now(),
+                                                List.of(new ManualPaymentRecordingService.AllocationCommand(
+                                                        localInvoiceId, partial))));
+                                successCount.incrementAndGet();
+                            } catch (InvoiceAllocationExceedsBalanceDueException
+                                    | InvalidPaymentAllocationException ex) {
+                                rejectedCount.incrementAndGet();
+                            } finally {
+                                SecurityContextHolder.clearContext();
+                                TenantContext.clear();
+                            }
+                        });
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(ex);
+                    }
+                });
+            }
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            started.countDown();
+            pool.shutdown();
+            assertThat(pool.awaitTermination(60, TimeUnit.SECONDS)).isTrue();
+        }
+
+        assertThat(successCount.get()).isEqualTo(1);
+        assertThat(rejectedCount.get()).isEqualTo(1);
+
+        BigDecimal paidAmount = transactionTemplate.execute(status -> invoiceRepository
+                .findByTenantIdAndId(localTenantId, localInvoiceId)
+                .orElseThrow()
+                .getPaidAmount());
+        assertThat(paidAmount).isEqualByComparingTo(partial);
+    }
+
+    @Test
     void concurrentAllocationsCannotLoseUpdatesOrOverpay() throws Exception {
         UUID localTenantId = tenantId;
         UUID localInvoiceId = invoiceId;
+        UUID localCustomerId = customerId;
         BigDecimal balanceDue = transactionTemplate.execute(status -> {
             TenantContext.setTenantId(localTenantId);
             try {
@@ -296,7 +388,7 @@ class BillingInvoicePaymentConcurrencyIntegrationTest extends PostgresIntegratio
                             TenantContext.setTenantId(localTenantId);
                             try {
                                 billingInvoicePaymentApi.applyPaymentAllocation(
-                                        localTenantId, localInvoiceId, partial);
+                                        localTenantId, localInvoiceId, localCustomerId, "ETB", partial);
                                 successCount.incrementAndGet();
                             } catch (InvoiceAllocationExceedsBalanceDueException ex) {
                                 rejectedCount.incrementAndGet();

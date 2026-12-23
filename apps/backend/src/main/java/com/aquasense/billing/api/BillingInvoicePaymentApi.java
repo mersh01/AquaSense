@@ -7,7 +7,8 @@ public interface BillingInvoicePaymentApi {
 
     InvoicePaymentView requireAllocatableInvoice(UUID tenantId, UUID invoiceId);
 
-    void applyPaymentAllocation(UUID tenantId, UUID invoiceId, BigDecimal allocatedAmount);
+    void applyPaymentAllocation(
+            UUID tenantId, UUID invoiceId, UUID customerId, String currencyCode, BigDecimal allocatedAmount);
 
     void reversePaymentAllocation(UUID tenantId, UUID invoiceId, BigDecimal reversedAmount);
 

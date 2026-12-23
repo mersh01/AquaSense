@@ -83,7 +83,7 @@ public class PaymentRefundService {
         }
 
         PaymentTransactionEntity payment = paymentTransactionRepository
-                .findByTenantIdAndId(tenantId, paymentId)
+                .findByTenantIdAndIdForUpdate(tenantId, paymentId)
                 .orElseThrow(() -> new UnknownPaymentTransactionException(paymentId));
         if (!PaymentTransactionEntity.STATUS_VERIFIED.equals(payment.getStatus())
                 && !STATUS_PARTIALLY_REFUNDED.equals(payment.getStatus())) {
@@ -145,6 +145,10 @@ public class PaymentRefundService {
         UUID tenantId = TenantContext.requireTenantId();
         UUID approverId = paymentAccessContext.requireUserId(tenantId);
 
+        PaymentTransactionEntity payment = paymentTransactionRepository
+                .findByTenantIdAndIdForUpdate(tenantId, paymentId)
+                .orElseThrow(() -> new UnknownPaymentTransactionException(paymentId));
+
         PaymentRefundEntity refund = paymentRefundRepository
                 .findByTenantIdAndId(tenantId, refundId)
                 .orElseThrow(() -> new UnknownPaymentRefundException(refundId));
@@ -157,10 +161,6 @@ public class PaymentRefundService {
         if (approverId.equals(refund.getRefundedByUserId())) {
             throw new PaymentRefundSelfApprovalException();
         }
-
-        PaymentTransactionEntity payment = paymentTransactionRepository
-                .findByTenantIdAndId(tenantId, paymentId)
-                .orElseThrow(() -> new UnknownPaymentTransactionException(paymentId));
 
         Instant now = Instant.now();
         refund.setStatus(PaymentRefundEntity.STATUS_COMPLETED);
@@ -175,6 +175,10 @@ public class PaymentRefundService {
     @Transactional
     public PaymentRefundView reject(UUID paymentId, UUID refundId, String reason) {
         UUID tenantId = TenantContext.requireTenantId();
+        paymentTransactionRepository
+                .findByTenantIdAndIdForUpdate(tenantId, paymentId)
+                .orElseThrow(() -> new UnknownPaymentTransactionException(paymentId));
+
         PaymentRefundEntity refund = paymentRefundRepository
                 .findByTenantIdAndId(tenantId, refundId)
                 .orElseThrow(() -> new UnknownPaymentRefundException(refundId));
@@ -201,6 +205,10 @@ public class PaymentRefundService {
     }
 
     private void applyCompletedRefund(UUID tenantId, PaymentTransactionEntity payment, PaymentRefundEntity refund) {
+        paymentTransactionRepository
+                .findByTenantIdAndIdForUpdate(tenantId, payment.getId())
+                .orElseThrow(() -> new UnknownPaymentTransactionException(payment.getId()));
+
         List<PaymentRefundAllocationEntity> allocationRows =
                 paymentRefundAllocationRepository.findByTenantIdAndPaymentRefundIdOrderByCreatedAtAsc(
                         tenantId, refund.getId());
@@ -265,7 +273,10 @@ public class PaymentRefundService {
         }
 
         BigDecimal reversalTotal = BigDecimal.ZERO;
-        for (RefundAllocationCommand reversal : command.allocations()) {
+        List<RefundAllocationCommand> sortedReversals = command.allocations().stream()
+                .sorted((left, right) -> left.invoiceId().compareTo(right.invoiceId()))
+                .toList();
+        for (RefundAllocationCommand reversal : sortedReversals) {
             BigDecimal allocated = allocatedByInvoice.get(reversal.invoiceId());
             if (allocated == null) {
                 throw InvalidPaymentRefundAllocationException.invoiceNotAllocated(reversal.invoiceId());

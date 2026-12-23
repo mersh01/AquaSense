@@ -82,7 +82,7 @@ Web (Auth.js — set in `apps/web/.env.local` or the web process environment):
 - `AUTH_URL=http://localhost:3000` — canonical public origin for callbacks, secure cookie selection and return from logout
 - Leave `AUTH_KEYCLOAK_SECRET` empty for the checked-in public client. Auth.js uses the authorization code flow with S256 PKCE, state, and no client secret. Set a server-only secret only for a separately configured confidential client.
 
-When `AUTH_KEYCLOAK_ISSUER` is set, `/admin/*`, `/platform/*` and `/portal/*` require sign-in. The UI follows this same server setting at runtime; `NEXT_PUBLIC_OIDC_ENABLED` and `NEXT_PUBLIC_AUTH_KEYCLOAK_ISSUER` are no longer needed. The BFF forwards the user's access token or returns 401 without it. Only omit the issuer for local HTTP Basic development (`AQUASENSE_API_USERNAME` / `AQUASENSE_API_PASSWORD`). Do not set these development credentials in OIDC deployments.
+When `AUTH_KEYCLOAK_ISSUER` is set, `/admin/*`, `/platform/*` and `/portal/*` require sign-in. The UI follows this same server setting at runtime; `NEXT_PUBLIC_OIDC_ENABLED` and `NEXT_PUBLIC_AUTH_KEYCLOAK_ISSUER` are no longer needed. The BFF forwards the user's access token or returns 401 without it. Only omit the issuer for local HTTP Basic development. Set `AQUASENSE_ALLOW_BASIC_BACKEND_AUTH=true` together with `AQUASENSE_API_USERNAME` / `AQUASENSE_API_PASSWORD` on the web app (never in production). Do not set these development credentials in OIDC deployments.
 
 Use `http://localhost:3000` for sign-in with the checked-in realm, which only allows that redirect origin. After signing in, select a utility in the header. Ctrl/Cmd+K opens the module finder. Switching tenants clears open forms, filters and drawers.
 

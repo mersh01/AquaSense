@@ -28,7 +28,7 @@ public class BillingBulkIssuanceJobService {
     public static final int DEFAULT_MAX_CONNECTIONS = 500;
     public static final int MAX_PAGE_SIZE = 100;
     public static final int MAX_CONNECTIONS_CAP = 2000;
-    static final Duration STALE_RUNNING_JOB_THRESHOLD = Duration.ofMinutes(30);
+    static final Duration HEARTBEAT_STALE_THRESHOLD = Duration.ofMinutes(5);
 
     private final BillingBulkIssuanceJobRepository jobRepository;
     private final BillingBulkIssuanceJobResultRepository resultRepository;
@@ -104,11 +104,16 @@ public class BillingBulkIssuanceJobService {
             }
             return;
         }
+        UUID workerId = job.getActiveWorkerId();
         try {
-            runAllPages(job, issueDate, dueDate);
-            markCompleted(jobId);
+            runAllPages(job, issueDate, dueDate, workerId);
+            markCompleted(jobId, workerId);
+        } catch (BulkIssuanceJobSupersededException ex) {
+            if (propagateFailures) {
+                throw ex;
+            }
         } catch (RuntimeException ex) {
-            markFailed(jobId, ex);
+            markFailed(jobId, workerId, ex);
             if (propagateFailures) {
                 throw ex;
             }
@@ -132,7 +137,8 @@ public class BillingBulkIssuanceJobService {
         });
     }
 
-    private void runAllPages(BillingBulkIssuanceJobEntity job, LocalDate issueDate, LocalDate dueDate) {
+    private void runAllPages(
+            BillingBulkIssuanceJobEntity job, LocalDate issueDate, LocalDate dueDate, UUID workerId) {
         UUID jobId = job.getId();
         int page = job.getNextPageIndex();
         int totalPages = Math.max(job.getTotalConnectionPages() != null ? job.getTotalConnectionPages() : 1, page + 1);
@@ -145,7 +151,7 @@ public class BillingBulkIssuanceJobService {
             totalPages = report.totalPages();
             transactions.executeWithoutResult(() -> {
                 PagePersistSummary summary = persistPageResults(jobId, job.getTenantId(), report);
-                incrementJobCounters(jobId, report.totalPages(), currentPage + 1, summary);
+                incrementJobCounters(jobId, workerId, report.totalPages(), currentPage + 1, summary);
             });
             remaining -= report.results().size();
             page++;
@@ -187,14 +193,22 @@ public class BillingBulkIssuanceJobService {
     }
 
     private void incrementJobCounters(
-            UUID jobId, int totalPages, int nextPageIndex, PagePersistSummary summary) {
+            UUID jobId,
+            UUID workerId,
+            int totalPages,
+            int nextPageIndex,
+            PagePersistSummary summary) {
         BillingBulkIssuanceJobEntity job = requireJob(jobId);
+        if (workerId == null || !workerId.equals(job.getActiveWorkerId())) {
+            throw new BulkIssuanceJobSupersededException(jobId);
+        }
         job.setTotalConnectionPages(totalPages);
         job.setConnectionsProcessed(job.getConnectionsProcessed() + summary.connections());
         job.setIssuedCount(job.getIssuedCount() + summary.issued());
         job.setSkippedCount(job.getSkippedCount() + summary.skipped());
         job.setFailedCount(job.getFailedCount() + summary.failed());
         job.setNextPageIndex(nextPageIndex);
+        job.setLastHeartbeatAt(Instant.now());
         jobRepository.save(job);
     }
 
@@ -206,13 +220,16 @@ public class BillingBulkIssuanceJobService {
             if (STATUS_PENDING.equals(job.getStatus())) {
                 job.setStatus(STATUS_RUNNING);
                 job.setStartedAt(Instant.now());
+                job.setActiveWorkerId(UUID.randomUUID());
+                job.setLastHeartbeatAt(Instant.now());
                 job.setLastError(null);
-                return job;
+                return jobRepository.save(job);
             }
             if (resumeOnly && STATUS_RUNNING.equals(job.getStatus()) && isStale(job)) {
-                job.setStartedAt(Instant.now());
+                job.setActiveWorkerId(UUID.randomUUID());
+                job.setLastHeartbeatAt(Instant.now());
                 job.setLastError(null);
-                return job;
+                return jobRepository.save(job);
             }
             return null;
         });
@@ -221,27 +238,36 @@ public class BillingBulkIssuanceJobService {
     private record PagePersistSummary(int connections, int issued, int skipped, int failed) {}
 
     private static boolean isStale(BillingBulkIssuanceJobEntity job) {
-        if (job.getStartedAt() == null) {
+        Instant probe = job.getLastHeartbeatAt() != null ? job.getLastHeartbeatAt() : job.getStartedAt();
+        if (probe == null) {
             return true;
         }
-        return job.getStartedAt().isBefore(Instant.now().minus(STALE_RUNNING_JOB_THRESHOLD));
+        return probe.isBefore(Instant.now().minus(HEARTBEAT_STALE_THRESHOLD));
     }
 
-    private void markCompleted(UUID jobId) {
+    private void markCompleted(UUID jobId, UUID workerId) {
         transactions.executeWithoutResult(() -> {
             BillingBulkIssuanceJobEntity job = requireJob(jobId);
+            if (workerId == null || !workerId.equals(job.getActiveWorkerId())) {
+                throw new BulkIssuanceJobSupersededException(jobId);
+            }
             job.setStatus(STATUS_COMPLETED);
             job.setCompletedAt(Instant.now());
+            job.setLastHeartbeatAt(Instant.now());
             jobRepository.save(job);
         });
     }
 
-    private void markFailed(UUID jobId, RuntimeException ex) {
+    private void markFailed(UUID jobId, UUID workerId, RuntimeException ex) {
         transactions.executeWithoutResult(() -> {
             BillingBulkIssuanceJobEntity job = requireJob(jobId);
+            if (workerId == null || !workerId.equals(job.getActiveWorkerId())) {
+                throw new BulkIssuanceJobSupersededException(jobId);
+            }
             job.setStatus(STATUS_FAILED);
             job.setLastError(truncateError(ex.getMessage()));
             job.setCompletedAt(Instant.now());
+            job.setLastHeartbeatAt(Instant.now());
             jobRepository.save(job);
         });
     }

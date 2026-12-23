@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -78,17 +79,6 @@ public class ManualPaymentRecordingService {
             throw InvalidPaymentAllocationException.allocationSumExceedsPayment(command.amount(), allocationTotal);
         }
 
-        for (AllocationCommand allocation : command.allocations()) {
-            BillingInvoicePaymentApi.InvoicePaymentView invoice = billingInvoicePaymentApi.requireAllocatableInvoice(
-                    tenantId, allocation.invoiceId());
-            if (!command.customerId().equals(invoice.customerId())) {
-                throw InvalidPaymentAllocationException.customerMismatch();
-            }
-            if (!currency.equalsIgnoreCase(invoice.currencyCode())) {
-                throw InvalidPaymentAllocationException.currencyMismatch();
-            }
-        }
-
         PaymentTransactionEntity payment = new PaymentTransactionEntity();
         payment.setTenantId(tenantId);
         payment.setCustomerId(command.customerId());
@@ -116,10 +106,29 @@ public class ManualPaymentRecordingService {
             throw new DuplicatePaymentReferenceException(command.providerReference());
         }
 
+        paymentTransactionRepository.findByTenantIdAndIdForUpdate(tenantId, payment.getId());
+
         List<PaymentAllocationEntity> savedAllocations = new ArrayList<>();
-        for (AllocationCommand allocation : command.allocations()) {
-            billingInvoicePaymentApi.applyPaymentAllocation(
-                    tenantId, allocation.invoiceId(), allocation.allocatedAmount());
+        List<AllocationCommand> sortedAllocations = command.allocations().stream()
+                .sorted(Comparator.comparing(AllocationCommand::invoiceId))
+                .toList();
+        for (AllocationCommand allocation : sortedAllocations) {
+            try {
+                billingInvoicePaymentApi.applyPaymentAllocation(
+                        tenantId,
+                        allocation.invoiceId(),
+                        command.customerId(),
+                        currency,
+                        allocation.allocatedAmount());
+            } catch (IllegalArgumentException ex) {
+                if ("Invoice customer does not match payment customer".equals(ex.getMessage())) {
+                    throw InvalidPaymentAllocationException.customerMismatch();
+                }
+                if ("Invoice currency does not match payment currency".equals(ex.getMessage())) {
+                    throw InvalidPaymentAllocationException.currencyMismatch();
+                }
+                throw ex;
+            }
             PaymentAllocationEntity row = new PaymentAllocationEntity();
             row.setTenantId(tenantId);
             row.setPaymentTransactionId(payment.getId());

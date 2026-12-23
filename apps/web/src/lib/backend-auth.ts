@@ -11,7 +11,7 @@ function basicAuthHeader(): string | null {
   return `Basic ${token}`;
 }
 
-/** Basic credentials are for the separate local, non-OIDC configuration only. */
+/** Basic credentials require explicit local opt-in and are blocked in production. */
 export async function resolveBackendAuthorizationHeader(request: Request): Promise<string | null> {
   if (process.env.AUTH_KEYCLOAK_ISSUER) {
     const secret = process.env.AUTH_SECRET;
@@ -23,6 +23,12 @@ export async function resolveBackendAuthorizationHeader(request: Request): Promi
       secret,
     });
     return hasLiveAccess(token) ? `Bearer ${token.accessToken}` : null;
+  }
+  if (process.env.NODE_ENV === "production") {
+    return null;
+  }
+  if (process.env.AQUASENSE_ALLOW_BASIC_BACKEND_AUTH !== "true") {
+    return null;
   }
   return basicAuthHeader();
 }

@@ -9,6 +9,9 @@ import com.aquasense.billing.infrastructure.InvoiceAdjustmentEntity;
 import com.aquasense.billing.infrastructure.InvoiceAdjustmentRepository;
 import com.aquasense.billing.infrastructure.InvoiceEntity;
 import com.aquasense.billing.infrastructure.InvoiceRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +24,9 @@ public class BillingInvoicePaymentService implements BillingInvoicePaymentApi {
 
     private final InvoiceRepository invoiceRepository;
     private final InvoiceAdjustmentRepository adjustmentRepository;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public BillingInvoicePaymentService(
             InvoiceRepository invoiceRepository, InvoiceAdjustmentRepository adjustmentRepository) {
@@ -50,11 +56,28 @@ public class BillingInvoicePaymentService implements BillingInvoicePaymentApi {
 
     @Override
     @Transactional
-    public void applyPaymentAllocation(UUID tenantId, UUID invoiceId, BigDecimal allocatedAmount) {
+    public void applyPaymentAllocation(
+            UUID tenantId,
+            UUID invoiceId,
+            UUID customerId,
+            String currencyCode,
+            BigDecimal allocatedAmount) {
         if (allocatedAmount == null || allocatedAmount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("allocatedAmount must be positive");
         }
+        if (customerId == null) {
+            throw new IllegalArgumentException("customerId is required");
+        }
+        if (currencyCode == null || currencyCode.isBlank()) {
+            throw new IllegalArgumentException("currencyCode is required");
+        }
         InvoiceEntity invoice = requireIssuedInvoiceForUpdate(tenantId, invoiceId);
+        if (!customerId.equals(invoice.getCustomerId())) {
+            throw new IllegalArgumentException("Invoice customer does not match payment customer");
+        }
+        if (!currencyCode.equalsIgnoreCase(invoice.getCurrencyCode())) {
+            throw new IllegalArgumentException("Invoice currency does not match payment currency");
+        }
         List<InvoiceAdjustmentEntity> adjustments =
                 adjustmentRepository.findByTenantIdAndInvoiceIdOrderByCreatedAtAsc(tenantId, invoiceId);
         BigDecimal balanceDue = BillingInvoiceAdjustmentService.computeBalanceDue(invoice, adjustments);
@@ -86,6 +109,11 @@ public class BillingInvoicePaymentService implements BillingInvoicePaymentApi {
         if (!BillingInvoiceIssueService.STATUS_ISSUED.equals(invoice.getStatus())) {
             throw new InvoiceNotPayableForPaymentException(invoiceId);
         }
+        refreshLockedInvoice(invoice);
         return invoice;
+    }
+
+    private void refreshLockedInvoice(InvoiceEntity invoice) {
+        entityManager.refresh(invoice, LockModeType.PESSIMISTIC_WRITE);
     }
 }

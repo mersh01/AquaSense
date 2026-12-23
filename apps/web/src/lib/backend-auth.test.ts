@@ -7,6 +7,26 @@ vi.mock("next-auth/jwt", () => ({ getToken }));
 afterEach(() => vi.unstubAllEnvs());
 
 describe("web authentication mode", () => {
+  it("does not fall back to shared basic credentials without explicit local opt-in", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("AQUASENSE_API_USERNAME", "example");
+    vi.stubEnv("AQUASENSE_API_PASSWORD", "fixture");
+    const request = new Request("http://localhost/api/backend/users/me");
+    expect(await resolveBackendAuthorizationHeader(request)).toBeNull();
+
+    vi.stubEnv("AQUASENSE_ALLOW_BASIC_BACKEND_AUTH", "true");
+    expect(await resolveBackendAuthorizationHeader(request)).toBe("Basic ZXhhbXBsZTpmaXh0dXJl");
+  });
+
+  it("rejects basic backend auth in production even when opted in", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AQUASENSE_ALLOW_BASIC_BACKEND_AUTH", "true");
+    vi.stubEnv("AQUASENSE_API_USERNAME", "example");
+    vi.stubEnv("AQUASENSE_API_PASSWORD", "fixture");
+    const request = new Request("http://localhost/api/backend/users/me");
+    expect(await resolveBackendAuthorizationHeader(request)).toBeNull();
+  });
+
   it("never substitutes a development identity for a missing OIDC session", async () => {
     vi.stubEnv("AUTH_KEYCLOAK_ISSUER", "https://identity.example.test");
     vi.stubEnv("AUTH_SECRET", "fixture");
