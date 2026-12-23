@@ -40,7 +40,7 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Test
-        run: ./mvnw --batch-mode test
+        run: bash ./mvnw --batch-mode test
 
   web:
     name: Web (Next.js)
