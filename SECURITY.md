@@ -715,7 +715,7 @@ Production infrastructure access must be restricted to authorized operators.
 
 Production ERP instances must activate Spring profiles `prod` and `oidc`, keep `aquasense.security.dev-users.enabled` false, and use OIDC (Keycloak) for human authentication. The `dev` profile enables HTTP Basic development users for local workstations only.
 
-Database migrations should run under a dedicated migration role when possible (`AQUASENSE_FLYWAY_USER` / `AQUASENSE_FLYWAY_PASSWORD`), separate from the runtime `aquasense_app` role. Do not rely on passwords embedded in historical Flyway migrations; rotate credentials and provision roles via infrastructure automation.
+Database migrations should run under a dedicated migration role when possible (`AQUASENSE_FLYWAY_USER` / `AQUASENSE_FLYWAY_PASSWORD`), separate from the runtime `aquasense_app` role. Do not rely on passwords embedded in historical Flyway migrations; provision and rotate `aquasense_app` using `docs/operations/DATABASE_ROLES.md` and `infrastructure/scripts/postgres/create-aquasense-app-role.sh`.
 
 Payment sandbox callbacks must verify HMAC signatures before business processing and must not seed tenant settings during webhook authentication. Disable sandbox callbacks in production unless a reviewed provider adapter is in place.
 
