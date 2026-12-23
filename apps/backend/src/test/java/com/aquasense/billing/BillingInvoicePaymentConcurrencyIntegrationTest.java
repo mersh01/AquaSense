@@ -17,8 +17,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -72,7 +72,7 @@ class BillingInvoicePaymentConcurrencyIntegrationTest extends PostgresIntegratio
     private UUID tenantId;
     private UUID invoiceId;
     private String externalDeviceId;
-    private SecurityMockMvcRequestPostProcessors.UserRequestPostProcessor tenantAdmin;
+    private RequestPostProcessor tenantAdmin;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -268,7 +268,19 @@ class BillingInvoicePaymentConcurrencyIntegrationTest extends PostgresIntegratio
     void concurrentAllocationsCannotLoseUpdatesOrOverpay() throws Exception {
         UUID localTenantId = tenantId;
         UUID localInvoiceId = invoiceId;
-        BigDecimal partial = new BigDecimal("60.00");
+        BigDecimal balanceDue = transactionTemplate.execute(status -> {
+            TenantContext.setTenantId(localTenantId);
+            try {
+                var invoice = invoiceRepository
+                        .findByTenantIdAndId(localTenantId, localInvoiceId)
+                        .orElseThrow();
+                return invoice.getTotalAmount().subtract(invoice.getPaidAmount());
+            } finally {
+                TenantContext.clear();
+            }
+        });
+        BigDecimal partial = balanceDue.subtract(new BigDecimal("0.01"));
+        assertThat(partial.compareTo(BigDecimal.ZERO)).isGreaterThan(0);
         AtomicInteger successCount = new AtomicInteger();
         AtomicInteger rejectedCount = new AtomicInteger();
         CountDownLatch ready = new CountDownLatch(2);

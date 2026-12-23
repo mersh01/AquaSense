@@ -38,7 +38,7 @@ public class BillingInvoiceAdjustmentService {
             UUID invoiceId, String adjustmentType, BigDecimal amount, String reason) {
         UUID tenantId = TenantContext.requireTenantId();
         InvoiceEntity invoice = invoiceRepository
-                .findByTenantIdAndId(tenantId, invoiceId)
+                .findByTenantIdAndIdForUpdate(tenantId, invoiceId)
                 .orElseThrow(() -> new UnknownInvoiceException(invoiceId));
         if (!BillingInvoiceIssueService.STATUS_ISSUED.equals(invoice.getStatus())) {
             throw new InvoiceNotAdjustableException(invoiceId);
@@ -82,7 +82,7 @@ public class BillingInvoiceAdjustmentService {
     public InvoiceAdjustmentEntity approve(UUID invoiceId, UUID adjustmentId) {
         UUID tenantId = TenantContext.requireTenantId();
         invoiceRepository
-                .findByTenantIdAndId(tenantId, invoiceId)
+                .findByTenantIdAndIdForUpdate(tenantId, invoiceId)
                 .orElseThrow(() -> new UnknownInvoiceException(invoiceId));
         InvoiceAdjustmentEntity adjustment = adjustmentRepository
                 .findByTenantIdAndId(tenantId, adjustmentId)

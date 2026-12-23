@@ -264,4 +264,4 @@ GitHub Actions workflow runs backend tests against Postgres 16 service (`CI_USE_
 ## Notes
 
 - Local tests use embedded PostgreSQL (Zonky), not Docker Compose.
-- RLS policies are applied in migrations; integration tests connect as `postgres` superuser (RLS bypass). Dedicated `aquasense_app` role tests remain a follow-up.
+- RLS policies are applied in migrations; default integration tests connect as `aquasense_app` with Flyway on `postgres`. Set `AQUASENSE_TEST_USE_POSTGRES_SUPERUSER=true` to restore superuser bypass. `OrganizationRowLevelSecurityIntegrationTest` still adds direct JDBC RLS coverage.

@@ -12,7 +12,7 @@ class ProductionSecurityStartupValidatorTest {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("prod", "oidc");
         ProductionSecurityStartupValidator validator =
-                new ProductionSecurityStartupValidator(environment, true);
+                new ProductionSecurityStartupValidator(environment, true, "aquasense_app", "aquasense_flyway");
 
         assertThatThrownBy(validator::validateProductionSecurity)
                 .isInstanceOf(IllegalStateException.class)
@@ -24,10 +24,22 @@ class ProductionSecurityStartupValidatorTest {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("prod");
         ProductionSecurityStartupValidator validator =
-                new ProductionSecurityStartupValidator(environment, false);
+                new ProductionSecurityStartupValidator(environment, false, "aquasense_app", "aquasense_flyway");
 
         assertThatThrownBy(validator::validateProductionSecurity)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("oidc");
+    }
+
+    @Test
+    void rejectsProdWhenFlywaySharesRuntimeDatabaseUser() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod", "oidc");
+        ProductionSecurityStartupValidator validator =
+                new ProductionSecurityStartupValidator(environment, false, "aquasense_app", "aquasense_app");
+
+        assertThatThrownBy(validator::validateProductionSecurity)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Flyway migration user");
     }
 }

@@ -1,0 +1,5 @@
+# Integration tests use the restricted application DB role; Flyway runs as the superuser.
+spring:
+  flyway:
+    user: ${AQUASENSE_TEST_FLYWAY_USER:postgres}
+    password: ${AQUASENSE_TEST_FLYWAY_PASSWORD:}

@@ -213,9 +213,23 @@ public class FinancialLedgerService {
         entry.setEffectiveAt(effectiveAt != null ? effectiveAt : Instant.now());
         try {
             ledgerEntryRepository.save(entry);
-        } catch (DataIntegrityViolationException ignored) {
-            // concurrent duplicate source entry
+        } catch (DataIntegrityViolationException ex) {
+            if (!isDuplicateLedgerSourceEntry(ex)) {
+                throw ex;
+            }
         }
+    }
+
+    private static boolean isDuplicateLedgerSourceEntry(DataIntegrityViolationException ex) {
+        Throwable current = ex;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && message.contains("uq_financial_ledger_source_entry")) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private ZoneId resolveZone(UUID tenantId) {

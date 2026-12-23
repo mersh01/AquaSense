@@ -57,6 +57,10 @@ aquasense:
   security:
     dev-users:
       enabled: false
+    rate-limit:
+      enabled: true
+      payment-callback-max-per-minute: 120
+      telemetry-ingest-max-per-minute: 600
 
 springdoc:
   api-docs:

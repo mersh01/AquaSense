@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -27,6 +28,7 @@ public class BillingBulkIssuanceJobService {
     public static final int DEFAULT_MAX_CONNECTIONS = 500;
     public static final int MAX_PAGE_SIZE = 100;
     public static final int MAX_CONNECTIONS_CAP = 2000;
+    static final Duration STALE_RUNNING_JOB_THRESHOLD = Duration.ofMinutes(30);
 
     private final BillingBulkIssuanceJobRepository jobRepository;
     private final BillingBulkIssuanceJobResultRepository resultRepository;
@@ -82,8 +84,24 @@ public class BillingBulkIssuanceJobService {
     }
 
     public void runJob(UUID jobId, LocalDate issueDate, LocalDate dueDate, boolean propagateFailures) {
-        BillingBulkIssuanceJobEntity job = claimPendingJob(jobId);
+        executeJob(jobId, issueDate, dueDate, propagateFailures, false);
+    }
+
+    public void resumeJob(UUID jobId, LocalDate issueDate, LocalDate dueDate, boolean propagateFailures) {
+        executeJob(jobId, issueDate, dueDate, propagateFailures, true);
+    }
+
+    private void executeJob(
+            UUID jobId,
+            LocalDate issueDate,
+            LocalDate dueDate,
+            boolean propagateFailures,
+            boolean resumeOnly) {
+        BillingBulkIssuanceJobEntity job = claimRunnableJob(jobId, resumeOnly);
         if (job == null) {
+            if (resumeOnly) {
+                throw new BulkIssuanceJobNotResumableException(jobId);
+            }
             return;
         }
         try {
@@ -116,28 +134,37 @@ public class BillingBulkIssuanceJobService {
 
     private void runAllPages(BillingBulkIssuanceJobEntity job, LocalDate issueDate, LocalDate dueDate) {
         UUID jobId = job.getId();
-        int page = 0;
-        int totalPages = 1;
-        int remaining = job.getMaxConnections();
+        int page = job.getNextPageIndex();
+        int totalPages = Math.max(job.getTotalConnectionPages() != null ? job.getTotalConnectionPages() : 1, page + 1);
+        int remaining = job.getMaxConnections() - job.getConnectionsProcessed();
         while (page < totalPages && remaining > 0) {
+            int currentPage = page;
             BillingBulkInvoiceIssueService.BulkIssueReport report = bulkInvoiceIssueService.bulkIssue(
                     job.getTariffPlanId(), job.getBillingPeriodId(), issueDate, dueDate,
-                    PageRequest.of(page, job.getPageSize(), Sort.by("id")), remaining);
+                    PageRequest.of(currentPage, job.getPageSize(), Sort.by("id")), remaining);
             totalPages = report.totalPages();
             transactions.executeWithoutResult(() -> {
-                persistPageResults(jobId, job.getTenantId(), report);
-                incrementJobCounters(jobId, report);
+                PagePersistSummary summary = persistPageResults(jobId, job.getTenantId(), report);
+                incrementJobCounters(jobId, report.totalPages(), currentPage + 1, summary);
             });
             remaining -= report.results().size();
             page++;
         }
     }
 
-    private void persistPageResults(
+    private PagePersistSummary persistPageResults(
             UUID jobId,
             UUID tenantId,
             BillingBulkInvoiceIssueService.BulkIssueReport report) {
+        int connections = 0;
+        int issued = 0;
+        int skipped = 0;
+        int failed = 0;
         for (BillingBulkInvoiceIssueService.BulkIssueConnectionResult row : report.results()) {
+            if (resultRepository.existsByTenantIdAndJobIdAndServiceConnectionId(
+                    tenantId, jobId, row.serviceConnectionId())) {
+                continue;
+            }
             BillingBulkIssuanceJobResultEntity entity = new BillingBulkIssuanceJobResultEntity();
             entity.setTenantId(tenantId);
             entity.setJobId(jobId);
@@ -147,31 +174,57 @@ public class BillingBulkIssuanceJobService {
             entity.setInvoiceId(row.invoiceId());
             entity.setInvoiceNumber(row.invoiceNumber());
             resultRepository.save(entity);
+            connections++;
+            switch (row.status()) {
+                case BillingBulkInvoiceIssueService.RESULT_ISSUED -> issued++;
+                case BillingBulkInvoiceIssueService.RESULT_SKIPPED -> skipped++;
+                case BillingBulkInvoiceIssueService.RESULT_FAILED -> failed++;
+                default -> {
+                }
+            }
         }
+        return new PagePersistSummary(connections, issued, skipped, failed);
     }
 
-    private void incrementJobCounters(UUID jobId, BillingBulkInvoiceIssueService.BulkIssueReport report) {
+    private void incrementJobCounters(
+            UUID jobId, int totalPages, int nextPageIndex, PagePersistSummary summary) {
         BillingBulkIssuanceJobEntity job = requireJob(jobId);
-        job.setTotalConnectionPages(report.totalPages());
-        job.setConnectionsProcessed(job.getConnectionsProcessed() + report.results().size());
-        job.setIssuedCount(job.getIssuedCount() + report.issuedCount());
-        job.setSkippedCount(job.getSkippedCount() + report.skippedCount());
-        job.setFailedCount(job.getFailedCount() + report.failedCount());
+        job.setTotalConnectionPages(totalPages);
+        job.setConnectionsProcessed(job.getConnectionsProcessed() + summary.connections());
+        job.setIssuedCount(job.getIssuedCount() + summary.issued());
+        job.setSkippedCount(job.getSkippedCount() + summary.skipped());
+        job.setFailedCount(job.getFailedCount() + summary.failed());
+        job.setNextPageIndex(nextPageIndex);
         jobRepository.save(job);
     }
 
-    private BillingBulkIssuanceJobEntity claimPendingJob(UUID jobId) {
+    private BillingBulkIssuanceJobEntity claimRunnableJob(UUID jobId, boolean resumeOnly) {
         return transactions.execute(() -> {
             BillingBulkIssuanceJobEntity job = jobRepository
                     .findForUpdateByTenantIdAndId(TenantContext.requireTenantId(), jobId)
                     .orElseThrow(() -> new UnknownBulkIssuanceJobException(jobId));
-            if (!STATUS_PENDING.equals(job.getStatus())) {
-                return null;
+            if (STATUS_PENDING.equals(job.getStatus())) {
+                job.setStatus(STATUS_RUNNING);
+                job.setStartedAt(Instant.now());
+                job.setLastError(null);
+                return job;
             }
-            job.setStatus(STATUS_RUNNING);
-            job.setStartedAt(Instant.now());
-            return job;
+            if (resumeOnly && STATUS_RUNNING.equals(job.getStatus()) && isStale(job)) {
+                job.setStartedAt(Instant.now());
+                job.setLastError(null);
+                return job;
+            }
+            return null;
         });
+    }
+
+    private record PagePersistSummary(int connections, int issued, int skipped, int failed) {}
+
+    private static boolean isStale(BillingBulkIssuanceJobEntity job) {
+        if (job.getStartedAt() == null) {
+            return true;
+        }
+        return job.getStartedAt().isBefore(Instant.now().minus(STALE_RUNNING_JOB_THRESHOLD));
     }
 
     private void markCompleted(UUID jobId) {

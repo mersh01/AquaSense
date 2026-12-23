@@ -2,6 +2,7 @@ package com.aquasense.billing.api;
 
 import com.aquasense.billing.application.BillingBulkIssuanceJobAsyncExecutor;
 import com.aquasense.billing.application.BillingBulkIssuanceJobService;
+import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.billing.infrastructure.BillingBulkIssuanceJobEntity;
 import com.aquasense.billing.infrastructure.BillingBulkIssuanceJobResultEntity;
 import jakarta.validation.Valid;
@@ -68,6 +69,20 @@ public class BillingBulkIssuanceJobController {
         return BulkIssuanceJobResponse.from(jobService.get(jobId));
     }
 
+    @PostMapping("/{jobId}/resume")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.issue')")
+    BulkIssuanceJobResponse resume(
+            @PathVariable UUID jobId, @Valid @RequestBody(required = false) ResumeBulkIssuanceJobRequest request) {
+        LocalDate issueDate = request != null ? request.issueDate() : null;
+        LocalDate dueDate = request != null ? request.dueDate() : null;
+        if (request != null && Boolean.TRUE.equals(request.asyncJob())) {
+            asyncExecutor.resumeJob(TenantContext.requireTenantId(), jobId, issueDate, dueDate);
+            return BulkIssuanceJobResponse.from(jobService.get(jobId));
+        }
+        jobService.resumeJob(jobId, issueDate, dueDate, true);
+        return BulkIssuanceJobResponse.from(jobService.get(jobId));
+    }
+
     @GetMapping("/{jobId}/results")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.read')")
     PagedBulkIssuanceJobResultsResponse results(
@@ -88,6 +103,8 @@ public class BillingBulkIssuanceJobController {
             LocalDate issueDate,
             LocalDate dueDate,
             Boolean asyncJob) {}
+
+    public record ResumeBulkIssuanceJobRequest(LocalDate issueDate, LocalDate dueDate, Boolean asyncJob) {}
 
     public record BulkIssuanceJobResponse(
             UUID id,

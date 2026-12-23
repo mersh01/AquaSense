@@ -16,6 +16,7 @@ import com.aquasense.billing.application.InvalidTariffException;
 import com.aquasense.billing.application.RebillReferenceAlreadyUsedException;
 import com.aquasense.billing.application.TariffNotEffectiveException;
 import com.aquasense.billing.application.UnknownBillingDeviceException;
+import com.aquasense.billing.application.BulkIssuanceJobNotResumableException;
 import com.aquasense.billing.application.UnknownBulkIssuanceJobException;
 import com.aquasense.device.api.NoActiveMeterOnConnectionException;
 import com.aquasense.device.api.UnknownServiceConnectionException;
@@ -73,7 +74,8 @@ public class BillingApiExceptionHandler {
         InvoiceAlreadyCancelledException.class,
         InvoiceHasPaymentsException.class,
         RebillReferenceAlreadyUsedException.class,
-        InvoiceAdjustmentNotPendingException.class
+        InvoiceAdjustmentNotPendingException.class,
+        BulkIssuanceJobNotResumableException.class
     })
     ResponseEntity<ProblemDetail> handleConflict(RuntimeException ex, HttpServletRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

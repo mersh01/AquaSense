@@ -13,12 +13,18 @@ public class ProductionSecurityStartupValidator {
 
     private final Environment environment;
     private final boolean devUsersEnabled;
+    private final String datasourceUsername;
+    private final String flywayUsername;
 
     public ProductionSecurityStartupValidator(
             Environment environment,
-            @Value("${aquasense.security.dev-users.enabled:false}") boolean devUsersEnabled) {
+            @Value("${aquasense.security.dev-users.enabled:false}") boolean devUsersEnabled,
+            @Value("${spring.datasource.username}") String datasourceUsername,
+            @Value("${spring.flyway.user:}") String flywayUsername) {
         this.environment = environment;
         this.devUsersEnabled = devUsersEnabled;
+        this.datasourceUsername = datasourceUsername;
+        this.flywayUsername = flywayUsername;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -32,6 +38,13 @@ public class ProductionSecurityStartupValidator {
         }
         if (!Arrays.asList(environment.getActiveProfiles()).contains("oidc")) {
             throw new IllegalStateException("Production deployments must activate the oidc Spring profile");
+        }
+        if (flywayUsername == null
+                || flywayUsername.isBlank()
+                || flywayUsername.equals(datasourceUsername)) {
+            throw new IllegalStateException(
+                    "Production requires a dedicated Flyway migration user distinct from the runtime datasource user"
+                            + " (set AQUASENSE_FLYWAY_USER)");
         }
     }
 

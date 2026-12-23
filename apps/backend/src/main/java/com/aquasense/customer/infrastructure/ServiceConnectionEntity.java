@@ -196,4 +196,8 @@ public class ServiceConnectionEntity {
     public void setInstalledAt(Instant installedAt) {
         this.installedAt = installedAt;
     }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
 }

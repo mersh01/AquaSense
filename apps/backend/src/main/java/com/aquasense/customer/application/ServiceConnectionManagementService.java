@@ -158,7 +158,6 @@ public class ServiceConnectionManagementService {
         entity.setServiceType(serviceType);
         entity.setStatus(STATUS_ACTIVE);
         entity.setServiceAddress(serviceAddress);
-        entity.setInstalledAt(java.time.Instant.now());
         ServiceConnectionEntity saved = connectionRepository.save(entity);
         assignmentService.recordInitialOrganizationAssignment(saved);
         recordStatusChange(tenantId, saved.getId(), null, STATUS_ACTIVE, userId, "Connection registered");

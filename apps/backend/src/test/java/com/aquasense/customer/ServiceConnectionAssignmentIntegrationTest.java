@@ -18,6 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,6 +85,7 @@ class ServiceConnectionAssignmentIntegrationTest extends PostgresIntegrationTest
         UUID customerId = registerCustomer("CUS-ASN-1", "Assign Corp");
         UUID accountId = defaultAccountId(customerId, "CUS-ASN-1");
         UUID connectionId = registerConnection(customerId, accountId, "CONN-ASN-1", northOrgUnitId);
+        Instant snapshotAfterTransfer = Instant.parse("2028-01-01T00:00:00Z");
 
         mockMvc.perform(post("/api/v1/service-connections/{id}/organization-transfers", connectionId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -123,27 +125,30 @@ class ServiceConnectionAssignmentIntegrationTest extends PostgresIntegrationTest
         assertThat(history.get(0).get("effectiveUntil").asText()).isEqualTo("2027-01-01T00:00:00Z");
         assertThat(history.get(1).get("organizationUnitId").asText()).isEqualTo(southOrgUnitId.toString());
 
-        JsonNode beforeTransfer = objectMapper.readTree(mockMvc.perform(
-                                get("/api/v1/service-connections/{id}/assignments/at", connectionId)
-                                        .param("effectiveAt", "2026-12-20T00:00:00Z")
-                                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
-                                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
-                        .andExpect(status().isOk())
-                        .andReturn()
-                        .getResponse()
-                        .getContentAsString());
-        assertThat(beforeTransfer.get("organizationUnitId").asText()).isEqualTo(northOrgUnitId.toString());
+        Instant snapshotBeforeTransfer =
+                Instant.parse(history.get(0).get("effectiveFrom").asText()).plusSeconds(60);
 
-        JsonNode afterTransfer = objectMapper.readTree(mockMvc.perform(
+        JsonNode beforeSnapshot = objectMapper.readTree(mockMvc.perform(
                                 get("/api/v1/service-connections/{id}/assignments/at", connectionId)
-                                        .param("effectiveAt", "2028-01-01T00:00:00Z")
+                                        .param("effectiveAt", snapshotBeforeTransfer.toString())
                                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
                         .andExpect(status().isOk())
                         .andReturn()
                         .getResponse()
                         .getContentAsString());
-        assertThat(afterTransfer.get("organizationUnitId").asText()).isEqualTo(southOrgUnitId.toString());
+        assertThat(beforeSnapshot.get("organizationUnitId").asText()).isEqualTo(northOrgUnitId.toString());
+
+        JsonNode afterSnapshot = objectMapper.readTree(mockMvc.perform(
+                                get("/api/v1/service-connections/{id}/assignments/at", connectionId)
+                                        .param("effectiveAt", snapshotAfterTransfer.toString())
+                                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString());
+        assertThat(afterSnapshot.get("organizationUnitId").asText()).isEqualTo(southOrgUnitId.toString());
     }
 
     @Test

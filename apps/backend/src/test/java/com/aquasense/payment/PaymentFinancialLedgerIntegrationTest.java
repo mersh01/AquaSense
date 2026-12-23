@@ -18,6 +18,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -111,9 +113,10 @@ class PaymentFinancialLedgerIntegrationTest extends PostgresIntegrationTest {
         assertThat(objectMapper.readTree(ledger.getResponse().getContentAsString()).get("totalElements").asLong())
                 .isGreaterThanOrEqualTo(2);
 
+        String asOfDate = LocalDate.now(ZoneOffset.UTC).plusDays(1).toString();
         MvcResult reconciliation = mockMvc.perform(get("/api/v1/payments/ledger/reconciliation")
                         .queryParam("customerId", customerId.toString())
-                        .queryParam("asOfDate", "2026-12-20")
+                        .queryParam("asOfDate", asOfDate)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
                 .andExpect(status().isOk())

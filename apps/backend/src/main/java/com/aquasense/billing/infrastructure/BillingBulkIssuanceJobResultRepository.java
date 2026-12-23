@@ -11,4 +11,6 @@ public interface BillingBulkIssuanceJobResultRepository
 
     Page<BillingBulkIssuanceJobResultEntity> findByTenantIdAndJobIdOrderByServiceConnectionIdAsc(
             UUID tenantId, UUID jobId, Pageable pageable);
+
+    boolean existsByTenantIdAndJobIdAndServiceConnectionId(UUID tenantId, UUID jobId, UUID serviceConnectionId);
 }

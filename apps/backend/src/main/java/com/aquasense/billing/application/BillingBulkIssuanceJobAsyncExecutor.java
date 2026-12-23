@@ -26,4 +26,15 @@ public class BillingBulkIssuanceJobAsyncExecutor {
             previousTenant.ifPresentOrElse(TenantContext::setTenantId, TenantContext::clear);
         }
     }
+
+    @Async
+    public void resumeJob(UUID tenantId, UUID jobId, LocalDate issueDate, LocalDate dueDate) {
+        var previousTenant = TenantContext.getTenantId();
+        try {
+            TenantContext.setTenantId(tenantId);
+            jobService.resumeJob(jobId, issueDate, dueDate, false);
+        } finally {
+            previousTenant.ifPresentOrElse(TenantContext::setTenantId, TenantContext::clear);
+        }
+    }
 }

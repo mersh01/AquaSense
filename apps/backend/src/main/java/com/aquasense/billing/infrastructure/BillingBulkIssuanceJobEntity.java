@@ -49,6 +49,9 @@ public class BillingBulkIssuanceJobEntity {
     @Column(name = "total_connection_pages")
     private Integer totalConnectionPages;
 
+    @Column(name = "next_page_index", nullable = false)
+    private int nextPageIndex;
+
     @Column(name = "last_error", length = 500)
     private String lastError;
 
@@ -151,6 +154,14 @@ public class BillingBulkIssuanceJobEntity {
 
     public void setTotalConnectionPages(Integer totalConnectionPages) {
         this.totalConnectionPages = totalConnectionPages;
+    }
+
+    public int getNextPageIndex() {
+        return nextPageIndex;
+    }
+
+    public void setNextPageIndex(int nextPageIndex) {
+        this.nextPageIndex = nextPageIndex;
     }
 
     public String getLastError() {

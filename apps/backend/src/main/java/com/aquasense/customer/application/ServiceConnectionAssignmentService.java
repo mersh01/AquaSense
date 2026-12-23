@@ -59,8 +59,11 @@ public class ServiceConnectionAssignmentService {
         period.setTenantId(connection.getTenantId());
         period.setConnectionId(connection.getId());
         period.setOrganizationUnitId(connection.getOrganizationUnitId());
-        period.setEffectiveFrom(
-                connection.getInstalledAt() != null ? connection.getInstalledAt() : Instant.now());
+        Instant assignmentStart = connection.getInstalledAt();
+        if (assignmentStart == null) {
+            assignmentStart = connection.getCreatedAt() != null ? connection.getCreatedAt() : Instant.now();
+        }
+        period.setEffectiveFrom(assignmentStart);
         organizationAssignmentHistoryRepository.save(period);
     }
 
