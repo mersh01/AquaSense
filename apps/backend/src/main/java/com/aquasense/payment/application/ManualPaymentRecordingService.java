@@ -106,6 +106,8 @@ public class ManualPaymentRecordingService {
             throw new DuplicatePaymentReferenceException(command.providerReference());
         }
 
+        paymentTransactionRepository.findByTenantIdAndIdForUpdate(tenantId, payment.getId());
+
         List<PaymentAllocationEntity> savedAllocations = new ArrayList<>();
         List<AllocationCommand> sortedAllocations = command.allocations().stream()
                 .sorted(Comparator.comparing(AllocationCommand::invoiceId))

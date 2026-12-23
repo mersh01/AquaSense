@@ -201,6 +201,10 @@ public class PaymentRefundService {
     }
 
     private void applyCompletedRefund(UUID tenantId, PaymentTransactionEntity payment, PaymentRefundEntity refund) {
+        paymentTransactionRepository
+                .findByTenantIdAndIdForUpdate(tenantId, payment.getId())
+                .orElseThrow(() -> new UnknownPaymentTransactionException(payment.getId()));
+
         List<PaymentRefundAllocationEntity> allocationRows =
                 paymentRefundAllocationRepository.findByTenantIdAndPaymentRefundIdOrderByCreatedAtAsc(
                         tenantId, refund.getId());
