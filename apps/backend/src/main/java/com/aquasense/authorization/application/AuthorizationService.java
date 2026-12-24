@@ -1,6 +1,7 @@
 package com.aquasense.authorization.application;
 
 import com.aquasense.authorization.api.AuthorizationApi;
+import com.aquasense.authorization.api.RoleAssignmentCommandApi;
 import com.aquasense.authorization.infrastructure.PermissionEntity;
 import com.aquasense.authorization.infrastructure.PermissionRepository;
 import com.aquasense.authorization.infrastructure.RoleEntity;
@@ -23,7 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
-public class AuthorizationService implements AuthorizationApi {
+public class AuthorizationService implements AuthorizationApi, RoleAssignmentCommandApi {
 
     public static final String ROLE_TENANT_MEMBER = "TENANT_MEMBER";
     public static final String ROLE_TENANT_ADMIN = "TENANT_ADMIN";
@@ -377,6 +378,25 @@ public class AuthorizationService implements AuthorizationApi {
                         .getCode())
                 .sorted()
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public UUID assignRole(
+            UUID tenantId,
+            UUID userId,
+            UUID roleId,
+            String accessScope,
+            UUID organizationUnitId,
+            UUID assignedBy) {
+        return assignRole(tenantId, userId, roleId, accessScope, organizationUnitId, null, null, null, null, assignedBy)
+                .getId();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void assertCanAssignRole(UUID tenantId, UUID actingUserId, UUID roleId) {
+        assertActingUserCanDelegatePermissions(tenantId, actingUserId, listRolePermissionCodes(tenantId, roleId));
     }
 
     @Transactional

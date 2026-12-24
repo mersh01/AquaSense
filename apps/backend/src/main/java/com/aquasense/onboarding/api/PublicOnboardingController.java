@@ -2,6 +2,7 @@ package com.aquasense.onboarding.api;
 
 import com.aquasense.onboarding.application.CustomerRegistrationService;
 import com.aquasense.onboarding.application.OtpChallengeService;
+import com.aquasense.onboarding.application.StaffInvitationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -21,9 +22,12 @@ import java.util.UUID;
 public class PublicOnboardingController {
 
     private final CustomerRegistrationService registration;
+    private final StaffInvitationService staffInvitations;
 
-    public PublicOnboardingController(CustomerRegistrationService registration) {
+    public PublicOnboardingController(
+            CustomerRegistrationService registration, StaffInvitationService staffInvitations) {
         this.registration = registration;
+        this.staffInvitations = staffInvitations;
     }
 
     @GetMapping("/utilities")
@@ -82,6 +86,30 @@ public class PublicOnboardingController {
         registration.resetPassword(body.phone(), body.code(), body.challengeId(), body.newPassword());
     }
 
+    @PostMapping("/staff-invite/preview")
+    StaffInvitationService.InvitePreview staffInvitePreview(@RequestBody StaffInviteTokenRequest body) {
+        return staffInvitations.preview(body.tenantId(), body.token());
+    }
+
+    @PostMapping("/staff-invite/start")
+    ChallengeResponse staffInviteStart(@RequestBody StaffInviteStartRequest body, HttpServletRequest request) {
+        var issued = staffInvitations.startAcceptance(body.tenantId(), body.token(), body.phone(), clientKey(request));
+        return new ChallengeResponse(issued.challengeId());
+    }
+
+    @PostMapping("/staff-invite/verify-phone")
+    ContinuationResponse staffInviteVerify(@RequestBody StaffInviteVerifyRequest body) {
+        String continuation =
+                staffInvitations.verifyAcceptancePhone(body.tenantId(), body.challengeId(), body.phone(), body.code());
+        return new ContinuationResponse(continuation);
+    }
+
+    @PostMapping("/staff-invite/complete")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void staffInviteComplete(@RequestBody StaffInviteCompleteRequest body) {
+        staffInvitations.completeAcceptance(body.tenantId(), body.continuation(), body.password(), body.email());
+    }
+
     private static String clientKey(HttpServletRequest request) {
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank()) {
@@ -120,4 +148,15 @@ public class PublicOnboardingController {
 
     public record ResetCompleteRequest(
             @NotBlank String phone, @NotBlank String code, @NotNull UUID challengeId, @NotBlank String newPassword) {}
+
+    public record StaffInviteTokenRequest(@NotNull UUID tenantId, @NotBlank String token) {}
+
+    public record StaffInviteStartRequest(
+            @NotNull UUID tenantId, @NotBlank String token, @NotBlank String phone) {}
+
+    public record StaffInviteVerifyRequest(
+            @NotNull UUID tenantId, @NotNull UUID challengeId, @NotBlank String phone, @NotBlank String code) {}
+
+    public record StaffInviteCompleteRequest(
+            @NotNull UUID tenantId, @NotBlank String continuation, @NotBlank String password, String email) {}
 }

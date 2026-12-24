@@ -63,6 +63,9 @@ aquasense:
     otp:
       ttl-minutes: 10
       code-length: 6
+    staff-invite:
+      ttl-days: 7
+      link-base-url: ${AQUASENSE_STAFF_INVITE_LINK_BASE_URL:http://localhost:3000/invite}
     keycloak:
       admin:
         enabled: false

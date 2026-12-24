@@ -34,4 +34,15 @@ Production requires a real `SmsSender` implementation. **Provider not selected y
 
 ## Staff invitations
 
-Permissions: `identity.staff.invite`, `identity.staff.manage` (on `TENANT_ADMIN`). Schema: `staff_invitations`. Tenant-scoped staff invite HTTP APIs are the next slice on this branch (DB + permissions included).
+Permissions: `identity.staff.invite`, `identity.staff.manage` (granted to `TENANT_ADMIN`).
+
+**Tenant APIs** (`X-Tenant-ID` + auth):
+
+- `GET /api/v1/staff-invitations`
+- `POST /api/v1/staff-invitations` — SMS contains invite link `{link-base-url}?tenantId=…&token=…`
+- `POST /api/v1/staff-invitations/{id}/resend`
+- `POST /api/v1/staff-invitations/{id}/revoke`
+
+**Public accept** (`/api/v1/public/onboarding/staff-invite/*`): preview → SMS OTP → password → tenant membership + role assignment.
+
+Config: `aquasense.onboarding.staff-invite.link-base-url` / `AQUASENSE_STAFF_INVITE_LINK_BASE_URL`.

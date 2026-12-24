@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -24,6 +25,23 @@ public class TenantMembershipService implements TenantMembershipApi, TenantMembe
     @Transactional
     public void grantWithInitialRole(UUID tenantId, UUID userId, String initialRoleCode) {
         grantMembership(tenantId, userId, initialRoleCode);
+    }
+
+    @Override
+    @Transactional
+    public void ensureActiveMembership(UUID tenantId, UUID userId) {
+        tenantDatabaseSynchronization.setLocalTenant(tenantId);
+        Optional<TenantMembershipEntity> existing = membershipRepository.findByTenantIdAndUserId(tenantId, userId);
+        if (existing.isPresent()) {
+            TenantMembershipEntity membership = existing.get();
+            if (STATUS_ACTIVE.equals(membership.getStatus())) {
+                return;
+            }
+            membership.setStatus(STATUS_ACTIVE);
+            membershipRepository.save(membership);
+            return;
+        }
+        grantMembership(tenantId, userId, null);
     }
 
     public static final String STATUS_ACTIVE = "ACTIVE";
