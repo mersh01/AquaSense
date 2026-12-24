@@ -82,6 +82,8 @@ public class AuthorizationService implements AuthorizationApi {
             "role.read",
             "role.manage",
             "tenant.membership.manage",
+            "identity.staff.invite",
+            "identity.staff.manage",
             "customer.read",
             "customer.create",
             "customer.update",

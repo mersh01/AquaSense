@@ -1,6 +1,7 @@
 package com.aquasense.identity.application;
 
 import com.aquasense.identity.api.TenantMembershipApi;
+import com.aquasense.identity.api.TenantMembershipCommandApi;
 import com.aquasense.identity.infrastructure.TenantMembershipEntity;
 import com.aquasense.identity.infrastructure.TenantMembershipRepository;
 import com.aquasense.identity.infrastructure.UserEntity;
@@ -17,7 +18,13 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
-public class TenantMembershipService implements TenantMembershipApi {
+public class TenantMembershipService implements TenantMembershipApi, TenantMembershipCommandApi {
+
+    @Override
+    @Transactional
+    public void grantWithInitialRole(UUID tenantId, UUID userId, String initialRoleCode) {
+        grantMembership(tenantId, userId, initialRoleCode);
+    }
 
     public static final String STATUS_ACTIVE = "ACTIVE";
     public static final String STATUS_REVOKED = "REVOKED";

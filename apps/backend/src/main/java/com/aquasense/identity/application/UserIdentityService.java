@@ -66,6 +66,10 @@ public class UserIdentityService implements UserIdentityApi {
             return getByIdentityProviderId(subject);
         });
         applyClaims(user, jwt);
+        if ((user.getPhoneE164() == null || user.getPhoneVerifiedAt() == null) && !user.isPhoneVerificationRequired()) {
+            user.setPhoneVerificationRequired(true);
+            userRepository.save(user);
+        }
         return user;
     }
 

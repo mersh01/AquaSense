@@ -29,6 +29,15 @@ public class UserEntity {
     @Column(length = 30)
     private String phone;
 
+    @Column(name = "phone_e164", length = 20)
+    private String phoneE164;
+
+    @Column(name = "phone_verified_at")
+    private Instant phoneVerifiedAt;
+
+    @Column(name = "phone_verification_required", nullable = false)
+    private boolean phoneVerificationRequired = false;
+
     @Column(nullable = false, length = 30)
     private String status;
 
@@ -87,6 +96,30 @@ public class UserEntity {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public String getPhoneE164() {
+        return phoneE164;
+    }
+
+    public void setPhoneE164(String phoneE164) {
+        this.phoneE164 = phoneE164;
+    }
+
+    public Instant getPhoneVerifiedAt() {
+        return phoneVerifiedAt;
+    }
+
+    public void setPhoneVerifiedAt(Instant phoneVerifiedAt) {
+        this.phoneVerifiedAt = phoneVerifiedAt;
+    }
+
+    public boolean isPhoneVerificationRequired() {
+        return phoneVerificationRequired;
+    }
+
+    public void setPhoneVerificationRequired(boolean phoneVerificationRequired) {
+        this.phoneVerificationRequired = phoneVerificationRequired;
     }
 
     public String getStatus() {

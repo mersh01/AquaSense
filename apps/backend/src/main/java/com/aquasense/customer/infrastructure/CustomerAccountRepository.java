@@ -13,4 +13,6 @@ public interface CustomerAccountRepository extends JpaRepository<CustomerAccount
     Optional<CustomerAccountEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
     boolean existsByTenantIdAndAccountNumber(UUID tenantId, String accountNumber);
+
+    Optional<CustomerAccountEntity> findByTenantIdAndAccountNumber(UUID tenantId, String accountNumber);
 }
