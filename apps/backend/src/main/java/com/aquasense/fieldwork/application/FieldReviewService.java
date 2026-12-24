@@ -7,8 +7,11 @@ import com.aquasense.fieldwork.api.FieldSubmission;
 import com.aquasense.fieldwork.infrastructure.FieldReview;
 import com.aquasense.fieldwork.infrastructure.FieldReviewRepository;
 import com.aquasense.file.api.FieldPhotoApi;
+import com.aquasense.inventory.api.CustomerMaterialRegistrationApi;
 import com.aquasense.inventory.api.FieldStockApi;
+import com.aquasense.inventory.api.InventoryItemLookupApi;
 import com.aquasense.maintenance.api.AssignedWorkApi;
+import com.aquasense.maintenance.api.MaintenanceWorkOrderEvidenceQueryApi;
 import com.aquasense.maintenance.api.WorkReviewApi;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -41,10 +44,16 @@ public class FieldReviewService {
     private final MeterFieldOperations meters;
     private final AuditRecordingApi audit;
     private final ObjectMapper mapper;
+    private final CustomerMaterialRegistrationApi customerMaterialRegistration;
+    private final MaintenanceWorkOrderEvidenceQueryApi workOrderEvidenceQuery;
+    private final InventoryItemLookupApi inventoryItemLookup;
 
     FieldReviewService(FieldReviewRepository reviews, WorkReviewApi orders, AssignedWorkApi assignments,
                        ServiceConnectionQueryApi connections, FieldPhotoApi photos, FieldAccess access,
-                       MeterFieldOperations meters, AuditRecordingApi audit, ObjectMapper mapper) {
+                       MeterFieldOperations meters, AuditRecordingApi audit, ObjectMapper mapper,
+                       CustomerMaterialRegistrationApi customerMaterialRegistration,
+                       MaintenanceWorkOrderEvidenceQueryApi workOrderEvidenceQuery,
+                       InventoryItemLookupApi inventoryItemLookup) {
         this.reviews = reviews;
         this.orders = orders;
         this.assignments = assignments;
@@ -54,6 +63,9 @@ public class FieldReviewService {
         this.meters = meters;
         this.audit = audit;
         this.mapper = mapper;
+        this.customerMaterialRegistration = customerMaterialRegistration;
+        this.workOrderEvidenceQuery = workOrderEvidenceQuery;
+        this.inventoryItemLookup = inventoryItemLookup;
     }
 
     public List<FieldStockApi.Meter> available(UUID id, String query) {
@@ -107,7 +119,7 @@ public class FieldReviewService {
         var ids = connections.listConnectionsForCustomer(tenant, customer).stream()
                 .map(ServiceConnectionQueryApi.CustomerConnectionRef::id).toList();
         return reviews.findByTenantIdAndCustomerIdAndServiceConnectionIdInOrderBySubmittedAtDesc(
-                tenant, customer, ids, PageRequest.of(page, size)).map(FieldReviewView::from);
+                tenant, customer, ids, PageRequest.of(page, size)).map(this::toCustomerView);
     }
 
     public FieldReviewView decide(UUID id, boolean approve, String reason) {
@@ -163,6 +175,29 @@ public class FieldReviewService {
         var result = meters.processApproved(review);
         orders.complete(orderId);
         review.processed(actor, result);
+        if (review.unitId() != null) {
+            customerMaterialRegistration.registerProcessedFieldMeter(
+                    access.tenant(),
+                    review.id(),
+                    review.workOrderId(),
+                    review.customerId(),
+                    review.serviceConnectionId(),
+                    review.unitId(),
+                    review.deviceId(),
+                    actor);
+        }
+        var partLines = workOrderEvidenceQuery.listPartsUsedOnWorkOrder(review.tenantId(), review.workOrderId()).stream()
+                .map(p -> new CustomerMaterialRegistrationApi.PartRegistrationLine(
+                        p.inventoryItemId(), p.quantity(), p.stockMovementId()))
+                .toList();
+        customerMaterialRegistration.registerPartsForProcessedFieldReview(
+                access.tenant(),
+                review.id(),
+                review.workOrderId(),
+                review.customerId(),
+                review.serviceConnectionId(),
+                actor,
+                partLines);
         return record(review, "FIELD_PROCESSED");
     }
 
@@ -177,10 +212,31 @@ public class FieldReviewService {
         return photos.open(ids[index]);
     }
 
+    private FieldReviewView toCustomerView(FieldReview review) {
+        var summaries = workOrderEvidenceQuery.listPartsUsedOnWorkOrder(review.tenantId(), review.workOrderId());
+        var labels = inventoryItemLookup.labelsForItems(
+                review.tenantId(),
+                summaries.stream()
+                        .map(MaintenanceWorkOrderEvidenceQueryApi.WorkOrderPartUsedSummary::inventoryItemId)
+                        .toList());
+        var parts = summaries.stream()
+                .map(p -> {
+                    var label = labels.get(p.inventoryItemId());
+                    return new FieldReviewView.PendingWorkPartView(
+                            p.inventoryItemId(),
+                            label != null ? label.itemCode() : null,
+                            label != null ? label.name() : null,
+                            p.quantity(),
+                            p.notes());
+                })
+                .toList();
+        return FieldReviewView.from(review, parts);
+    }
+
     private FieldReviewView record(FieldReview review, String action) {
         audit.recordTenantAction(access.tenant(), access.actor(), action, "FIELD_REVIEW", review.id(),
                 Map.of(), Map.of("order", review.workOrderId().toString(), "status", review.status()));
-        return FieldReviewView.from(review);
+        return toCustomerView(review);
     }
 
     private String fingerprint(FieldSubmission body) {

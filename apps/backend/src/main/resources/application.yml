@@ -54,6 +54,25 @@ aquasense:
     base-path: /api/v1
   cors:
     allowed-origins: ${AQUASENSE_CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  onboarding:
+    sms:
+      provider: fake
+      limits:
+        per-phone-per-day: 8
+        per-client-per-day: 40
+    otp:
+      ttl-minutes: 10
+      code-length: 6
+    staff-invite:
+      ttl-days: 7
+      link-base-url: ${AQUASENSE_STAFF_INVITE_LINK_BASE_URL:http://localhost:3000/invite}
+    keycloak:
+      admin:
+        enabled: false
+        base-url: ${AQUASENSE_OIDC_ISSUER_URI:http://localhost:8180/realms/aquasense}
+        client-id: aquasense-provisioning
+        client-secret: ${AQUASENSE_KEYCLOAK_PROVISIONING_SECRET:}
+        realm: aquasense
   security:
     dev-users:
       enabled: false

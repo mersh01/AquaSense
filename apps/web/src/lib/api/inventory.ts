@@ -1,5 +1,17 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { financialRequest } from "./financial";
-import { apiRequest, tenantFetch } from "./http";
+import { apiRequest, tenantRequest } from "./http";
+
+const decimalAccept = "application/vnd.aquasense.decimal+json, application/json;q=0.9";
+
+/** Invalidate list tables, sidebar options, and ID label lookups after inventory mutations. */
+export function invalidateInventoryQueries(client: QueryClient, tenantId: string) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: ["inventory", tenantId] }),
+    client.invalidateQueries({ queryKey: ["inventory-options", tenantId] }),
+    client.invalidateQueries({ queryKey: ["inventory-labels", tenantId] }),
+  ]);
+}
 
 export type InventoryItem = {
   id: string;
@@ -59,9 +71,9 @@ export async function updateInventoryItem(
     status?: string;
   },
 ): Promise<InventoryItem> {
-  const response = await tenantFetch(tenantId, `inventory/items/${itemId}`, {
+  return tenantRequest<InventoryItem>(tenantId, `inventory/items/${itemId}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: { Accept: decimalAccept },
     body: JSON.stringify({
       ...body,
       minimumStock:
@@ -70,10 +82,6 @@ export async function updateInventoryItem(
           : Number(body.minimumStock),
     }),
   });
-  if (!response.ok) {
-    throw new Error(`Failed to update inventory item (${response.status})`);
-  }
-  return response.json() as Promise<InventoryItem>;
 }
 
 export async function createInventoryItem(
@@ -87,9 +95,9 @@ export async function createInventoryItem(
     minimumStock?: string | number | null;
   },
 ): Promise<InventoryItem> {
-  const response = await tenantFetch(tenantId, "inventory/items", {
+  return tenantRequest<InventoryItem>(tenantId, "inventory/items", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { Accept: decimalAccept },
     body: JSON.stringify({
       ...body,
       minimumStock:
@@ -98,17 +106,18 @@ export async function createInventoryItem(
           : Number(body.minimumStock),
     }),
   });
-  if (!response.ok) {
-    throw new Error(`Failed to create inventory item (${response.status})`);
-  }
-  return response.json() as Promise<InventoryItem>;
 }
 
 export async function listSerialUnits(
   tenantId: string,
   page = 0,
   size = 20,
-  options?: { q?: string; status?: string },
+  options?: {
+    q?: string;
+    status?: string;
+    inventoryItemId?: string;
+    stockLocationId?: string;
+  },
 ): Promise<Paged<SerialUnit>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   if (options?.q?.trim()) {
@@ -117,11 +126,13 @@ export async function listSerialUnits(
   if (options?.status) {
     params.set("status", options.status);
   }
-  const response = await tenantFetch(tenantId, `inventory/serials?${params.toString()}`);
-  if (!response.ok) {
-    throw new Error(`Failed to load serial units (${response.status})`);
+  if (options?.inventoryItemId) {
+    params.set("inventoryItemId", options.inventoryItemId);
   }
-  return response.json() as Promise<Paged<SerialUnit>>;
+  if (options?.stockLocationId) {
+    params.set("stockLocationId", options.stockLocationId);
+  }
+  return tenantRequest<Paged<SerialUnit>>(tenantId, `inventory/serials?${params.toString()}`);
 }
 
 export async function listLowStockBalances(
@@ -137,7 +148,7 @@ export async function listStockBalances(
   tenantId: string,
   page = 0,
   size = 20,
-): Promise<Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string }>> {
+): Promise<Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string; quantityReserved?: string }>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   return financialRequest(tenantId, `inventory/balances?${params}`);
 }
@@ -150,11 +161,7 @@ export async function listStockLocations(
 ): Promise<Paged<StockLocation>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   if (q?.trim()) params.set("q", q.trim());
-  const response = await tenantFetch(tenantId, `inventory/locations?${params.toString()}`);
-  if (!response.ok) {
-    throw new Error(`Failed to load stock locations (${response.status})`);
-  }
-  return response.json() as Promise<Paged<StockLocation>>;
+  return tenantRequest<Paged<StockLocation>>(tenantId, `inventory/locations?${params.toString()}`);
 }
 
 export async function updateStockLocation(
@@ -162,30 +169,20 @@ export async function updateStockLocation(
   locationId: string,
   body: { name?: string; status?: string },
 ): Promise<StockLocation> {
-  const response = await tenantFetch(tenantId, `inventory/locations/${locationId}`, {
+  return tenantRequest<StockLocation>(tenantId, `inventory/locations/${locationId}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!response.ok) {
-    throw new Error(`Failed to update stock location (${response.status})`);
-  }
-  return response.json() as Promise<StockLocation>;
 }
 
 export async function createStockLocation(
   tenantId: string,
   body: { organizationUnitId: string; name: string; code: string },
 ): Promise<StockLocation> {
-  const response = await tenantFetch(tenantId, "inventory/locations", {
+  return tenantRequest<StockLocation>(tenantId, "inventory/locations", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!response.ok) {
-    throw new Error(`Failed to create stock location (${response.status})`);
-  }
-  return response.json() as Promise<StockLocation>;
 }
 
 export type StockMovement = {
@@ -268,15 +265,10 @@ export async function linkSerialUnitToDevice(
   issue = true,
 ): Promise<SerialUnit> {
   const path = `inventory/serials/${serialUnitId}/link-device${issue ? "" : "?issue=false"}`;
-  const response = await tenantFetch(tenantId, path, {
+  return tenantRequest<SerialUnit>(tenantId, path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ deviceId }),
   });
-  if (!response.ok) {
-    throw new Error(`Serial link failed (${response.status})`);
-  }
-  return response.json() as Promise<SerialUnit>;
 }
 
 /** Stock count creators are application user IDs, not identity-provider subjects. */
@@ -309,29 +301,20 @@ export async function listStockCountSessions(
   page = 0,
   size = 10,
 ): Promise<Paged<StockCountSession>> {
-  const response = await tenantFetch(
+  return tenantRequest<Paged<StockCountSession>>(
     tenantId,
     `inventory/stock-counts?page=${page}&size=${size}`,
   );
-  if (!response.ok) {
-    throw new Error(`Failed to list stock counts (${response.status})`);
-  }
-  return response.json() as Promise<Paged<StockCountSession>>;
 }
 
 export async function createStockCountSession(
   tenantId: string,
   stockLocationId: string,
 ): Promise<StockCountSession> {
-  const response = await tenantFetch(tenantId, "inventory/stock-counts", {
+  return tenantRequest<StockCountSession>(tenantId, "inventory/stock-counts", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ stockLocationId }),
   });
-  if (!response.ok) {
-    throw new Error(`Failed to create stock count (${response.status})`);
-  }
-  return response.json() as Promise<StockCountSession>;
 }
 
 export async function upsertStockCountLine(
@@ -350,13 +333,9 @@ export async function submitStockCountSession(
   tenantId: string,
   sessionId: string,
 ): Promise<StockCountSession> {
-  const response = await tenantFetch(tenantId, `inventory/stock-counts/${sessionId}/submit`, {
+  return tenantRequest<StockCountSession>(tenantId, `inventory/stock-counts/${sessionId}/submit`, {
     method: "POST",
   });
-  if (!response.ok) {
-    throw new Error(`Failed to submit stock count (${response.status})`);
-  }
-  return response.json() as Promise<StockCountSession>;
 }
 
 export async function rejectStockCountLine(
@@ -396,13 +375,274 @@ export async function receiveSerialUnit(
     referenceNumber?: string;
   },
 ): Promise<SerialUnit> {
-  const response = await tenantFetch(tenantId, "inventory/serials", {
+  return tenantRequest<SerialUnit>(tenantId, "inventory/serials", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!response.ok) {
-    throw new Error(`Serial receive failed (${response.status})`);
+}
+
+export const MATERIAL_REQUEST_PURPOSES = [
+  "CUSTOMER_WORK_ORDER",
+  "NETWORK_PLANT",
+  "INTERNAL",
+  "STANDING_STOCK",
+] as const;
+
+export type MaterialRequestPurpose = (typeof MATERIAL_REQUEST_PURPOSES)[number];
+
+export type MaterialRequestSummary = {
+  id: string;
+  requesterUserId: string;
+  recipientUserId: string;
+  sourceStockLocationId: string;
+  organizationUnitId: string;
+  purpose: string;
+  workOrderId: string | null;
+  status: string;
+  rejectionReason: string | null;
+  submittedAt: string;
+  decidedAt: string | null;
+  decidedByUserId: string | null;
+};
+
+export type MaterialRequestLine = {
+  id: string;
+  inventoryItemId: string;
+  serialUnitId: string | null;
+  requestedQuantity: string;
+  approvedQuantity: string | null;
+  handedOverQuantity: string | null;
+  receivedQuantity: string | null;
+  returnedQuantity: string | null;
+  usedQuantity: string | null;
+};
+
+export type MaterialRequestDetail = {
+  request: MaterialRequestSummary;
+  lines: MaterialRequestLine[];
+};
+
+type PagedMaterialRequests = {
+  content: MaterialRequestSummary[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export async function listMaterialRequests(
+  tenantId: string,
+  page = 0,
+  size = 20,
+  status?: string,
+): Promise<PagedMaterialRequests> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (status) {
+    params.set("status", status);
   }
-  return response.json() as Promise<SerialUnit>;
+  return tenantRequest<PagedMaterialRequests>(tenantId, `inventory/material-requests?${params}`, {
+    headers: { Accept: decimalAccept },
+  });
+}
+
+export async function getMaterialRequest(
+  tenantId: string,
+  requestId: string,
+): Promise<MaterialRequestDetail> {
+  return tenantRequest<MaterialRequestDetail>(tenantId, `inventory/material-requests/${requestId}`, {
+    headers: { Accept: decimalAccept },
+  });
+}
+
+export async function submitMaterialRequest(
+  tenantId: string,
+  body: {
+    recipientUserId: string;
+    sourceStockLocationId: string;
+    organizationUnitId: string;
+    purpose: MaterialRequestPurpose;
+    workOrderId?: string;
+    idempotencyKey?: string;
+    lines: { inventoryItemId: string; serialUnitId?: string; requestedQuantity: string }[];
+  },
+): Promise<MaterialRequestDetail> {
+  return tenantRequest<MaterialRequestDetail>(tenantId, "inventory/material-requests", {
+    method: "POST",
+    headers: { Accept: decimalAccept },
+    body: JSON.stringify({
+      ...body,
+      lines: body.lines.map((line) => ({
+        ...line,
+        requestedQuantity: Number(line.requestedQuantity),
+      })),
+    }),
+  });
+}
+
+export async function approveMaterialRequest(
+  tenantId: string,
+  requestId: string,
+  lines?: { lineId: string; approvedQuantity: string }[],
+): Promise<MaterialRequestDetail> {
+  return tenantRequest<MaterialRequestDetail>(tenantId, `inventory/material-requests/${requestId}/approve`, {
+    method: "POST",
+    headers: { Accept: decimalAccept },
+    body: JSON.stringify(
+      lines?.length
+        ? { lines: lines.map((line) => ({ lineId: line.lineId, approvedQuantity: Number(line.approvedQuantity) })) }
+        : {},
+    ),
+  });
+}
+
+export async function rejectMaterialRequest(
+  tenantId: string,
+  requestId: string,
+  reason?: string,
+): Promise<MaterialRequestDetail> {
+  return tenantRequest<MaterialRequestDetail>(tenantId, `inventory/material-requests/${requestId}/reject`, {
+    method: "POST",
+    headers: { Accept: decimalAccept },
+    body: JSON.stringify({ reason: reason ?? "" }),
+  });
+}
+
+export async function cancelMaterialRequest(
+  tenantId: string,
+  requestId: string,
+): Promise<MaterialRequestDetail> {
+  return tenantRequest<MaterialRequestDetail>(tenantId, `inventory/material-requests/${requestId}/cancel`, {
+    method: "POST",
+    headers: { Accept: decimalAccept },
+  });
+}
+
+export async function handOverMaterialRequest(
+  tenantId: string,
+  requestId: string,
+  lines: { lineId: string; handedQuantity: string }[],
+): Promise<MaterialRequestDetail> {
+  return tenantRequest<MaterialRequestDetail>(tenantId, `inventory/material-requests/${requestId}/hand-over`, {
+    method: "POST",
+    headers: { Accept: decimalAccept },
+    body: JSON.stringify({
+      lines: lines.map((line) => ({ lineId: line.lineId, handedQuantity: Number(line.handedQuantity) })),
+    }),
+  });
+}
+
+export async function receiveMaterialRequest(
+  tenantId: string,
+  requestId: string,
+  lines: { lineId: string; receivedQuantity: string }[],
+): Promise<MaterialRequestDetail> {
+  return tenantRequest<MaterialRequestDetail>(tenantId, `inventory/material-requests/${requestId}/receive`, {
+    method: "POST",
+    headers: { Accept: decimalAccept },
+    body: JSON.stringify({
+      lines: lines.map((line) => ({ lineId: line.lineId, receivedQuantity: Number(line.receivedQuantity) })),
+    }),
+  });
+}
+
+export type MaterialHoldings = {
+  holderUserId: string;
+  custodyStockLocationId: string | null;
+  quantityHoldings: {
+    inventoryItemId: string;
+    stockLocationId: string;
+    quantityOnHand: string;
+    quantityReserved: string;
+  }[];
+  serialHoldings: {
+    serialUnitId: string;
+    inventoryItemId: string;
+    serialNumber: string;
+    status: string;
+  }[];
+  awaitingReceipt: {
+    materialRequestId: string;
+    status: string;
+    purpose: string;
+    sourceStockLocationId: string;
+    submittedAt: string;
+  }[];
+};
+
+export type CustomerMaterial = {
+  id: string;
+  customerId: string;
+  serviceConnectionId: string;
+  inventoryItemId: string;
+  serialUnitId: string | null;
+  deviceId: string | null;
+  quantity: string;
+  workOrderId: string;
+  stockMovementId: string | null;
+  fieldReviewId: string | null;
+  registrationSource: string;
+  registeredAt: string;
+  registeredByUserId: string;
+};
+
+export async function listCustomerMaterials(
+  tenantId: string,
+  page = 0,
+  size = 20,
+  options?: { serviceConnectionId?: string; customerId?: string },
+): Promise<{ content: CustomerMaterial[]; totalElements: number }> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (options?.serviceConnectionId) params.set("serviceConnectionId", options.serviceConnectionId);
+  if (options?.customerId) params.set("customerId", options.customerId);
+  return tenantRequest(tenantId, `inventory/customer-materials?${params}`, {
+    headers: { Accept: decimalAccept },
+  });
+}
+
+export async function listMaterialHoldings(
+  tenantId: string,
+  holderUserId?: string,
+): Promise<MaterialHoldings> {
+  const params = holderUserId ? `?holderUserId=${encodeURIComponent(holderUserId)}` : "";
+  return tenantRequest<MaterialHoldings>(tenantId, `inventory/material-holdings${params}`, {
+    headers: { Accept: decimalAccept },
+  });
+}
+
+export type MaterialEvent = {
+  id: string;
+  eventType: string;
+  actorUserId: string;
+  materialRequestId: string | null;
+  inventoryItemId: string | null;
+  serialUnitId: string | null;
+  stockLocationId: string | null;
+  quantity: string | null;
+  createdAt: string;
+};
+
+export async function listMaterialRequestEvents(
+  tenantId: string,
+  requestId: string,
+  page = 0,
+  size = 50,
+): Promise<{ content: MaterialEvent[]; totalElements: number }> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  return tenantRequest(tenantId, `inventory/material-requests/${requestId}/events?${params}`, {
+    headers: { Accept: decimalAccept },
+  });
+}
+
+export async function returnMaterialRequest(
+  tenantId: string,
+  requestId: string,
+  lines: { lineId: string; returnedQuantity: string }[],
+): Promise<MaterialRequestDetail> {
+  return tenantRequest<MaterialRequestDetail>(tenantId, `inventory/material-requests/${requestId}/return`, {
+    method: "POST",
+    headers: { Accept: decimalAccept },
+    body: JSON.stringify({
+      lines: lines.map((line) => ({ lineId: line.lineId, returnedQuantity: Number(line.returnedQuantity) })),
+    }),
+  });
 }

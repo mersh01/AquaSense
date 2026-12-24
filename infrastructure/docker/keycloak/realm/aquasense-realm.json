@@ -36,6 +36,16 @@
       }
     },
     {
+      "clientId": "aquasense-provisioning",
+      "name": "AquaSense Provisioning",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "secret": "change-me-provisioning-client-secret"
+    },
+    {
       "clientId": "aquasense-backend",
       "name": "AquaSense Backend",
       "enabled": true,

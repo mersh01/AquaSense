@@ -39,7 +39,7 @@ class MeterFieldOperations {
     List<FieldStockApi.Meter> available(AssignedWorkApi.Task task, String query) {
         if (!INSTALL.equals(task.issueType()) && !REPLACE.equals(task.issueType())) throw conflict();
         access.requirePermissions(task.organizationUnitId(), "inventory.serial.read", "device.read");
-        return stock.available(task.organizationUnitId(), query, 30);
+        return stock.available(task.assignedTo(), task.organizationUnitId(), query, 30);
     }
 
     FieldReview prepare(AssignedWorkApi.Task task, UUID owner, FieldSubmission body, String hash, UUID[] photos) {
@@ -88,8 +88,13 @@ class MeterFieldOperations {
         if (!"APPROVED".equals(review.status())) throw conflict();
         if (!INSTALL.equals(review.issueType()) && !REPLACE.equals(review.issueType())) return null;
         access.requirePermissions(review.organizationUnitId(), "device.install", "device.update",
-                "inventory.movement.manage", "inventory.serial.manage", "telemetry.manual.submit");
-        var issued = stock.claim(review.organizationUnitId(), review.unitId(), review.serialNumber());
+                "inventory.material.use", "inventory.serial.read", "telemetry.manual.submit");
+        var issued = stock.consumeHeldForWorkOrder(
+                review.technicianId(),
+                review.organizationUnitId(),
+                review.unitId(),
+                review.serialNumber(),
+                review.workOrderId());
         if (!review.deviceId().equals(issued.deviceId()) || !review.serialNumber().equals(issued.serialNumber())) {
             throw conflict();
         }

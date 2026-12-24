@@ -1,6 +1,7 @@
 package com.aquasense.customer.application;
 
 import com.aquasense.customer.api.CustomerQueryApi;
+import com.aquasense.customer.api.CustomerUserLinkCommandApi;
 import com.aquasense.customer.infrastructure.CustomerUserLinkEntity;
 import com.aquasense.customer.infrastructure.CustomerUserLinkRepository;
 import com.aquasense.shared.tenant.TenantContext;
@@ -10,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 @Service
-public class CustomerUserLinkManagementService {
+public class CustomerUserLinkManagementService implements CustomerUserLinkCommandApi {
 
     private final CustomerUserLinkRepository customerUserLinkRepository;
     private final CustomerQueryApi customerQueryApi;
@@ -23,6 +24,27 @@ public class CustomerUserLinkManagementService {
         this.customerUserLinkRepository = customerUserLinkRepository;
         this.customerQueryApi = customerQueryApi;
         this.customerAccessContext = customerAccessContext;
+    }
+
+    @Override
+    @Transactional
+    public void linkPortalUser(UUID customerId, UUID userId) {
+        linkUser(customerId, userId);
+    }
+
+    @Override
+    @Transactional
+    public void linkPortalUserSelfService(UUID tenantId, UUID customerId, UUID userId) {
+        customerQueryApi.requireCustomerInTenant(tenantId, customerId);
+        if (customerUserLinkRepository.existsByTenantIdAndUserId(tenantId, userId)) {
+            throw new DuplicateCustomerUserLinkException(userId);
+        }
+        CustomerUserLinkEntity entity = new CustomerUserLinkEntity();
+        entity.setTenantId(tenantId);
+        entity.setCustomerId(customerId);
+        entity.setUserId(userId);
+        entity.setStatus(CustomerUserLinkEntity.STATUS_ACTIVE);
+        customerUserLinkRepository.save(entity);
     }
 
     @Transactional

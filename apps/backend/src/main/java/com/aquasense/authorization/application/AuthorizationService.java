@@ -1,6 +1,7 @@
 package com.aquasense.authorization.application;
 
 import com.aquasense.authorization.api.AuthorizationApi;
+import com.aquasense.authorization.api.RoleAssignmentCommandApi;
 import com.aquasense.authorization.infrastructure.PermissionEntity;
 import com.aquasense.authorization.infrastructure.PermissionRepository;
 import com.aquasense.authorization.infrastructure.RoleEntity;
@@ -23,7 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
-public class AuthorizationService implements AuthorizationApi {
+public class AuthorizationService implements AuthorizationApi, RoleAssignmentCommandApi {
 
     public static final String ROLE_TENANT_MEMBER = "TENANT_MEMBER";
     public static final String ROLE_TENANT_ADMIN = "TENANT_ADMIN";
@@ -60,6 +61,11 @@ public class AuthorizationService implements AuthorizationApi {
             "inventory.location.read",
             "inventory.movement.read",
             "inventory.serial.read",
+            "inventory.material.read",
+            "inventory.material.request",
+            "inventory.material.receive",
+            "inventory.material.return",
+            "inventory.material.use",
             "inventory.stockcount.read",
             "maintenance.request.read",
             "maintenance.workorder.read",
@@ -77,6 +83,8 @@ public class AuthorizationService implements AuthorizationApi {
             "role.read",
             "role.manage",
             "tenant.membership.manage",
+            "identity.staff.invite",
+            "identity.staff.manage",
             "customer.read",
             "customer.create",
             "customer.update",
@@ -112,6 +120,13 @@ public class AuthorizationService implements AuthorizationApi {
             "inventory.movement.manage",
             "inventory.serial.read",
             "inventory.serial.manage",
+            "inventory.material.read",
+            "inventory.material.request",
+            "inventory.material.approve",
+            "inventory.material.handover",
+            "inventory.material.receive",
+            "inventory.material.return",
+            "inventory.material.use",
             "inventory.stockcount.read",
             "inventory.stockcount.manage",
             "inventory.stockcount.approve",
@@ -363,6 +378,25 @@ public class AuthorizationService implements AuthorizationApi {
                         .getCode())
                 .sorted()
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public UUID assignRole(
+            UUID tenantId,
+            UUID userId,
+            UUID roleId,
+            String accessScope,
+            UUID organizationUnitId,
+            UUID assignedBy) {
+        return assignRole(tenantId, userId, roleId, accessScope, organizationUnitId, null, null, null, null, assignedBy)
+                .getId();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void assertCanAssignRole(UUID tenantId, UUID actingUserId, UUID roleId) {
+        assertActingUserCanDelegatePermissions(tenantId, actingUserId, listRolePermissionCodes(tenantId, roleId));
     }
 
     @Transactional

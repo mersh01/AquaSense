@@ -4,6 +4,7 @@ import { ErrorAlert, LoadingState, PageHeader, StatisticsCard, StatusBadge } fro
 import { TenantAccess } from "@/components/shared/tenant-access";
 import { Assignments } from "@/features/connections/assignments";
 import { AssignmentSnapshot, ConnectionAddressForm } from "@/features/connections/connection-details";
+import { ConnectionRegisteredMaterials } from "@/features/connections/connection-materials";
 import { LocationEditor } from "@/features/connections/location-editor";
 import { StatusHistory } from "@/features/connections/status";
 import { InstallationHistory } from "@/features/devices/installations";
@@ -82,6 +83,9 @@ function ConnectionDetail({ tenantId, connectionId, can }: {
         {can(Permission.connectionUpdate) && <Assignments key={item.organizationUnitId} tenantId={tenantId} connection={item}
           readUnits={can(Permission.organizationRead)} readBoundaries={can(Permission.gisBoundaryRead)} />}
         <StatusHistory tenantId={tenantId} connectionId={connectionId} />
+        {can(Permission.inventoryMaterialRead) && (
+          <ConnectionRegisteredMaterials tenantId={tenantId} connectionId={connectionId} />
+        )}
       </>}
     </div>
   );

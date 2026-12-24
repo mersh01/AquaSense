@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ItemRegistration, LocationRegistration } from "./inventory-catalog";
 import { EditInventoryItem, EditStockLocation } from "./inventory-edit";
+import { MaterialRequests } from "./material-requests";
 import { StockCounts } from "./stock-counts";
 import { StockOperations } from "./stock-operations";
 
@@ -45,16 +46,47 @@ function InventoryTable<T>({ tenantId, title, resource, load, columns, search }:
   );
 }
 
+function useInventoryLabelMaps(tenantId: string, enabled: boolean) {
+  const items = useQuery({
+    queryKey: ["inventory-labels", tenantId, "items"],
+    queryFn: async () => {
+      const page = await listInventoryItems(tenantId, 0, 100);
+      return new Map(page.content.map((item) => [item.id, `${item.itemCode} · ${item.name}`]));
+    },
+    enabled,
+  });
+  const sites = useQuery({
+    queryKey: ["inventory-labels", tenantId, "locations"],
+    queryFn: async () => {
+      const page = await listStockLocations(tenantId, 0, 100);
+      return new Map(page.content.map((loc) => [loc.id, `${loc.code} · ${loc.name}`]));
+    },
+    enabled,
+  });
+  return {
+    itemLabel: (id: string) => items.data?.get(id) ?? id,
+    locationLabel: (id: string) => sites.data?.get(id) ?? id,
+    error: items.error ?? sites.error,
+    refetch: () => Promise.all([items.refetch(), sites.refetch()]),
+  };
+}
+
 export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
   const { can, canAny } = useTenantPermissions(tenantId);
   const locations = can(Permission.inventoryLocationRead);
   const counts = can(Permission.inventoryStockCountRead);
+  const movementRead = can(Permission.inventoryMovementRead);
+  const serialRead = can(Permission.inventorySerialRead);
+  const materialRead = can(Permission.inventoryMaterialRead);
+  const materialSubmit = can(Permission.inventoryMaterialRequest);
+  const materialAny = materialRead || materialSubmit;
   const operations = locations && canAny(Permission.inventoryMovementManage, Permission.inventorySerialManage);
+  const labels = useInventoryLabelMaps(tenantId, movementRead || serialRead || materialAny);
   const canManageItem = can(Permission.inventoryItemManage);
   const canManageLocation = locations && can(Permission.inventoryLocationManage);
   const canManageCounts = locations && counts && can(Permission.inventoryStockCountManage);
-  const needsChoices = operations || canManageCounts;
-  const showActionColumn = canManageItem || canManageLocation || operations || counts;
+  const needsChoices = operations || canManageCounts || materialAny;
+  const showActionColumn = canManageItem || canManageLocation || operations || counts || materialAny;
   const [filter, setFilter] = useState("");
   const [siteSearch, setSiteSearch] = useState("");
   const [editItem, setEditItem] = useState<InventoryItem | null>(null);
@@ -74,8 +106,24 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
     locations: sites.data?.content.filter((s) => s.status === "ACTIVE") ?? [],
   };
 
+  const itemIdColumn = {
+    id: "itemLabel",
+    accessorKey: "inventoryItemId" as const,
+    header: "Item",
+    cell: ({ row }: { row: { original: { inventoryItemId: string } } }) =>
+      labels.itemLabel(row.original.inventoryItemId),
+  };
+  const locationIdColumn = {
+    id: "locationLabel",
+    accessorKey: "stockLocationId" as const,
+    header: "Location",
+    cell: ({ row }: { row: { original: { stockLocationId: string } } }) =>
+      labels.locationLabel(row.original.stockLocationId),
+  };
+
   const tables = (
     <div className="min-w-0 space-y-5">
+      {labels.error ? <ErrorAlert message={labels.error.message} onRetry={() => void labels.refetch()} /> : null}
       <InventoryTable tenantId={tenantId} title="Items" resource="items" load={listInventoryItems} search columns={[
         { accessorKey: "itemCode", header: "Code" }, { accessorKey: "name", header: "Name" },
         { accessorKey: "category", header: "Category" }, { accessorKey: "unitOfMeasure", header: "Unit" },
@@ -97,30 +145,32 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
           ),
         }] : []),
       ]} />}
-      {can(Permission.inventoryMovementRead) && (
+      {movementRead && (
         <>
           <InventoryTable tenantId={tenantId} title="Low stock" resource="low-stock" load={listLowStockBalances} columns={[
-            { accessorKey: "inventoryItemId", header: "Item" }, { accessorKey: "stockLocationId", header: "Location" },
+            itemIdColumn, locationIdColumn,
             { accessorKey: "quantityOnHand", header: "On hand" },
           ]} />
           <InventoryTable tenantId={tenantId} title="Balances" resource="balances" load={listStockBalances} columns={[
-            { accessorKey: "inventoryItemId", header: "Item" }, { accessorKey: "stockLocationId", header: "Location" },
+            itemIdColumn, locationIdColumn,
             { accessorKey: "quantityOnHand", header: "On hand" },
           ]} />
           <InventoryTable tenantId={tenantId} title="Recent movements" resource="movements" load={listStockMovements} columns={[
             { accessorKey: "createdAt", header: "When", cell: ({ row }) => formatDateTime(row.original.createdAt) },
             { accessorKey: "movementType", header: "Movement" }, { accessorKey: "quantity", header: "Quantity" },
-            { accessorKey: "inventoryItemId", header: "Item" }, { accessorKey: "stockLocationId", header: "Location" },
+            itemIdColumn, locationIdColumn,
             { accessorKey: "referenceNumber", header: "Reference" },
           ]} />
         </>
       )}
-      {can(Permission.inventorySerialRead) && (
+      {serialRead && (
         <InventoryTable tenantId={tenantId} title="Serialized units" resource="serials" search
           load={(id, page, size, q) => listSerialUnits(id, page, size, { q })} columns={[
             { accessorKey: "serialNumber", header: "Serial number" },
             { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
-            { accessorKey: "stockLocationId", header: "Location" }, { accessorKey: "deviceId", header: "Device" },
+            { accessorKey: "stockLocationId", header: "Location",
+              cell: ({ row }) => row.original.stockLocationId ? labels.locationLabel(row.original.stockLocationId) : "—" },
+            { accessorKey: "deviceId", header: "Device" },
           ]} />
       )}
     </div>
@@ -157,6 +207,9 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
                 manage={canManageCounts}
                 approve={can(Permission.inventoryStockCountApprove)} />
             </details>
+          )}
+          {materialAny && (
+            <MaterialRequests tenantId={tenantId} {...options} itemLabel={labels.itemLabel} locationLabel={labels.locationLabel} />
           )}
         </aside>
       )}

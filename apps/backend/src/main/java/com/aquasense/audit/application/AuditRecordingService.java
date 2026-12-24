@@ -49,7 +49,7 @@ public class AuditRecordingService implements AuditRecordingApi {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordTenantAction(
             UUID tenantId,
             UUID actorUserId,

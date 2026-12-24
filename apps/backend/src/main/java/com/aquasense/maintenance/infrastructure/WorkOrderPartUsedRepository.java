@@ -8,4 +8,6 @@ import java.util.UUID;
 public interface WorkOrderPartUsedRepository extends JpaRepository<WorkOrderPartUsedEntity, UUID> {
 
     List<WorkOrderPartUsedEntity> findByTenantIdAndEvidenceIdOrderByIdAsc(UUID tenantId, UUID evidenceId);
+
+    List<WorkOrderPartUsedEntity> findByTenantIdAndWorkOrderIdOrderByIdAsc(UUID tenantId, UUID workOrderId);
 }
