@@ -3,7 +3,7 @@
 import {
   DynamicForm, EmptyState, ErrorAlert, LoadingState, OrganizationSelector, SuccessBanner,
 } from "@/components/shared";
-import { createInventoryItem, createStockLocation } from "@/lib/api/inventory";
+import { createInventoryItem, createStockLocation, invalidateInventoryQueries } from "@/lib/api/inventory";
 import { listOrganizationUnits } from "@/lib/api/organization";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -38,10 +38,7 @@ export function ItemRegistration({ tenantId }: { tenantId: string }) {
     }),
     onSuccess: () => {
       setRevision((value) => value + 1);
-      return Promise.all([
-        client.invalidateQueries({ queryKey: ["inventory", tenantId, "items"] }),
-        client.invalidateQueries({ queryKey: ["inventory-options", tenantId] }),
-      ]);
+      return invalidateInventoryQueries(client, tenantId);
     },
   });
   return (
@@ -81,10 +78,7 @@ export function LocationRegistration({ tenantId }: { tenantId: string }) {
     },
     onSuccess: () => {
       setRevision((value) => value + 1);
-      return Promise.all([
-        client.invalidateQueries({ queryKey: ["inventory", tenantId, "locations"] }),
-        client.invalidateQueries({ queryKey: ["inventory-options", tenantId] }),
-      ]);
+      return invalidateInventoryQueries(client, tenantId);
     },
   });
   return (

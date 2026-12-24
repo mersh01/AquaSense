@@ -1,0 +1,19 @@
+package com.aquasense.inventory.api;
+
+import java.util.UUID;
+
+/** Registers materials to a customer connection after approved, finalized field or work-order completion. */
+public interface CustomerMaterialRegistrationApi {
+
+    void registerProcessedFieldMeter(
+            UUID tenantId,
+            UUID fieldReviewId,
+            UUID workOrderId,
+            UUID customerId,
+            UUID serviceConnectionId,
+            UUID serialUnitId,
+            UUID deviceId,
+            UUID registeredByUserId);
+
+    void registerPartsForCompletedWorkOrder(UUID tenantId, UUID workOrderId, UUID registeredByUserId);
+}

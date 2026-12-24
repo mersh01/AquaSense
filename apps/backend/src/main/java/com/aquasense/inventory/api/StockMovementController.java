@@ -188,13 +188,18 @@ public class StockMovementController {
     }
 
     public record StockBalanceResponse(
-            UUID inventoryItemId, UUID stockLocationId, BigDecimal quantityOnHand, Instant updatedAt) {
+            UUID inventoryItemId,
+            UUID stockLocationId,
+            BigDecimal quantityOnHand,
+            BigDecimal quantityReserved,
+            Instant updatedAt) {
 
         static StockBalanceResponse from(StockBalanceEntity entity) {
             return new StockBalanceResponse(
                     entity.getId().getInventoryItemId(),
                     entity.getId().getStockLocationId(),
                     entity.getQuantityOnHand(),
+                    entity.getQuantityReserved(),
                     entity.getUpdatedAt());
         }
     }

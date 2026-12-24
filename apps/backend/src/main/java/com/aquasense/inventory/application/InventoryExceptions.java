@@ -134,3 +134,38 @@ class UnknownDeviceForSerialLinkException extends RuntimeException {
         super("Device not found for serial link: " + deviceId);
     }
 }
+
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class MaterialRequestNotFoundException extends RuntimeException {
+    MaterialRequestNotFoundException(UUID requestId) {
+        super("Material request not found: " + requestId);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidMaterialRequestStateException extends RuntimeException {
+    InvalidMaterialRequestStateException(String message) {
+        super(message);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class MaterialRequestSelfApprovalException extends RuntimeException {
+    MaterialRequestSelfApprovalException() {
+        super("Material request cannot be approved by the requester");
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidMaterialRequestLineException extends RuntimeException {
+    InvalidMaterialRequestLineException(String message) {
+        super(message);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class MaterialRequestSeparationOfDutiesException extends RuntimeException {
+    MaterialRequestSeparationOfDutiesException(String message) {
+        super(message);
+    }
+}

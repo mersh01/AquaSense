@@ -50,6 +50,15 @@ public class StockMovementEntity {
     @Column
     private String notes;
 
+    @Column(name = "material_request_id")
+    private UUID materialRequestId;
+
+    @Column(name = "recipient_user_id")
+    private UUID recipientUserId;
+
+    @Column(name = "work_order_id")
+    private UUID workOrderId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -135,6 +144,30 @@ public class StockMovementEntity {
 
     public void setNotes(String notes) {
         this.notes = notes;
+    }
+
+    public UUID getMaterialRequestId() {
+        return materialRequestId;
+    }
+
+    public void setMaterialRequestId(UUID materialRequestId) {
+        this.materialRequestId = materialRequestId;
+    }
+
+    public UUID getRecipientUserId() {
+        return recipientUserId;
+    }
+
+    public void setRecipientUserId(UUID recipientUserId) {
+        this.recipientUserId = recipientUserId;
+    }
+
+    public UUID getWorkOrderId() {
+        return workOrderId;
+    }
+
+    public void setWorkOrderId(UUID workOrderId) {
+        this.workOrderId = workOrderId;
     }
 
     public Instant getCreatedAt() {

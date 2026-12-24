@@ -2,7 +2,7 @@ import {
   ApprovalDialog, DataTable, DynamicForm, ErrorAlert, LoadingState, StatusBadge, SuccessBanner,
 } from "@/components/shared";
 import {
-  approveStockCountLine, createStockCountSession, currentReviewerId, getStockCountSession,
+  approveStockCountLine, createStockCountSession, currentReviewerId, getStockCountSession, invalidateInventoryQueries,
   listStockCountSessions, rejectStockCountLine, submitStockCountSession, upsertStockCountLine, type StockCountSession,
 } from "@/lib/api/inventory";
 import { formatDateTime } from "@/lib/utils";
@@ -31,10 +31,10 @@ export function StockCounts(props: CountProps) {
   });
   const start = useMutation({
     mutationFn: (location: string) => createStockCountSession(tenantId, location),
-    onSuccess: (created) => {
+    onSuccess: async (created) => {
       setPage(0);
       setSession(created.id);
-      return client.invalidateQueries({ queryKey: ["inventory", tenantId, "counts"] });
+      await invalidateInventoryQueries(client, tenantId);
     },
   });
   const total = sessions.data?.totalElements ?? 0;
@@ -91,7 +91,7 @@ function CountSession({ tenantId, id, approve, manage, items, filter, close }: C
   const save = useMutation({
     mutationFn: async (action: () => Promise<unknown>) => { await action(); },
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["inventory", tenantId] });
+      await invalidateInventoryQueries(client, tenantId);
       setDecision(null);
     },
   });

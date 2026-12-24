@@ -6,6 +6,7 @@ import com.aquasense.maintenance.infrastructure.WorkOrderEntity;
 import com.aquasense.maintenance.infrastructure.WorkOrderRepository;
 import com.aquasense.maintenance.infrastructure.WorkOrderStatusHistoryEntity;
 import com.aquasense.maintenance.infrastructure.WorkOrderStatusHistoryRepository;
+import com.aquasense.inventory.api.CustomerMaterialRegistrationApi;
 import com.aquasense.organization.api.OrganizationHierarchyApi;
 import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
 import com.aquasense.shared.tenant.TenantContext;
@@ -39,6 +40,7 @@ public class WorkOrderManagementService {
     private final MaintenanceAccessContext maintenanceAccessContext;
     private final TechnicianAssignmentService technicianAssignmentService;
     private final PreventiveMaintenanceScheduleService preventiveMaintenanceScheduleService;
+    private final CustomerMaterialRegistrationApi customerMaterialRegistration;
 
     public WorkOrderManagementService(
             WorkOrderRepository workOrderRepository,
@@ -49,7 +51,8 @@ public class WorkOrderManagementService {
             OrganizationUnitAccessEvaluator unitAccessEvaluator,
             MaintenanceAccessContext maintenanceAccessContext,
             TechnicianAssignmentService technicianAssignmentService,
-            @Lazy PreventiveMaintenanceScheduleService preventiveMaintenanceScheduleService) {
+            @Lazy PreventiveMaintenanceScheduleService preventiveMaintenanceScheduleService,
+            CustomerMaterialRegistrationApi customerMaterialRegistration) {
         this.workOrderRepository = workOrderRepository;
         this.statusHistoryRepository = statusHistoryRepository;
         this.maintenanceRequestManagementService = maintenanceRequestManagementService;
@@ -59,6 +62,7 @@ public class WorkOrderManagementService {
         this.maintenanceAccessContext = maintenanceAccessContext;
         this.technicianAssignmentService = technicianAssignmentService;
         this.preventiveMaintenanceScheduleService = preventiveMaintenanceScheduleService;
+        this.customerMaterialRegistration = customerMaterialRegistration;
     }
 
     @Transactional(readOnly = true)
@@ -232,6 +236,10 @@ public class WorkOrderManagementService {
         if (WorkOrderEntity.STATUS_COMPLETED.equals(newStatus)
                 || WorkOrderEntity.STATUS_CANCELLED.equals(newStatus)) {
             preventiveMaintenanceScheduleService.handleWorkOrderTerminalState(saved);
+        }
+        if (WorkOrderEntity.STATUS_COMPLETED.equals(newStatus)) {
+            customerMaterialRegistration.registerPartsForCompletedWorkOrder(
+                    saved.getTenantId(), saved.getId(), maintenanceAccessContext.requireUserId(saved.getTenantId()));
         }
         return saved;
     }
