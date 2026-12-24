@@ -24,6 +24,9 @@ public class StockBalanceEntity {
     @Column(name = "quantity_on_hand", nullable = false, precision = 20, scale = 4)
     private BigDecimal quantityOnHand = BigDecimal.ZERO;
 
+    @Column(name = "quantity_reserved", nullable = false, precision = 20, scale = 4)
+    private BigDecimal quantityReserved = BigDecimal.ZERO;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -111,6 +114,14 @@ public class StockBalanceEntity {
 
     public void setQuantityOnHand(BigDecimal quantityOnHand) {
         this.quantityOnHand = quantityOnHand;
+    }
+
+    public BigDecimal getQuantityReserved() {
+        return quantityReserved;
+    }
+
+    public void setQuantityReserved(BigDecimal quantityReserved) {
+        this.quantityReserved = quantityReserved;
     }
 
     public Instant getUpdatedAt() {

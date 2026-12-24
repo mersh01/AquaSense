@@ -1,0 +1,842 @@
+import {
+  DataTable,
+  DetailDrawer,
+  DynamicForm,
+  ErrorAlert,
+  StatusBadge,
+  SuccessBanner,
+  type DynamicFieldConfig,
+} from "@/components/shared";
+import {
+  approveMaterialRequest,
+  cancelMaterialRequest,
+  getMaterialRequest,
+  handOverMaterialRequest,
+  invalidateInventoryQueries,
+  listMaterialHoldings,
+  listMaterialRequestEvents,
+  listMaterialRequests,
+  MATERIAL_REQUEST_PURPOSES,
+  receiveMaterialRequest,
+  rejectMaterialRequest,
+  returnMaterialRequest,
+  listSerialUnits,
+  submitMaterialRequest,
+  type InventoryItem,
+  type MaterialHoldings,
+  type MaterialRequestDetail,
+  type MaterialRequestSummary,
+  type StockLocation,
+} from "@/lib/api/inventory";
+import { listTenantMembers } from "@/lib/api/roles";
+import { useTenantPermissions } from "@/lib/hooks/use-tenant";
+import { Permission } from "@/lib/permissions";
+import { formatDateTime } from "@/lib/utils";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMemo, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { z } from "zod";
+import { stockQuantity } from "./stock-quantity";
+
+const submitSchema = z
+  .object({
+    recipientUserId: z.string().min(1, "Choose a recipient."),
+    sourceStockLocationId: z.string().min(1, "Choose a store location."),
+    purpose: z.enum(MATERIAL_REQUEST_PURPOSES),
+    workOrderId: z.string().trim().optional(),
+    inventoryItemId: z.string().trim().optional(),
+    requestedQuantity: z.string().trim().optional(),
+    serialInventoryItemId: z.string().trim().optional(),
+    serialUnitId: z.string().trim().optional(),
+  })
+  .superRefine((values, ctx) => {
+    const qtyItem = values.inventoryItemId?.length;
+    const qty = values.requestedQuantity?.length;
+    const serialItem = values.serialInventoryItemId?.length;
+    const serial = values.serialUnitId?.length;
+    const hasQtyLine = Boolean(qtyItem && qty);
+  const hasSerialLine = Boolean(serialItem && serial);
+    if (!hasQtyLine && !hasSerialLine) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Add a quantity line, a serial meter line, or both.",
+        path: ["inventoryItemId"],
+      });
+    }
+    if (qtyItem && !qty) {
+      ctx.addIssue({ code: "custom", message: "Enter a quantity.", path: ["requestedQuantity"] });
+    }
+    if (qty && !qtyItem) {
+      ctx.addIssue({ code: "custom", message: "Choose a quantity item.", path: ["inventoryItemId"] });
+    }
+    if (qtyItem && qty) {
+      const parsed = stockQuantity.safeParse(values.requestedQuantity);
+      if (!parsed.success || !/[1-9]/.test(parsed.data)) {
+        ctx.addIssue({ code: "custom", message: "Enter a positive quantity.", path: ["requestedQuantity"] });
+      }
+    }
+    if (serialItem && !serial) {
+      ctx.addIssue({ code: "custom", message: "Choose a serial unit.", path: ["serialUnitId"] });
+    }
+    if (serial && !serialItem) {
+      ctx.addIssue({ code: "custom", message: "Choose a serial-tracked item.", path: ["serialInventoryItemId"] });
+    }
+  });
+
+const rejectSchema = z.object({
+  reason: z.string().trim().max(2000).optional(),
+});
+
+function memberLabel(id: string, members: Map<string, string>) {
+  return members.get(id) ?? id;
+}
+
+type SubmitValues = z.infer<typeof submitSchema>;
+
+function MaterialRequestSubmitForm({
+  formKey,
+  memberOptions,
+  siteOptions,
+  qtyItemOptions,
+  serialItemOptions,
+  tenantId,
+  busy,
+  error,
+  onSubmit,
+}: {
+  formKey: number;
+  memberOptions: { value: string; label: string }[];
+  siteOptions: { value: string; label: string }[];
+  qtyItemOptions: { value: string; label: string }[];
+  serialItemOptions: { value: string; label: string }[];
+  tenantId: string;
+  busy: boolean;
+  error?: string | null;
+  onSubmit: (values: SubmitValues) => void;
+}) {
+  const {
+    register,
+    control,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<SubmitValues>({
+    resolver: zodResolver(submitSchema),
+    defaultValues: {
+      recipientUserId: "",
+      sourceStockLocationId: "",
+      purpose: "INTERNAL",
+      workOrderId: "",
+      inventoryItemId: "",
+      requestedQuantity: "",
+      serialInventoryItemId: "",
+      serialUnitId: "",
+    },
+  });
+  const storeId = useWatch({ control, name: "sourceStockLocationId" });
+  const serialItemId = useWatch({ control, name: "serialInventoryItemId" });
+  const serials = useQuery({
+    queryKey: ["inventory", tenantId, "serials-at-store", storeId, serialItemId],
+    queryFn: () =>
+      listSerialUnits(tenantId, 0, 50, {
+        stockLocationId: storeId,
+        inventoryItemId: serialItemId,
+        status: "IN_STOCK",
+      }),
+    enabled: Boolean(storeId && serialItemId),
+  });
+  const serialOptions = (serials.data?.content ?? []).map((u) => ({
+    value: u.id,
+    label: u.serialNumber,
+  }));
+  const fieldClass = "control w-full";
+  const labelClass = "mb-1 block text-sm font-medium text-slate-700";
+  return (
+    <form
+      key={formKey}
+      className="grid gap-3 sm:grid-cols-2"
+      onSubmit={(event) => void handleSubmit(onSubmit)(event)}
+    >
+      <label className="sm:col-span-2">
+        <span className={labelClass}>Recipient</span>
+        <select className={fieldClass} {...register("recipientUserId")}>
+          <option value="">Select…</option>
+          {memberOptions.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        {errors.recipientUserId ? (
+          <p className="text-sm text-red-700">{errors.recipientUserId.message}</p>
+        ) : null}
+      </label>
+      <label className="sm:col-span-2">
+        <span className={labelClass}>Issue from store</span>
+        <select className={fieldClass} {...register("sourceStockLocationId")}>
+          <option value="">Select…</option>
+          {siteOptions.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        {errors.sourceStockLocationId ? (
+          <p className="text-sm text-red-700">{errors.sourceStockLocationId.message}</p>
+        ) : null}
+      </label>
+      <label>
+        <span className={labelClass}>Purpose</span>
+        <select className={fieldClass} {...register("purpose")}>
+          {MATERIAL_REQUEST_PURPOSES.map((p) => (
+            <option key={p} value={p}>
+              {p.replaceAll("_", " ")}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span className={labelClass}>Work order ID (optional)</span>
+        <input className={fieldClass} {...register("workOrderId")} />
+      </label>
+      <p className="sm:col-span-2 text-sm font-medium text-slate-800">Quantity line (optional)</p>
+      <label>
+        <span className={labelClass}>Item</span>
+        <select className={fieldClass} {...register("inventoryItemId")}>
+          <option value="">None</option>
+          {qtyItemOptions.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        {errors.inventoryItemId ? (
+          <p className="text-sm text-red-700">{errors.inventoryItemId.message}</p>
+        ) : null}
+      </label>
+      <label>
+        <span className={labelClass}>Quantity</span>
+        <input className={fieldClass} {...register("requestedQuantity")} />
+        {errors.requestedQuantity ? (
+          <p className="text-sm text-red-700">{errors.requestedQuantity.message}</p>
+        ) : null}
+      </label>
+      <p className="sm:col-span-2 text-sm font-medium text-slate-800">Serial meter line (optional)</p>
+      <label>
+        <span className={labelClass}>Serial-tracked item</span>
+        <select className={fieldClass} {...register("serialInventoryItemId")}>
+          <option value="">None</option>
+          {serialItemOptions.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        {errors.serialInventoryItemId ? (
+          <p className="text-sm text-red-700">{errors.serialInventoryItemId.message}</p>
+        ) : null}
+      </label>
+      <label>
+        <span className={labelClass}>Serial unit at store</span>
+        <select className={fieldClass} disabled={!serialItemId || !storeId} {...register("serialUnitId")}>
+          <option value="">Select…</option>
+          {serialOptions.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        {serials.isFetching ? <p className="text-xs text-slate-500">Loading serials…</p> : null}
+        {errors.serialUnitId ? <p className="text-sm text-red-700">{errors.serialUnitId.message}</p> : null}
+      </label>
+      {error ? <p className="sm:col-span-2 text-sm text-red-700">{error}</p> : null}
+      <button type="submit" className="btn sm:col-span-2" disabled={busy || isSubmitting}>
+        Submit request
+      </button>
+    </form>
+  );
+}
+
+function HoldingsSummary({
+  holdings,
+  itemLabel,
+  locationLabel,
+}: {
+  holdings: MaterialHoldings | undefined;
+  itemLabel: (id: string) => string;
+  locationLabel: (id: string) => string;
+}) {
+  if (!holdings) return null;
+  const hasQty = holdings.quantityHoldings.length > 0;
+  const hasSerial = holdings.serialHoldings.length > 0;
+  const pending = holdings.awaitingReceipt;
+  if (!hasQty && !hasSerial && !pending.length) {
+    return <p className="text-sm text-slate-600">Nothing in your custody yet.</p>;
+  }
+  return (
+    <div className="space-y-3 text-sm">
+      {hasQty ? (
+        <ul className="space-y-1">
+          {holdings.quantityHoldings.map((line) => (
+            <li key={`${line.inventoryItemId}-${line.stockLocationId}`}>
+              {itemLabel(line.inventoryItemId)} · on hand {line.quantityOnHand}
+              {line.quantityReserved && line.quantityReserved !== "0" ? ` (${line.quantityReserved} reserved)` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {hasSerial ? (
+        <ul className="space-y-1">
+          {holdings.serialHoldings.map((unit) => (
+            <li key={unit.serialUnitId}>
+              {itemLabel(unit.inventoryItemId)} · {unit.serialNumber} · <StatusBadge status={unit.status} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {pending.length ? (
+        <p className="text-slate-600">
+          Awaiting receipt: {pending.length} request{pending.length === 1 ? "" : "s"} (
+          {pending.map((p) => locationLabel(p.sourceStockLocationId)).join(", ")})
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function LineQuantities({
+  lines,
+  itemLabels,
+  defaults,
+  onSubmit,
+  busy,
+  submitLabel,
+}: {
+  lines: MaterialRequestDetail["lines"];
+  itemLabels: (id: string) => string;
+  defaults: (line: MaterialRequestDetail["lines"][number]) => string;
+  onSubmit: (values: { lineId: string; quantity: string }[]) => void;
+  busy: boolean;
+  submitLabel: string;
+}) {
+  const [quantities, setQuantities] = useState(() =>
+    Object.fromEntries(lines.map((line) => [line.id, defaults(line)])),
+  );
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit(
+          lines.map((line) => ({
+            lineId: line.id,
+            quantity: quantities[line.id] ?? defaults(line),
+          })),
+        );
+      }}
+    >
+      <ul className="space-y-2 text-sm">
+        {lines.map((line) => (
+          <li key={line.id} className="flex flex-wrap items-center gap-2">
+            <span className="min-w-[8rem] text-slate-600">{itemLabels(line.inventoryItemId)}</span>
+            <input
+              className="control w-28"
+              type="text"
+              inputMode="decimal"
+              aria-label={`Quantity for line ${line.id}`}
+              value={quantities[line.id] ?? ""}
+              onChange={(e) => setQuantities((prev) => ({ ...prev, [line.id]: e.target.value }))}
+            />
+          </li>
+        ))}
+      </ul>
+      <button className="control primary" type="submit" disabled={busy}>
+        {submitLabel}
+      </button>
+    </form>
+  );
+}
+
+function MaterialRequestDrawer({
+  tenantId,
+  requestId,
+  itemLabels,
+  locationLabel,
+  memberLabels,
+  onClose,
+}: {
+  tenantId: string;
+  requestId: string;
+  itemLabels: (id: string) => string;
+  locationLabel: (id: string) => string;
+  memberLabels: Map<string, string>;
+  onClose: () => void;
+}) {
+  const client = useQueryClient();
+  const { can } = useTenantPermissions(tenantId);
+  const detail = useQuery({
+    queryKey: ["inventory", tenantId, "material-request", requestId],
+    queryFn: () => getMaterialRequest(tenantId, requestId),
+  });
+  const events = useQuery({
+    queryKey: ["inventory", tenantId, "material-request", requestId, "events"],
+    queryFn: () => listMaterialRequestEvents(tenantId, requestId),
+    enabled: Boolean(detail.data),
+  });
+  const invalidate = () =>
+    Promise.all([
+      invalidateInventoryQueries(client, tenantId),
+      client.invalidateQueries({ queryKey: ["inventory", tenantId, "material-requests"] }),
+      client.invalidateQueries({ queryKey: ["inventory", tenantId, "material-request", requestId] }),
+      client.invalidateQueries({ queryKey: ["inventory", tenantId, "material-holdings"] }),
+    ]);
+
+  const act = useMutation({
+    mutationFn: async (action: () => Promise<MaterialRequestDetail>) => action(),
+    onSuccess: () => invalidate(),
+  });
+
+  const data = detail.data;
+  const status = data?.request.status ?? "";
+
+  return (
+    <DetailDrawer
+      open
+      title="Material request"
+      subtitle={requestId}
+      onClose={() => !act.isPending && onClose()}
+    >
+      {detail.error ? (
+        <ErrorAlert message={detail.error.message} onRetry={() => void detail.refetch()} />
+      ) : detail.isPending || !data ? (
+        <p className="text-sm text-slate-600">Loading…</p>
+      ) : (
+        <div className="space-y-4 text-sm">
+          <dl className="grid gap-2 sm:grid-cols-2">
+            <div>
+              <dt className="text-slate-500">Status</dt>
+              <dd>
+                <StatusBadge status={data.request.status} />
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Submitted</dt>
+              <dd>{formatDateTime(data.request.submittedAt)}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Purpose</dt>
+              <dd>{data.request.purpose}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Store</dt>
+              <dd>{locationLabel(data.request.sourceStockLocationId)}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Recipient</dt>
+              <dd>{memberLabel(data.request.recipientUserId, memberLabels)}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Requester</dt>
+              <dd>{memberLabel(data.request.requesterUserId, memberLabels)}</dd>
+            </div>
+            {data.request.rejectionReason ? (
+              <div className="sm:col-span-2">
+                <dt className="text-slate-500">Rejection reason</dt>
+                <dd>{data.request.rejectionReason}</dd>
+              </div>
+            ) : null}
+          </dl>
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b text-slate-500">
+                <th className="py-1 pr-2">Item</th>
+                <th className="py-1 pr-2">Req</th>
+                <th className="py-1 pr-2">Appr</th>
+                <th className="py-1 pr-2">Hand</th>
+                <th className="py-1 pr-2">Rcvd</th>
+                <th className="py-1 pr-2">Ret</th>
+                <th className="py-1">Used</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.lines.map((line) => (
+                <tr key={line.id} className="border-b border-slate-100">
+                  <td className="py-1 pr-2">{itemLabels(line.inventoryItemId)}</td>
+                  <td className="py-1 pr-2">{line.requestedQuantity}</td>
+                  <td className="py-1 pr-2">{line.approvedQuantity ?? "—"}</td>
+                  <td className="py-1 pr-2">{line.handedOverQuantity ?? "—"}</td>
+                  <td className="py-1 pr-2">{line.receivedQuantity ?? "—"}</td>
+                  <td className="py-1 pr-2">{line.returnedQuantity ?? "—"}</td>
+                  <td className="py-1">{line.usedQuantity ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {events.data?.content.length ? (
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium text-slate-700">Request history</summary>
+              <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-slate-600">
+                {events.data.content.map((event) => (
+                  <li key={event.id}>
+                    {formatDateTime(event.createdAt)} · {event.eventType.replaceAll("_", " ")}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          {act.error ? <ErrorAlert message={act.error.message} /> : null}
+          {act.isSuccess ? <SuccessBanner message="Request updated." /> : null}
+          <div className="space-y-3 border-t pt-3">
+            {status === "SUBMITTED" && can(Permission.inventoryMaterialApprove) ? (
+              <>
+                <button
+                  className="control primary"
+                  type="button"
+                  disabled={act.isPending}
+                  onClick={() => act.mutate(() => approveMaterialRequest(tenantId, requestId))}
+                >
+                  Approve all requested quantities
+                </button>
+                <DynamicForm
+                  schema={rejectSchema}
+                  fields={[{ name: "reason", label: "Rejection reason (optional)", type: "textarea", colSpan: 2 }]}
+                  submitLabel="Reject request"
+                  busy={act.isPending}
+                  onSubmit={(values) =>
+                    act.mutate(() => rejectMaterialRequest(tenantId, requestId, values.reason))
+                  }
+                />
+              </>
+            ) : null}
+            {status === "SUBMITTED" && can(Permission.inventoryMaterialRequest) ? (
+              <button
+                className="control"
+                type="button"
+                disabled={act.isPending}
+                onClick={() => act.mutate(() => cancelMaterialRequest(tenantId, requestId))}
+              >
+                Cancel request
+              </button>
+            ) : null}
+            {status === "APPROVED" && can(Permission.inventoryMaterialHandover) ? (
+              <LineQuantities
+                lines={data.lines}
+                itemLabels={itemLabels}
+                defaults={(line) => line.approvedQuantity ?? line.requestedQuantity}
+                busy={act.isPending}
+                submitLabel="Record handover"
+                onSubmit={(rows) =>
+                  act.mutate(() =>
+                    handOverMaterialRequest(
+                      tenantId,
+                      requestId,
+                      rows.map((row) => ({ lineId: row.lineId, handedQuantity: row.quantity })),
+                    ),
+                  )
+                }
+              />
+            ) : null}
+            {(status === "HANDED_OVER" || status === "PARTIALLY_RECEIVED") &&
+            can(Permission.inventoryMaterialReceive) ? (
+              <LineQuantities
+                lines={data.lines}
+                itemLabels={itemLabels}
+                defaults={(line) => {
+                  const handed = line.handedOverQuantity ?? "0";
+                  const received = line.receivedQuantity ?? "0";
+                  const remaining = Math.max(0, Number(handed) - Number(received));
+                  return String(remaining || handed);
+                }}
+                busy={act.isPending}
+                submitLabel="Confirm receipt"
+                onSubmit={(rows) =>
+                  act.mutate(() =>
+                    receiveMaterialRequest(
+                      tenantId,
+                      requestId,
+                      rows.map((row) => ({ lineId: row.lineId, receivedQuantity: row.quantity })),
+                    ),
+                  )
+                }
+              />
+            ) : null}
+            {(status === "RECEIVED" || status === "PARTIALLY_RECEIVED") &&
+            can(Permission.inventoryMaterialReturn) ? (
+              <LineQuantities
+                lines={data.lines}
+                itemLabels={itemLabels}
+                defaults={(line) => {
+                  const received = Number(line.receivedQuantity ?? 0);
+                  const used = Number(line.usedQuantity ?? 0);
+                  const returned = Number(line.returnedQuantity ?? 0);
+                  const maxReturn = Math.max(0, received - used - returned);
+                  return maxReturn ? String(maxReturn) : "0";
+                }}
+                busy={act.isPending}
+                submitLabel="Return to store"
+                onSubmit={(rows) =>
+                  act.mutate(() =>
+                    returnMaterialRequest(
+                      tenantId,
+                      requestId,
+                      rows.map((row) => ({ lineId: row.lineId, returnedQuantity: row.quantity })),
+                    ),
+                  )
+                }
+              />
+            ) : null}
+          </div>
+        </div>
+      )}
+    </DetailDrawer>
+  );
+}
+
+export function MaterialRequests({
+  tenantId,
+  items,
+  locations,
+  itemLabel,
+  locationLabel,
+}: {
+  tenantId: string;
+  items: InventoryItem[];
+  locations: StockLocation[];
+  itemLabel: (id: string) => string;
+  locationLabel: (id: string) => string;
+}) {
+  const client = useQueryClient();
+  const { can } = useTenantPermissions(tenantId);
+  const canRead = can(Permission.inventoryMaterialRead);
+  const canSubmit = can(Permission.inventoryMaterialRequest);
+  const [page, setPage] = useState(0);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [formRevision, setFormRevision] = useState(0);
+
+  const members = useQuery({
+    queryKey: ["tenant-members", tenantId],
+    queryFn: () => listTenantMembers(tenantId),
+    enabled: canRead || canSubmit,
+  });
+  const memberLabels = useMemo(
+    () =>
+      new Map(
+        (members.data ?? []).map((m) => [
+          m.id,
+          m.fullName?.trim() || m.email?.trim() || m.id,
+        ]),
+      ),
+    [members.data],
+  );
+
+  const list = useQuery({
+    queryKey: ["inventory", tenantId, "material-requests", page, statusFilter],
+    queryFn: () => listMaterialRequests(tenantId, page, 20, statusFilter || undefined),
+    enabled: canRead,
+  });
+  const holdings = useQuery({
+    queryKey: ["inventory", tenantId, "material-holdings"],
+    queryFn: () => listMaterialHoldings(tenantId),
+    enabled: canRead,
+  });
+
+  const submit = useMutation({
+    mutationFn: async (values: SubmitValues) => {
+      const location = locations.find((loc) => loc.id === values.sourceStockLocationId);
+      if (!location) throw new Error("Unknown store location.");
+      const workOrderId = values.workOrderId?.trim();
+      const lines: {
+        inventoryItemId: string;
+        serialUnitId?: string;
+        requestedQuantity: string;
+      }[] = [];
+      if (values.inventoryItemId?.trim() && values.requestedQuantity?.trim()) {
+        lines.push({
+          inventoryItemId: values.inventoryItemId,
+          requestedQuantity: values.requestedQuantity,
+        });
+      }
+      if (values.serialInventoryItemId?.trim() && values.serialUnitId?.trim()) {
+        lines.push({
+          inventoryItemId: values.serialInventoryItemId,
+          serialUnitId: values.serialUnitId,
+          requestedQuantity: "1",
+        });
+      }
+      await submitMaterialRequest(tenantId, {
+        recipientUserId: values.recipientUserId,
+        sourceStockLocationId: values.sourceStockLocationId,
+        organizationUnitId: location.organizationUnitId,
+        purpose: values.purpose,
+        workOrderId: workOrderId && workOrderId.length > 0 ? workOrderId : undefined,
+        lines,
+      });
+    },
+    onSuccess: () => {
+      setFormRevision((n) => n + 1);
+      return Promise.all([
+        invalidateInventoryQueries(client, tenantId),
+        client.invalidateQueries({ queryKey: ["inventory", tenantId, "material-requests"] }),
+        client.invalidateQueries({ queryKey: ["inventory", tenantId, "material-holdings"] }),
+      ]);
+    },
+  });
+
+  if (!canRead && !canSubmit) return null;
+
+  const memberOptions = (members.data ?? []).map((m) => ({
+    value: m.id,
+    label: m.fullName?.trim() || m.email?.trim() || m.id,
+  }));
+  const siteOptions = locations.map((loc) => ({
+    value: loc.id,
+    label: `${loc.code} · ${loc.name}`,
+  }));
+  const qtyItemOptions = items
+    .filter((i) => !i.tracksSerial)
+    .map((i) => ({ value: i.id, label: `${i.itemCode} · ${i.name}` }));
+  const serialItemOptions = items
+    .filter((i) => i.tracksSerial)
+    .map((i) => ({ value: i.id, label: `${i.itemCode} · ${i.name}` }));
+  const canBuildRequest = qtyItemOptions.length > 0 || serialItemOptions.length > 0;
+
+  const total = list.data?.totalElements ?? 0;
+
+  return (
+    <>
+      {canSubmit ? (
+        <section className="panel space-y-3">
+          <h2 className="font-semibold">New material request</h2>
+          <ErrorAlert message={members.error?.message} onRetry={() => void members.refetch()} />
+          {!members.data?.length && members.isSuccess ? (
+            <p className="text-sm text-slate-600">Add tenant members before submitting requests.</p>
+          ) : !locations.length ? (
+            <p className="text-sm text-slate-600">Create a stock location first.</p>
+          ) : !canBuildRequest ? (
+            <p className="text-sm text-slate-600">Add inventory items before submitting requests.</p>
+          ) : (
+            <MaterialRequestSubmitForm
+              formKey={formRevision}
+              tenantId={tenantId}
+              memberOptions={memberOptions}
+              siteOptions={siteOptions}
+              qtyItemOptions={qtyItemOptions}
+              serialItemOptions={serialItemOptions}
+              busy={submit.isPending}
+              error={submit.error?.message}
+              onSubmit={(values) => submit.mutate(values)}
+            />
+          )}
+          {submit.isSuccess ? <SuccessBanner message="Material request submitted." /> : null}
+        </section>
+      ) : null}
+      {canRead ? (
+        <>
+        <section className="panel space-y-3">
+          <h2 className="font-semibold">My material holdings</h2>
+          {holdings.error ? (
+            <ErrorAlert message={holdings.error.message} onRetry={() => void holdings.refetch()} />
+          ) : holdings.isPending ? (
+            <p className="text-sm text-slate-600">Loading holdings…</p>
+          ) : (
+            <HoldingsSummary holdings={holdings.data} itemLabel={itemLabel} locationLabel={locationLabel} />
+          )}
+        </section>
+        <section className="panel space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Material requests</h2>
+            <select
+              className="control"
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => {
+                setPage(0);
+                setStatusFilter(e.target.value);
+              }}
+            >
+              <option value="">All statuses</option>
+              {[
+                "SUBMITTED",
+                "APPROVED",
+                "REJECTED",
+                "HANDED_OVER",
+                "PARTIALLY_RECEIVED",
+                "RECEIVED",
+                "CLOSED",
+                "CANCELLED",
+              ].map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+          {list.error ? (
+            <ErrorAlert message={list.error.message} onRetry={() => void list.refetch()} />
+          ) : (
+            <DataTable<MaterialRequestSummary>
+              data={list.data?.content ?? []}
+              loading={list.isPending}
+              columns={[
+                {
+                  accessorKey: "submittedAt",
+                  header: "Submitted",
+                  cell: ({ row }) => formatDateTime(row.original.submittedAt),
+                },
+                { accessorKey: "purpose", header: "Purpose" },
+                {
+                  accessorKey: "status",
+                  header: "Status",
+                  cell: ({ row }) => <StatusBadge status={row.original.status} />,
+                },
+                {
+                  accessorKey: "recipientUserId",
+                  header: "Recipient",
+                  cell: ({ row }) => memberLabel(row.original.recipientUserId, memberLabels),
+                },
+                {
+                  accessorKey: "sourceStockLocationId",
+                  header: "Store",
+                  cell: ({ row }) => locationLabel(row.original.sourceStockLocationId),
+                },
+                {
+                  id: "open",
+                  header: "",
+                  cell: ({ row }) => (
+                    <button
+                      type="button"
+                      className="text-sky-800 hover:underline"
+                      onClick={() => setSelectedId(row.original.id)}
+                    >
+                      Open
+                    </button>
+                  ),
+                },
+              ]}
+              pageSize={20}
+              searchable={false}
+              serverPage={{
+                index: page,
+                count: Math.ceil(total / 20),
+                total,
+                onChange: setPage,
+              }}
+            />
+          )}
+        </section>
+        </>
+      ) : null}
+      {selectedId ? (
+        <MaterialRequestDrawer
+          tenantId={tenantId}
+          requestId={selectedId}
+          itemLabels={itemLabel}
+          locationLabel={locationLabel}
+          memberLabels={memberLabels}
+          onClose={() => setSelectedId(null)}
+        />
+      ) : null}
+    </>
+  );
+}

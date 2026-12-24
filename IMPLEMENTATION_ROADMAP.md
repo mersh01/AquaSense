@@ -616,6 +616,25 @@ This phase must be developed against the actual hardware and verified communicat
 - Low-stock alerts.
 - Inventory reports.
 
+### Material request, custody, and customer registration (approved extension)
+
+**Design:** `docs/design/MATERIAL_REQUEST_HANDOVER_AND_REGISTRATION.md`  
+**ADR:** `docs/adr/ADR-0005-material-request-custody-and-registration.md`
+
+Deliver in five increments after baseline stock/maintenance APIs are stable:
+
+1. Custody stock locations (`holder_user_id`), serial transfers, material requests + approval + reservations. **(backend done; web list/submit/workflow in inventory workspace)**
+2. Store handover, recipient receipt (including partial/dispute), returns. **(backend done; web handover/receive/return in request drawer)**
+3. Work-order use from holdings; meter install/replace from held serials only. **(backend done)**
+4. Customer approval surfaces for all customer-purpose work; `customer_materials` registration; optional invoice charges. **(portal work reviews + connection materials UI; register on field process/wo complete; list APIs; portal parts show item names — invoice charges pending)**
+5. `material_events` history, reconciliation reports, supervisor conflict resolution. **(per-request events API + web history; holdings API + “My holdings” UI; material request web supports serial lines — global events/reconciliation pending)**
+
+**Exit criteria (additions):**
+
+- Technician cannot consume more than held; duplicate submissions are idempotent.
+- Store, custody, installed, and written-off quantities reconcile.
+- Rejected customer work does not register `customer_materials` or invoice charges.
+
 ## Maintenance features
 
 - Maintenance requests.

@@ -72,7 +72,10 @@ it("never requests consumption or offers submissions without a linked connection
   );
   expect(await screen.findByText("No service connections linked")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /New/ })).toBeNull();
-  expect(calls.map(({ url }) => url)).toEqual(["/api/backend/me/portal/account"]);
+  expect(calls.map(({ url }) => url)).toEqual([
+    "/api/backend/me/portal/work-reviews?page=0&size=10",
+    "/api/backend/me/portal/account",
+  ]);
 });
 
 it("loads invoice pages and details independently, clearing them on tenant change", async () => {
