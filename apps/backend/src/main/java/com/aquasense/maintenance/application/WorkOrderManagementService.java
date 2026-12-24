@@ -6,15 +6,17 @@ import com.aquasense.maintenance.infrastructure.WorkOrderEntity;
 import com.aquasense.maintenance.infrastructure.WorkOrderRepository;
 import com.aquasense.maintenance.infrastructure.WorkOrderStatusHistoryEntity;
 import com.aquasense.maintenance.infrastructure.WorkOrderStatusHistoryRepository;
-import com.aquasense.inventory.api.CustomerMaterialRegistrationApi;
+import com.aquasense.authorization.api.AuthorizationApi;
 import com.aquasense.organization.api.OrganizationHierarchyApi;
 import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
 import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
@@ -40,7 +42,7 @@ public class WorkOrderManagementService {
     private final MaintenanceAccessContext maintenanceAccessContext;
     private final TechnicianAssignmentService technicianAssignmentService;
     private final PreventiveMaintenanceScheduleService preventiveMaintenanceScheduleService;
-    private final CustomerMaterialRegistrationApi customerMaterialRegistration;
+    private final AuthorizationApi authorizationApi;
 
     public WorkOrderManagementService(
             WorkOrderRepository workOrderRepository,
@@ -52,7 +54,7 @@ public class WorkOrderManagementService {
             MaintenanceAccessContext maintenanceAccessContext,
             TechnicianAssignmentService technicianAssignmentService,
             @Lazy PreventiveMaintenanceScheduleService preventiveMaintenanceScheduleService,
-            CustomerMaterialRegistrationApi customerMaterialRegistration) {
+            AuthorizationApi authorizationApi) {
         this.workOrderRepository = workOrderRepository;
         this.statusHistoryRepository = statusHistoryRepository;
         this.maintenanceRequestManagementService = maintenanceRequestManagementService;
@@ -62,7 +64,7 @@ public class WorkOrderManagementService {
         this.maintenanceAccessContext = maintenanceAccessContext;
         this.technicianAssignmentService = technicianAssignmentService;
         this.preventiveMaintenanceScheduleService = preventiveMaintenanceScheduleService;
-        this.customerMaterialRegistration = customerMaterialRegistration;
+        this.authorizationApi = authorizationApi;
     }
 
     @Transactional(readOnly = true)
@@ -238,8 +240,17 @@ public class WorkOrderManagementService {
             preventiveMaintenanceScheduleService.handleWorkOrderTerminalState(saved);
         }
         if (WorkOrderEntity.STATUS_COMPLETED.equals(newStatus)) {
-            customerMaterialRegistration.registerPartsForCompletedWorkOrder(
-                    saved.getTenantId(), saved.getId(), maintenanceAccessContext.requireUserId(saved.getTenantId()));
+            UUID actor = maintenanceAccessContext.requireUserId(saved.getTenantId());
+            MaintenanceRequestEntity maintenanceRequest = maintenanceRequestRepository
+                    .findByTenantIdAndId(saved.getTenantId(), saved.getMaintenanceRequestId())
+                    .orElse(null);
+            if (maintenanceRequest != null
+                    && maintenanceRequest.getServiceConnectionId() == null
+                    && !authorizationApi.userHasPermission(actor, saved.getTenantId(), "maintenance.workorder.manage")) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Non-customer work orders require supervisor acceptance to complete");
+            }
         }
         return saved;
     }

@@ -30,6 +30,7 @@ public class MaterialHoldingsService {
     private final StockBalanceRepository stockBalanceRepository;
     private final InventorySerialUnitRepository serialUnitRepository;
     private final MaterialRequestRepository materialRequestRepository;
+    private final MaterialGovernanceAccess materialGovernanceAccess;
 
     public MaterialHoldingsService(
             InventoryAccessContext inventoryAccessContext,
@@ -37,13 +38,15 @@ public class MaterialHoldingsService {
             StockLocationRepository stockLocationRepository,
             StockBalanceRepository stockBalanceRepository,
             InventorySerialUnitRepository serialUnitRepository,
-            MaterialRequestRepository materialRequestRepository) {
+            MaterialRequestRepository materialRequestRepository,
+            MaterialGovernanceAccess materialGovernanceAccess) {
         this.inventoryAccessContext = inventoryAccessContext;
         this.unitAccessEvaluator = unitAccessEvaluator;
         this.stockLocationRepository = stockLocationRepository;
         this.stockBalanceRepository = stockBalanceRepository;
         this.serialUnitRepository = serialUnitRepository;
         this.materialRequestRepository = materialRequestRepository;
+        this.materialGovernanceAccess = materialGovernanceAccess;
     }
 
     @Transactional(readOnly = true)
@@ -51,7 +54,12 @@ public class MaterialHoldingsService {
         UUID tenantId = TenantContext.requireTenantId();
         UUID viewerId = inventoryAccessContext.requireUserId(tenantId);
         UUID targetHolder = holderUserId != null ? holderUserId : viewerId;
-        if (!targetHolder.equals(viewerId)) {
+        if (materialGovernanceAccess.visibilityScope(viewerId, tenantId)
+                == MaterialGovernanceAccess.VisibilityScope.PARTICIPANT) {
+            if (!targetHolder.equals(viewerId)) {
+                throw new MaterialRequestSeparationOfDutiesException("Cannot view another user's material holdings");
+            }
+        } else if (!targetHolder.equals(viewerId)) {
             assertCanViewHolder(tenantId, viewerId, targetHolder);
         }
         var custody = stockLocationRepository.findByTenantIdAndLocationTypeAndHolderUserId(

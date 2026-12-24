@@ -169,3 +169,10 @@ class MaterialRequestSeparationOfDutiesException extends RuntimeException {
         super(message);
     }
 }
+
+@ResponseStatus(HttpStatus.CONFLICT)
+class DirectWarehouseIssueForbiddenException extends RuntimeException {
+    DirectWarehouseIssueForbiddenException() {
+        super("Warehouse stock must be issued through an approved material request handover");
+    }
+}

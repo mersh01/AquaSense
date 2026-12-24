@@ -170,6 +170,46 @@ class MaintenanceWorkOrderEvidenceIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
+    void workOrderCompletionAloneDoesNotRegisterCustomerMaterials() throws Exception {
+        mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "evd-admin"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "partsUsed": [{
+                                    "inventoryItemId": "%s",
+                                    "stockLocationId": "%s",
+                                    "quantity": "1.000"
+                                  }]
+                                }
+                                """
+                                        .formatted(itemId, custodyLocationId))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                        "/api/v1/maintenance/work-orders/{id}/status", workOrderId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "evd-admin"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"COMPLETED\"}")
+                        .with(csrf()))
+                .andExpect(status().isOk());
+
+        MvcResult materials = mockMvc.perform(get("/api/v1/inventory/customer-materials")
+                        .queryParam("page", "0")
+                        .queryParam("size", "20")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "evd-admin"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode content = objectMapper.readTree(materials.getResponse().getContentAsString()).get("content");
+        assertThat(content).isEmpty();
+    }
+
+    @Test
     void recordsEvidenceWithPartsAndPhotos() throws Exception {
         mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
                         .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "evd-admin"))

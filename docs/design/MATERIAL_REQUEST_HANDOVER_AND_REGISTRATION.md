@@ -1,6 +1,6 @@
 # Material request, handover, and customer registration
 
-**Status:** Approved — increments 1–3 implemented in backend; web material-request workflow partial (phases 4–5 pending)  
+**Status:** Approved — governance rules enforced (scoped visibility, request-only warehouse issue, registration after field process); charging/mobile offline pending  
 **Date:** 2026-12-24  
 **Authority:** Product / operations requirements; implements traceability goals in `AGENTS.md` (audit, tenant isolation, financial integrity where charging applies).
 

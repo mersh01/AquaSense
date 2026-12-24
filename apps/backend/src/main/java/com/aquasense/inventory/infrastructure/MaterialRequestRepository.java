@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,6 +30,32 @@ public interface MaterialRequestRepository extends JpaRepository<MaterialRequest
             """)
     Page<MaterialRequestEntity> search(
             @Param("tenantId") UUID tenantId, @Param("status") String status, Pageable pageable);
+
+    @Query(
+            """
+            SELECT r FROM MaterialRequestEntity r
+            WHERE r.tenantId = :tenantId
+              AND (:status IS NULL OR r.status = :status)
+              AND (r.requesterUserId = :userId OR r.recipientUserId = :userId)
+            """)
+    Page<MaterialRequestEntity> searchForParticipant(
+            @Param("tenantId") UUID tenantId,
+            @Param("userId") UUID userId,
+            @Param("status") String status,
+            Pageable pageable);
+
+    @Query(
+            """
+            SELECT r FROM MaterialRequestEntity r
+            WHERE r.tenantId = :tenantId
+              AND (:status IS NULL OR r.status = :status)
+              AND r.organizationUnitId IN :organizationUnitIds
+            """)
+    Page<MaterialRequestEntity> searchForOrganizationUnits(
+            @Param("tenantId") UUID tenantId,
+            @Param("organizationUnitIds") Collection<UUID> organizationUnitIds,
+            @Param("status") String status,
+            Pageable pageable);
 
     @Query(
             """

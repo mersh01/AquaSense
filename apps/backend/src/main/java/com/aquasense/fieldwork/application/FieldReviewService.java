@@ -186,6 +186,13 @@ public class FieldReviewService {
                     review.deviceId(),
                     actor);
         }
+        customerMaterialRegistration.registerPartsForProcessedFieldReview(
+                access.tenant(),
+                review.id(),
+                review.workOrderId(),
+                review.customerId(),
+                review.serviceConnectionId(),
+                actor);
         return record(review, "FIELD_PROCESSED");
     }
 

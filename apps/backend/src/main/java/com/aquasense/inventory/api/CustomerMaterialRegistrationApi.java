@@ -15,5 +15,11 @@ public interface CustomerMaterialRegistrationApi {
             UUID deviceId,
             UUID registeredByUserId);
 
-    void registerPartsForCompletedWorkOrder(UUID tenantId, UUID workOrderId, UUID registeredByUserId);
+    void registerPartsForProcessedFieldReview(
+            UUID tenantId,
+            UUID fieldReviewId,
+            UUID workOrderId,
+            UUID customerId,
+            UUID serviceConnectionId,
+            UUID registeredByUserId);
 }

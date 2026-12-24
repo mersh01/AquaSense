@@ -111,7 +111,10 @@ public class StockMovementService {
             UUID inventoryItemId, UUID stockLocationId, BigDecimal quantity, String referenceNumber, String notes) {
         validateQuantity(quantity);
         InventoryItemEntity item = requireActiveQuantityItem(inventoryItemId);
-        requireActiveManageableLocation(stockLocationId);
+        StockLocationEntity location = requireActiveManageableLocation(stockLocationId);
+        if (StockLocationEntity.TYPE_WAREHOUSE.equals(location.getLocationType())) {
+            throw new DirectWarehouseIssueForbiddenException();
+        }
         decreaseBalance(item.getId(), stockLocationId, quantity);
         return saveMovement(
                 item.getId(),

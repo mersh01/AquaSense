@@ -41,6 +41,7 @@ public class MaterialRequestManagementService {
     private final StockLocationRepository stockLocationRepository;
     private final TenantMembershipApi tenantMembershipApi;
     private final InventoryAccessContext inventoryAccessContext;
+    private final MaterialGovernanceAccess materialGovernanceAccess;
 
     public MaterialRequestManagementService(
             MaterialRequestRepository materialRequestRepository,
@@ -53,7 +54,8 @@ public class MaterialRequestManagementService {
             CustodyStockLocationService custodyStockLocationService,
             StockLocationRepository stockLocationRepository,
             TenantMembershipApi tenantMembershipApi,
-            InventoryAccessContext inventoryAccessContext) {
+            InventoryAccessContext inventoryAccessContext,
+            MaterialGovernanceAccess materialGovernanceAccess) {
         this.materialRequestRepository = materialRequestRepository;
         this.materialRequestLineRepository = materialRequestLineRepository;
         this.materialEventRepository = materialEventRepository;
@@ -65,6 +67,7 @@ public class MaterialRequestManagementService {
         this.stockLocationRepository = stockLocationRepository;
         this.tenantMembershipApi = tenantMembershipApi;
         this.inventoryAccessContext = inventoryAccessContext;
+        this.materialGovernanceAccess = materialGovernanceAccess;
     }
 
     public record SubmitLine(UUID inventoryItemId, UUID serialUnitId, BigDecimal requestedQuantity) {}
@@ -82,12 +85,26 @@ public class MaterialRequestManagementService {
     @Transactional(readOnly = true)
     public Page<MaterialRequestEntity> list(String status, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
-        return materialRequestRepository.search(tenantId, status, pageable);
+        UUID userId = inventoryAccessContext.requireUserId(tenantId);
+        return switch (materialGovernanceAccess.visibilityScope(userId, tenantId)) {
+            case TENANT -> materialRequestRepository.search(tenantId, status, pageable);
+            case PARTICIPANT -> materialRequestRepository.searchForParticipant(tenantId, userId, status, pageable);
+            case ORGANIZATION -> {
+                List<UUID> units = materialGovernanceAccess.readableOrganizationUnits(userId, tenantId);
+                if (units.isEmpty()) {
+                    yield Page.empty(pageable);
+                }
+                yield materialRequestRepository.searchForOrganizationUnits(tenantId, units, status, pageable);
+            }
+        };
     }
 
     @Transactional(readOnly = true)
     public MaterialRequestView getView(UUID requestId) {
         MaterialRequestEntity request = get(requestId);
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = inventoryAccessContext.requireUserId(tenantId);
+        materialGovernanceAccess.assertCanView(userId, tenantId, request);
         List<MaterialRequestLineEntity> lines = materialRequestLineRepository.findByTenantIdAndMaterialRequestIdOrderByIdAsc(
                 request.getTenantId(), requestId);
         return new MaterialRequestView(request, lines);
@@ -96,9 +113,11 @@ public class MaterialRequestManagementService {
     @Transactional(readOnly = true)
     public Page<MaterialEventEntity> listEvents(UUID requestId, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
-        if (materialRequestRepository.findByTenantIdAndId(tenantId, requestId).isEmpty()) {
-            throw new MaterialRequestNotFoundException(requestId);
-        }
+        MaterialRequestEntity request = materialRequestRepository
+                .findByTenantIdAndId(tenantId, requestId)
+                .orElseThrow(() -> new MaterialRequestNotFoundException(requestId));
+        UUID userId = inventoryAccessContext.requireUserId(tenantId);
+        materialGovernanceAccess.assertCanView(userId, tenantId, request);
         return materialEventRepository.findByTenantIdAndMaterialRequestIdOrderByCreatedAtDesc(
                 tenantId, requestId, pageable);
     }
@@ -114,6 +133,7 @@ public class MaterialRequestManagementService {
             List<SubmitLine> lines) {
         UUID tenantId = TenantContext.requireTenantId();
         UUID requesterUserId = inventoryAccessContext.requireUserId(tenantId);
+        materialGovernanceAccess.assertCanSubmit(requesterUserId, recipientUserId, tenantId);
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             var existing = materialRequestRepository.findByTenantIdAndIdempotencyKey(tenantId, idempotencyKey);
             if (existing.isPresent()) {
@@ -169,9 +189,7 @@ public class MaterialRequestManagementService {
         if (!MaterialRequestEntity.STATUS_SUBMITTED.equals(request.getStatus())) {
             throw new InvalidMaterialRequestStateException("Only submitted requests can be approved");
         }
-        if (request.getRequesterUserId().equals(deciderUserId)) {
-            throw new MaterialRequestSelfApprovalException();
-        }
+        materialGovernanceAccess.assertApproverSeparation(deciderUserId, request);
 
         List<MaterialRequestLineEntity> lines = materialRequestLineRepository.findByTenantIdAndMaterialRequestIdOrderByIdAsc(
                 tenantId, requestId);
@@ -219,9 +237,7 @@ public class MaterialRequestManagementService {
         if (!MaterialRequestEntity.STATUS_SUBMITTED.equals(request.getStatus())) {
             throw new InvalidMaterialRequestStateException("Only submitted requests can be rejected");
         }
-        if (request.getRequesterUserId().equals(deciderUserId)) {
-            throw new MaterialRequestSelfApprovalException();
-        }
+        materialGovernanceAccess.assertApproverSeparation(deciderUserId, request);
 
         request.setStatus(MaterialRequestEntity.STATUS_REJECTED);
         request.setRejectionReason(reason);

@@ -71,17 +71,13 @@ public class CustomerMaterialRegistrationService implements CustomerMaterialRegi
 
     @Override
     @Transactional
-    public void registerPartsForCompletedWorkOrder(UUID tenantId, UUID workOrderId, UUID registeredByUserId) {
-        var workOrder = maintenanceWorkOrderQueryApi.findWorkOrder(tenantId, workOrderId).orElse(null);
-        if (workOrder == null || workOrder.serviceConnectionId() == null) {
-            return;
-        }
-        var connection = serviceConnectionQueryApi
-                .findConnection(tenantId, workOrder.serviceConnectionId())
-                .orElse(null);
-        if (connection == null) {
-            return;
-        }
+    public void registerPartsForProcessedFieldReview(
+            UUID tenantId,
+            UUID fieldReviewId,
+            UUID workOrderId,
+            UUID customerId,
+            UUID serviceConnectionId,
+            UUID registeredByUserId) {
         for (WorkOrderPartUsedEntity part :
                 workOrderPartUsedRepository.findByTenantIdAndWorkOrderIdOrderByIdAsc(tenantId, workOrderId)) {
             if (part.getStockMovementId() != null
@@ -92,14 +88,15 @@ public class CustomerMaterialRegistrationService implements CustomerMaterialRegi
             }
             CustomerMaterialEntity entity = baseRecord(
                     tenantId,
-                    connection.customerId(),
-                    workOrder.serviceConnectionId(),
+                    customerId,
+                    serviceConnectionId,
                     part.getInventoryItemId(),
                     workOrderId,
                     registeredByUserId,
                     CustomerMaterialEntity.SOURCE_WORK_ORDER_PART);
             entity.setQuantity(part.getQuantity());
             entity.setStockMovementId(part.getStockMovementId());
+            entity.setFieldReviewId(fieldReviewId);
             customerMaterialRepository.save(entity);
         }
     }
