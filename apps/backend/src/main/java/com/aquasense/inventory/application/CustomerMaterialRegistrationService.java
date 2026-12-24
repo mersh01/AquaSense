@@ -1,39 +1,26 @@
 package com.aquasense.inventory.application;
 
-import com.aquasense.customer.api.ServiceConnectionQueryApi;
 import com.aquasense.inventory.api.CustomerMaterialRegistrationApi;
 import com.aquasense.inventory.infrastructure.CustomerMaterialEntity;
 import com.aquasense.inventory.infrastructure.CustomerMaterialRepository;
 import com.aquasense.inventory.infrastructure.InventorySerialUnitRepository;
-import com.aquasense.maintenance.api.MaintenanceWorkOrderQueryApi;
-import com.aquasense.maintenance.infrastructure.WorkOrderPartUsedEntity;
-import com.aquasense.maintenance.infrastructure.WorkOrderPartUsedRepository;
-import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 @Service
 public class CustomerMaterialRegistrationService implements CustomerMaterialRegistrationApi {
 
     private final CustomerMaterialRepository customerMaterialRepository;
-    private final MaintenanceWorkOrderQueryApi maintenanceWorkOrderQueryApi;
-    private final ServiceConnectionQueryApi serviceConnectionQueryApi;
-    private final WorkOrderPartUsedRepository workOrderPartUsedRepository;
     private final InventorySerialUnitRepository inventorySerialUnitRepository;
 
     public CustomerMaterialRegistrationService(
             CustomerMaterialRepository customerMaterialRepository,
-            MaintenanceWorkOrderQueryApi maintenanceWorkOrderQueryApi,
-            ServiceConnectionQueryApi serviceConnectionQueryApi,
-            WorkOrderPartUsedRepository workOrderPartUsedRepository,
             InventorySerialUnitRepository inventorySerialUnitRepository) {
         this.customerMaterialRepository = customerMaterialRepository;
-        this.maintenanceWorkOrderQueryApi = maintenanceWorkOrderQueryApi;
-        this.serviceConnectionQueryApi = serviceConnectionQueryApi;
-        this.workOrderPartUsedRepository = workOrderPartUsedRepository;
         this.inventorySerialUnitRepository = inventorySerialUnitRepository;
     }
 
@@ -77,12 +64,15 @@ public class CustomerMaterialRegistrationService implements CustomerMaterialRegi
             UUID workOrderId,
             UUID customerId,
             UUID serviceConnectionId,
-            UUID registeredByUserId) {
-        for (WorkOrderPartUsedEntity part :
-                workOrderPartUsedRepository.findByTenantIdAndWorkOrderIdOrderByIdAsc(tenantId, workOrderId)) {
-            if (part.getStockMovementId() != null
+            UUID registeredByUserId,
+            List<PartRegistrationLine> parts) {
+        if (parts == null || parts.isEmpty()) {
+            return;
+        }
+        for (PartRegistrationLine part : parts) {
+            if (part.stockMovementId() != null
                     && customerMaterialRepository
-                            .findByTenantIdAndStockMovementId(tenantId, part.getStockMovementId())
+                            .findByTenantIdAndStockMovementId(tenantId, part.stockMovementId())
                             .isPresent()) {
                 continue;
             }
@@ -90,12 +80,12 @@ public class CustomerMaterialRegistrationService implements CustomerMaterialRegi
                     tenantId,
                     customerId,
                     serviceConnectionId,
-                    part.getInventoryItemId(),
+                    part.inventoryItemId(),
                     workOrderId,
                     registeredByUserId,
                     CustomerMaterialEntity.SOURCE_WORK_ORDER_PART);
-            entity.setQuantity(part.getQuantity());
-            entity.setStockMovementId(part.getStockMovementId());
+            entity.setQuantity(part.quantity());
+            entity.setStockMovementId(part.stockMovementId());
             entity.setFieldReviewId(fieldReviewId);
             customerMaterialRepository.save(entity);
         }
@@ -104,7 +94,7 @@ public class CustomerMaterialRegistrationService implements CustomerMaterialRegi
     @Transactional(readOnly = true)
     public org.springframework.data.domain.Page<CustomerMaterialEntity> list(
             UUID serviceConnectionId, UUID customerId, org.springframework.data.domain.Pageable pageable) {
-        UUID tenantId = TenantContext.requireTenantId();
+        UUID tenantId = com.aquasense.shared.tenant.TenantContext.requireTenantId();
         return customerMaterialRepository.search(tenantId, serviceConnectionId, customerId, pageable);
     }
 

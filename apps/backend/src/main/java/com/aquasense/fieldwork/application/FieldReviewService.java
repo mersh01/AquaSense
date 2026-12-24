@@ -186,13 +186,18 @@ public class FieldReviewService {
                     review.deviceId(),
                     actor);
         }
+        var partLines = workOrderEvidenceQuery.listPartsUsedOnWorkOrder(review.tenantId(), review.workOrderId()).stream()
+                .map(p -> new CustomerMaterialRegistrationApi.PartRegistrationLine(
+                        p.inventoryItemId(), p.quantity(), p.stockMovementId()))
+                .toList();
         customerMaterialRegistration.registerPartsForProcessedFieldReview(
                 access.tenant(),
                 review.id(),
                 review.workOrderId(),
                 review.customerId(),
                 review.serviceConnectionId(),
-                actor);
+                actor,
+                partLines);
         return record(review, "FIELD_PROCESSED");
     }
 

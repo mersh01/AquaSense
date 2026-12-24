@@ -8,5 +8,6 @@ public interface MaintenanceWorkOrderEvidenceQueryApi {
 
     List<WorkOrderPartUsedSummary> listPartsUsedOnWorkOrder(UUID tenantId, UUID workOrderId);
 
-    record WorkOrderPartUsedSummary(UUID inventoryItemId, BigDecimal quantity, String notes) {}
+    record WorkOrderPartUsedSummary(
+            UUID inventoryItemId, BigDecimal quantity, String notes, UUID stockMovementId) {}
 }

@@ -28,6 +28,6 @@ public class MaintenanceWorkOrderEvidenceQueryApiService implements MaintenanceW
 
     private static WorkOrderPartUsedSummary toSummary(WorkOrderPartUsedEntity entity) {
         return new WorkOrderPartUsedSummary(
-                entity.getInventoryItemId(), entity.getQuantity(), entity.getNotes());
+                entity.getInventoryItemId(), entity.getQuantity(), entity.getNotes(), entity.getStockMovementId());
     }
 }

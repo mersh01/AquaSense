@@ -1,5 +1,7 @@
 package com.aquasense.inventory.api;
 
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 /** Registers materials to a customer connection after approved, finalized field or work-order completion. */
@@ -21,5 +23,8 @@ public interface CustomerMaterialRegistrationApi {
             UUID workOrderId,
             UUID customerId,
             UUID serviceConnectionId,
-            UUID registeredByUserId);
+            UUID registeredByUserId,
+            List<PartRegistrationLine> parts);
+
+    record PartRegistrationLine(UUID inventoryItemId, BigDecimal quantity, UUID stockMovementId) {}
 }
