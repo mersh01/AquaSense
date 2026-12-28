@@ -14,6 +14,11 @@ import {
   type DynamicFieldConfig,
 } from "@/components/shared";
 import { TenantAccess } from "@/components/shared/tenant-access";
+import { listConnections } from "@/lib/api/connections";
+import { listCustomers } from "@/lib/api/customers";
+import { listDevices } from "@/lib/api/devices";
+import { listInvoices } from "@/lib/api/billing";
+import { listWorkOrders } from "@/lib/api/maintenance";
 import { listOrganizationUnits } from "@/lib/api/organization";
 import {
   assignUserRole,
@@ -65,6 +70,7 @@ function RoleAdministration({ tenantId }: { tenantId: string }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [scope, setScope] = useState<RoleScope>("TENANT");
+  const [resourceType, setResourceType] = useState("CUSTOMER");
   const [editingRole, setEditingRole] = useState<RoleSummary | null>(null);
   const [draft, setDraft] = useState<string[] | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<UserRoleAssignment | null>(null);
@@ -86,11 +92,11 @@ function RoleAdministration({ tenantId }: { tenantId: string }) {
       ctx.addIssue({ code: "custom", path: ["organizationUnitId"], message: "Select an organization unit" });
     }
     if (resourceScope) {
-      if (!values.resourceType || values.resourceType.length > 100) {
-        ctx.addIssue({ code: "custom", path: ["resourceType"], message: "Enter a resource type (up to 100 characters)" });
+      if (!values.resourceType) {
+        ctx.addIssue({ code: "custom", path: ["resourceType"], message: "Select a resource type" });
       }
-      if (!z.uuid().safeParse(values.resourceId).success) {
-        ctx.addIssue({ code: "custom", path: ["resourceId"], message: "Enter a valid resource UUID" });
+      if (!values.resourceId) {
+        ctx.addIssue({ code: "custom", path: ["resourceId"], message: "Select a resource" });
       }
     }
   });
@@ -133,6 +139,40 @@ function RoleAdministration({ tenantId }: { tenantId: string }) {
     enabled: canReadUnits && ((assignOpen && unitScope) || Boolean(assignmentsQuery.data?.some((row) => row.organizationUnitId))),
     retry: false,
   });
+  const resourceCustomers = useQuery({
+    queryKey: ["customers", tenantId, "role-resource"],
+    queryFn: () => listCustomers(tenantId, 0, 50),
+    enabled: assignOpen && resourceScope && resourceType === "CUSTOMER" && can(Permission.customerRead),
+  });
+  const resourceConnections = useQuery({
+    queryKey: ["connections", tenantId, "role-resource"],
+    queryFn: () => listConnections(tenantId, 0, 50),
+    enabled: assignOpen && resourceScope && resourceType === "SERVICE_CONNECTION" && can(Permission.connectionRead),
+  });
+  const resourceDevices = useQuery({
+    queryKey: ["devices", tenantId, "role-resource"],
+    queryFn: () => listDevices(tenantId, 0, 50),
+    enabled: assignOpen && resourceScope && resourceType === "DEVICE" && can(Permission.deviceRead),
+  });
+  const resourceInvoices = useQuery({
+    queryKey: ["finance", tenantId, "role-resource"],
+    queryFn: () => listInvoices(tenantId, { size: 50 }),
+    enabled: assignOpen && resourceScope && resourceType === "INVOICE" && can(Permission.billingInvoiceRead),
+  });
+  const resourceWorkOrders = useQuery({
+    queryKey: ["maintenance", tenantId, "role-resource"],
+    queryFn: () => listWorkOrders(tenantId, 0, 50),
+    enabled: assignOpen && resourceScope && resourceType === "WORK_ORDER" && can(Permission.maintenanceWorkOrderRead),
+  });
+  const resourceOptions = resourceType === "CUSTOMER"
+    ? (resourceCustomers.data?.content ?? []).map((item) => ({ value: item.id, label: `${item.customerNumber} — ${item.fullName}` }))
+    : resourceType === "SERVICE_CONNECTION"
+      ? (resourceConnections.data?.content ?? []).map((item) => ({ value: item.id, label: item.connectionNumber }))
+      : resourceType === "DEVICE"
+        ? (resourceDevices.data?.content ?? []).map((item) => ({ value: item.id, label: item.serialNumber }))
+        : resourceType === "INVOICE"
+          ? (resourceInvoices.data?.content ?? []).map((item) => ({ value: item.id, label: item.invoiceNumber }))
+          : (resourceWorkOrders.data?.content ?? []).map((item) => ({ value: item.id, label: item.notes || item.status }));
 
   const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
   const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
@@ -181,7 +221,7 @@ function RoleAdministration({ tenantId }: { tenantId: string }) {
         roleId: values.roleId,
         accessScope: scope,
         organizationUnitId: unitScope ? values.organizationUnitId : null,
-        ...(resourceScope && { resourceType: values.resourceType, resourceId: values.resourceId }),
+        ...(resourceScope && { resourceType, resourceId: values.resourceId }),
         validUntil: values.validUntil ? new Date(values.validUntil).toISOString() : null,
       }),
     onSuccess: async () => {
@@ -378,11 +418,10 @@ function RoleAdministration({ tenantId }: { tenantId: string }) {
     });
   }
   if (resourceScope) {
-    assignRoleFields.push(
-      { name: "resourceType", label: "Resource type", type: "text" },
-      { name: "resourceId", label: "Resource UUID", type: "text", colSpan: 2,
-        description: "Use the record identifier from the relevant module in this utility." },
-    );
+    assignRoleFields.push({
+      name: "resourceId", label: "Resource", type: "searchable-select", colSpan: 2,
+      placeholder: "Select a record", options: resourceOptions,
+    });
   }
   assignRoleFields.push({ name: "validUntil", label: "Valid Until (optional)", type: "datetime", colSpan: 2 });
 
@@ -477,12 +516,25 @@ function RoleAdministration({ tenantId }: { tenantId: string }) {
               <option value="SELF">Self</option>
             </select>
           </label>
+          {resourceScope && (
+            <label className="mb-4 block text-xs font-medium text-slate-700">
+              Resource type
+              <select className="control mt-1 w-full" value={resourceType}
+                onChange={(event) => setResourceType(event.target.value)}>
+                <option value="CUSTOMER">Customer</option>
+                <option value="SERVICE_CONNECTION">Service connection</option>
+                <option value="DEVICE">Device</option>
+                <option value="INVOICE">Invoice</option>
+                <option value="WORK_ORDER">Work order</option>
+              </select>
+            </label>
+          )}
           {unitScope && orgUnitsQuery.isError && <ErrorAlert message="Could not load organization units."
             onRetry={() => void orgUnitsQuery.refetch()} />}
           <DynamicForm
             schema={assignRoleSchema}
             fields={assignRoleFields}
-            defaultValues={{ userId: "", roleId: "" }}
+            defaultValues={{ userId: "", roleId: "", resourceType }}
             onSubmit={(values) => assignRoleMutation.mutate(values)}
             busy={assignRoleMutation.isPending}
             error={assignRoleMutation.error?.message ?? null}

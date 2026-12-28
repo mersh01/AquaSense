@@ -78,6 +78,7 @@ public class TenantMembershipService implements TenantMembershipApi, TenantMembe
     @Override
     @Transactional(readOnly = true)
     public List<UUID> listActiveMemberUserIds(UUID tenantId) {
+        tenantDatabaseSynchronization.setLocalTenant(tenantId);
         return membershipRepository.findByTenantIdAndStatus(tenantId, STATUS_ACTIVE).stream()
                 .map(TenantMembershipEntity::getUserId)
                 .distinct()

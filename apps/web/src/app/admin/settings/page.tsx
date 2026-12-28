@@ -4,6 +4,7 @@ import {
   DynamicForm, ErrorAlert, LoadingState, PageHeader, SuccessBanner, type DynamicFieldConfig,
 } from "@/components/shared";
 import { TenantAccess } from "@/components/shared/tenant-access";
+import { TenantAccessSummary } from "@/components/shared/tenant-access-summary";
 import { getTenantSettings, patchTenantSettings, type TenantSettingsMap } from "@/lib/api/settings";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
@@ -24,6 +25,7 @@ const settingsSchema = z.object({
   manualReadingsRequireApproval: z.boolean(),
   workloadQuotaNearLimitPercent: z.number().int().min(50).max(99),
   maxHierarchyDepth: z.number().int().min(1).max(20),
+  customerSelfRegistrationEnabled: z.boolean(),
 });
 type Settings = z.infer<typeof settingsSchema>;
 
@@ -41,6 +43,7 @@ const fields: DynamicFieldConfig<keyof Settings>[] = [
   { name: "paymentRefundsRequireApproval", label: "Require Maker-Checker Approval for Payment Refunds", type: "checkbox" },
   { name: "manualReadingsRequireApproval", label: "Require Approval for Manual Meter Readings", type: "checkbox" },
   { name: "connectionStatusChangesRequireApproval", label: "Require Approval for Connection Status Changes", type: "checkbox" },
+  { name: "customerSelfRegistrationEnabled", label: "Allow customer self-registration", type: "checkbox" },
 ];
 
 function settingsValues({ general = {}, organization = {} }: TenantSettingsMap): Settings {
@@ -62,6 +65,7 @@ function settingsValues({ general = {}, organization = {} }: TenantSettingsMap):
     manualReadingsRequireApproval: flag("manualReadingsRequireApproval"),
     workloadQuotaNearLimitPercent: Number(general.workloadQuotaNearLimitPercent ?? 80),
     maxHierarchyDepth: Number(organization.maxHierarchyDepth ?? 10),
+    customerSelfRegistrationEnabled: flag("customerSelfRegistrationEnabled"),
   };
 }
 
@@ -69,6 +73,7 @@ export default function TenantSettingsPage() {
   return (
     <div className="space-y-5">
       <PageHeader title="Tenant Settings" description="Configure billing, approvals, telemetry thresholds and service targets for the active utility." />
+      <TenantAccess>{(tenantId) => <TenantAccessSummary tenantId={tenantId} />}</TenantAccess>
       <TenantAccess permission={Permission.tenantSettingsRead}>
         {(tenantId) => <SettingsPanel tenantId={tenantId} />}
       </TenantAccess>

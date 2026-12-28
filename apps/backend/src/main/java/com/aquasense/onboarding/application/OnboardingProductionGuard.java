@@ -17,11 +17,23 @@ public class OnboardingProductionGuard {
     }
 
     @EventListener(ApplicationReadyEvent.class)
-    void rejectFakeSmsInProduction() {
+    void validateOnboardingProductionConfig() {
         String provider = environment.getProperty("aquasense.onboarding.sms.provider", "fake");
-        if ("fake".equalsIgnoreCase(provider)) {
+        if (provider == null || provider.isBlank() || "fake".equalsIgnoreCase(provider)) {
             throw new IllegalStateException(
-                    "Production refuses to start with aquasense.onboarding.sms.provider=fake; configure a real SMS provider");
+                    "Production refuses to start without a real SMS provider"
+                            + " (set AQUASENSE_ONBOARDING_SMS_PROVIDER; fake is not allowed)");
+        }
+        boolean adminEnabled = environment.getProperty(
+                "aquasense.onboarding.keycloak.admin.enabled", Boolean.class, false);
+        if (!adminEnabled) {
+            throw new IllegalStateException(
+                    "Production requires aquasense.onboarding.keycloak.admin.enabled=true");
+        }
+        String secret = environment.getProperty("aquasense.onboarding.keycloak.admin.client-secret", "");
+        if (secret == null || secret.isBlank() || "change-me-provisioning-client-secret".equals(secret)) {
+            throw new IllegalStateException(
+                    "Production requires a non-default AQUASENSE_KEYCLOAK_PROVISIONING_SECRET");
         }
     }
 }

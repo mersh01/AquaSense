@@ -5,8 +5,10 @@ const BACKEND_BASE =
   process.env.AQUASENSE_BACKEND_URL ?? "http://localhost:8080/api/v1";
 
 async function proxy(request: NextRequest, pathSegments: string[]) {
-  const authorization = await resolveBackendAuthorizationHeader(request);
-  if (!authorization) {
+  const targetPath = pathSegments.join("/");
+  const publicOnboarding = targetPath.startsWith("public/onboarding");
+  const authorization = publicOnboarding ? null : await resolveBackendAuthorizationHeader(request);
+  if (!publicOnboarding && !authorization) {
     if (process.env.AUTH_KEYCLOAK_ISSUER) {
       return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
     }
@@ -19,11 +21,12 @@ async function proxy(request: NextRequest, pathSegments: string[]) {
     );
   }
 
-  const targetPath = pathSegments.join("/");
   const url = `${BACKEND_BASE}/${targetPath}${request.nextUrl.search}`;
 
   const headers = new Headers();
-  headers.set("Authorization", authorization);
+  if (authorization) {
+    headers.set("Authorization", authorization);
+  }
   const tenantId = request.headers.get("x-tenant-id");
   if (tenantId) {
     headers.set("X-Tenant-ID", tenantId);

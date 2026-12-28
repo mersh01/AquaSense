@@ -4,9 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/brand.dart';
-import '../../core/security/keycloak.dart';
 import '../../core/session.dart';
 import '../../core/widgets.dart';
+import 'customer_register.dart';
+import 'server_host_panel.dart';
 
 class AccessScreen extends ConsumerStatefulWidget {
   const AccessScreen({super.key});
@@ -17,27 +18,64 @@ class AccessScreen extends ConsumerStatefulWidget {
 
 class _AccessScreenState extends ConsumerState<AccessScreen> {
   bool? _apiOnline;
+  String? _healthProbeHint;
 
   @override
   void initState() {
     super.initState();
-    _probeApi();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _probeApi());
   }
 
   Future<void> _probeApi() async {
-    if (!Deployment.ready) {
-      if (mounted) setState(() => _apiOnline = null);
+    final deployment = ref.read(deploymentSettingsProvider);
+    if (!deployment.ready) {
+      if (mounted) {
+        setState(() {
+          _apiOnline = null;
+          _healthProbeHint =
+              'Enter your PC IPv4 on this Wi‑Fi, tap Save server address, then try again.';
+        });
+      }
       return;
     }
+    final url = '${deployment.origin}/actuator/health';
     try {
       final response = await Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 6),
-        receiveTimeout: const Duration(seconds: 6),
-      )).get<Map<String, dynamic>>('${Deployment.origin}/actuator/health');
+        connectTimeout: const Duration(seconds: 12),
+        receiveTimeout: const Duration(seconds: 12),
+        validateStatus: (code) => code != null && code < 500,
+      )).get<Map<String, dynamic>>(url);
       if (!mounted) return;
-      setState(() => _apiOnline = response.data?['status'] == 'UP');
+      final up = response.statusCode == 200 && response.data?['status'] == 'UP';
+      setState(() {
+        _apiOnline = up;
+        _healthProbeHint = up
+            ? null
+            : 'Open $url in the phone browser (not :8080/ alone — that shows 401).';
+      });
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final hint = switch (e.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.sendTimeout =>
+          'Timed out reaching $url. Allow TCP 8080 in Windows Firewall and use Private Wi‑Fi.',
+        DioExceptionType.connectionError =>
+          'No route to ${deployment.serverHost}:8080. Same Wi‑Fi as the PC? Do not use localhost on the phone.',
+        _ =>
+          'Could not load $url. In Chrome on the phone you should see {"status":"UP"}.',
+      };
+      setState(() {
+        _apiOnline = false;
+        _healthProbeHint = hint;
+      });
     } catch (_) {
-      if (mounted) setState(() => _apiOnline = false);
+      if (mounted) {
+        setState(() {
+          _apiOnline = false;
+          _healthProbeHint = 'Open $url in the phone browser.';
+        });
+      }
     }
   }
 
@@ -49,12 +87,16 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
+    ref.listen(deploymentSettingsProvider, (previous, next) {
+      if (previous?.deploymentKey != next.deploymentKey) _probeApi();
+    });
     return Scaffold(
       backgroundColor: Colors.white,
       body: _signInLayout
           ? _SignInPage(
               session: session,
               apiOnline: _apiOnline,
+              healthProbeHint: _healthProbeHint,
               onRetryHealth: _probeApi,
             )
           : SafeArea(
@@ -71,18 +113,20 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
 }
 
 /// Mobile web sign-in: hero on top (square edges), copy and footer on one screen.
-class _SignInPage extends StatelessWidget {
+class _SignInPage extends ConsumerWidget {
   const _SignInPage({
     required this.session,
     required this.apiOnline,
+    required this.healthProbeHint,
     required this.onRetryHealth,
   });
   final Session session;
   final bool? apiOnline;
+  final String? healthProbeHint;
   final VoidCallback onRetryHealth;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final height = MediaQuery.sizeOf(context).height;
     final heroHeight = (height * 0.30).clamp(200.0, 290.0);
     return Column(
@@ -100,7 +144,7 @@ class _SignInPage extends StatelessWidget {
         Expanded(
           child: SafeArea(
             top: false,
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(28, 18, 28, 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -109,17 +153,31 @@ class _SignInPage extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: AquaBrand(),
                   ),
-                  const Spacer(),
+                  const SizedBox(height: 20),
+                  ServerHostPanel(onSaved: onRetryHealth),
+                  const SizedBox(height: 18),
                   _SignInCopy(session: session),
                   const SizedBox(height: 22),
                   _SignInActions(
                     session: session,
                     apiOnline: apiOnline,
+                    healthProbeHint: healthProbeHint,
                     onRetryHealth: onRetryHealth,
                   ),
-                  const Spacer(flex: 2),
+                  const SizedBox(height: 20),
                   if (apiOnline != null)
                     _ApiStatus(online: apiOnline!),
+                  const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: apiOnline == true
+                        ? () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const CustomerRegisterScreen(),
+                              ),
+                            )
+                        : null,
+                    child: const Text('Create customer account'),
+                  ),
                 ],
               ),
             ),
@@ -184,25 +242,28 @@ class _SignInCopy extends StatelessWidget {
   }
 }
 
-class _SignInActions extends StatefulWidget {
+class _SignInActions extends ConsumerStatefulWidget {
   const _SignInActions({
     required this.session,
     required this.apiOnline,
+    required this.healthProbeHint,
     required this.onRetryHealth,
   });
   final Session session;
   final bool? apiOnline;
+  final String? healthProbeHint;
   final VoidCallback onRetryHealth;
 
   @override
-  State<_SignInActions> createState() => _SignInActionsState();
+  ConsumerState<_SignInActions> createState() => _SignInActionsState();
 }
 
-class _SignInActionsState extends State<_SignInActions> {
+class _SignInActionsState extends ConsumerState<_SignInActions> {
   bool _pending = false;
 
   Future<void> _signIn() async {
-    if (_pending || !Deployment.ready) return;
+    final ready = ref.read(deploymentSettingsProvider).ready;
+    if (_pending || !ready) return;
     setState(() => _pending = true);
     try {
       await widget.session.start(login: true);
@@ -213,15 +274,28 @@ class _SignInActionsState extends State<_SignInActions> {
 
   @override
   Widget build(BuildContext context) {
+    final ready = ref.watch(deploymentSettingsProvider).ready;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.session.stage == Stage.busy)
-          const Center(child: CircularProgressIndicator())
+        if (widget.session.stage == Stage.busy || _pending)
+          Column(
+            children: [
+              const Center(child: CircularProgressIndicator()),
+              const SizedBox(height: 12),
+              const Text(
+                'Complete sign-in in the browser window. '
+                'If Keycloak asks to update your password, finish that first, '
+                'then wait until you return to AquaSense.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AquaColors.body, fontSize: 13, height: 1.4),
+              ),
+            ],
+          )
         else
           _SignInButton(
             pending: _pending,
-            enabled: Deployment.ready,
+            enabled: ready,
             onPressed: _signIn,
           ),
         const SizedBox(height: 14),
@@ -237,7 +311,8 @@ class _SignInActionsState extends State<_SignInActions> {
         if (widget.apiOnline == false) ...[
           const SizedBox(height: 16),
           ErrorNotice(
-            'Cannot reach the water services API. Check your connection.',
+            widget.healthProbeHint ??
+                'Cannot reach the water services API. Check your connection.',
             widget.onRetryHealth,
           ),
         ],

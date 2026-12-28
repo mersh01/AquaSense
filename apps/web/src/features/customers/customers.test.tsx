@@ -130,6 +130,7 @@ it("keeps a single permission request when using the development fallback", asyn
   setDevTenantId("first");
   const requests = vi.fn(async (url: string) => url.endsWith("permissions")
     ? Response.json({ detail: "Unavailable" }, { status: 500 })
+    : url.includes("connection-registration-applications") ? Response.json([])
     : Response.json({ content: [], totalPages: 0, totalElements: 0 }));
   vi.stubGlobal("fetch", requests);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

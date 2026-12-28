@@ -19,6 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -68,17 +69,22 @@ public class CustomerRegistrationService {
 
     @Transactional(readOnly = true)
     public List<PublicUtilityView> listUtilities() {
-        return jdbc.query(
+        List<PublicUtilityView> active = jdbc.query(
                 """
                         SELECT t.id, t.name, t.code
                         FROM tenants t
-                        JOIN tenant_settings s ON s.tenant_id = t.id AND s.setting_key = 'general'
-                        WHERE COALESCE((s.setting_value ->> 'customerSelfRegistrationEnabled')::boolean, false)
-                          AND t.status = 'ACTIVE'
+                        WHERE t.status = 'ACTIVE'
                         ORDER BY t.name
                         """,
                 (rs, rowNum) ->
                         new PublicUtilityView(UUID.fromString(rs.getString("id")), rs.getString("name"), rs.getString("code")));
+        List<PublicUtilityView> open = new ArrayList<>();
+        for (PublicUtilityView utility : active) {
+            if (isSelfRegistrationEnabled(utility.tenantId())) {
+                open.add(utility);
+            }
+        }
+        return open;
     }
 
     @Transactional
@@ -121,6 +127,7 @@ public class CustomerRegistrationService {
             throw new OnboardingRejectedException();
         }
         requirePasswordSet(reg);
+        tenantDb.setLocalTenant(tenantId);
         var target = customerOnboarding.findAccountLinkTarget(tenantId, accountNumber).orElseThrow(OnboardingRejectedException::new);
         if (target.customerPhoneE164() == null) {
             throw new OnboardingRejectedException();
@@ -216,6 +223,18 @@ public class CustomerRegistrationService {
     }
 
     private void assertSelfRegistrationEnabled(UUID tenantId) {
+        if (!isSelfRegistrationEnabled(tenantId)) {
+            throw new OnboardingRejectedException();
+        }
+    }
+
+    private boolean isSelfRegistrationEnabled(UUID tenantId) {
+        Integer active = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM tenants WHERE id = ? AND status = 'ACTIVE'", Integer.class, tenantId);
+        if (active == null || active == 0) {
+            return false;
+        }
+        tenantDb.setLocalTenant(tenantId);
         Boolean enabled = jdbc.query(
                 """
                         SELECT COALESCE((setting_value ->> 'customerSelfRegistrationEnabled')::boolean, false)
@@ -224,9 +243,7 @@ public class CustomerRegistrationService {
                         """,
                 ps -> ps.setObject(1, tenantId),
                 rs -> rs.next() && rs.getBoolean(1));
-        if (!Boolean.TRUE.equals(enabled)) {
-            throw new OnboardingRejectedException();
-        }
+        return Boolean.TRUE.equals(enabled);
     }
 
     private VerificationChallengeEntity loadOpenContinuation(String continuation, VerificationPurpose purpose) {

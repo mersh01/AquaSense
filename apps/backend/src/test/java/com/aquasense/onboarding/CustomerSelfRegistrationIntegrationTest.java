@@ -5,6 +5,7 @@ import com.aquasense.platform.application.TenantManagementService;
 import com.aquasense.platform.application.TenantSettingsInitializationService;
 import com.aquasense.onboarding.support.TestSmsSender;
 import com.aquasense.support.PostgresIntegrationTest;
+import com.aquasense.shared.tenant.TenantContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,7 @@ class CustomerSelfRegistrationIntegrationTest extends PostgresIntegrationTest {
                 .create("Onboard Utility", "ONB-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
                 .getId();
         tenantSettingsInitializationService.initializeForTenant(tenantId);
+        jdbc.queryForObject("SELECT set_config('app.tenant_id', ?, false)", String.class, tenantId.toString());
         jdbc.update(
                 """
                         UPDATE tenant_settings
@@ -52,6 +54,8 @@ class CustomerSelfRegistrationIntegrationTest extends PostgresIntegrationTest {
                         WHERE tenant_id = ? AND setting_key = 'general'
                         """,
                 tenantId);
+        jdbc.queryForObject("SELECT set_config('app.tenant_id', '', false)", String.class);
+        TenantContext.clear();
     }
 
     @Test

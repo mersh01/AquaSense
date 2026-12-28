@@ -37,6 +37,8 @@ function setup(options: { denied?: boolean; pending?: boolean; policyError?: boo
           resources: [{ resource: "customers", status: "NEAR_LIMIT" }],
         });
       case "tenants/water/quotas": return Response.json(body);
+      case "tenants/water/administrators":
+        return Response.json({ userId: "u", phoneE164: body.phone, created: true });
       case "tenants/water/memberships": return Response.json({ tenantId: utility.id, status: "ACTIVE" });
       default: throw new Error(`Unexpected request: ${url}`);
     }
@@ -127,19 +129,20 @@ it("fetches quotas once on demand and distinguishes blank from zero", async () =
   expect(fetch.mock.calls.filter(([url]) => url.endsWith("/workload"))).toHaveLength(1);
 });
 
-it("lets the server choose the default initial role and validates the identity", async () => {
+it("creates a tenant administrator from name, phone, email and password", async () => {
   const { user, writes } = setup();
-  await user.click(await screen.findByText("Grant access"));
-  await user.type(screen.getByLabelText("Keycloak user ID"), "subject");
+  await user.click(await screen.findByText("Create admin"));
   await user.type(screen.getByLabelText("Full name"), "Ana");
+  await user.type(screen.getByLabelText("Phone"), "+251911000111");
   await user.type(screen.getByLabelText("Email"), "ana");
-  await user.click(screen.getByText("Grant membership"));
+  await user.type(screen.getByLabelText("Initial password"), "ChangeMe1");
+  await user.click(screen.getByText("Create administrator"));
   expect(await screen.findByText("Enter a valid email address")).toBeInTheDocument();
   expect(writes).not.toHaveBeenCalled();
   await user.type(screen.getByLabelText("Email"), "@example.com");
-  await user.click(screen.getByText("Grant membership"));
-  expect(await screen.findByText("Granted Ana access to North Water.")).toBeInTheDocument();
-  expect(writes).toHaveBeenCalledWith("tenants/water/memberships", "POST", {
-    identityProviderId: "subject", fullName: "Ana", email: "ana@example.com",
+  await user.click(screen.getByText("Create administrator"));
+  expect(await screen.findByText(/Created Ana as administrator of North Water/)).toBeInTheDocument();
+  expect(writes).toHaveBeenCalledWith("tenants/water/administrators", "POST", {
+    fullName: "Ana", phone: "+251911000111", email: "ana@example.com", password: "ChangeMe1", initialRoleCode: "TENANT_ADMIN",
   });
 });

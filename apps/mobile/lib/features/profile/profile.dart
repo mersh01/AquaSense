@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/session.dart';
-import '../../core/security/keycloak.dart';
 import '../../core/widgets.dart';
+import '../authentication/server_host_panel.dart';
 import '../customer/customer.dart';
 
 class ProfilePage extends ConsumerWidget {
@@ -11,6 +11,7 @@ class ProfilePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
+    final deployment = ref.watch(deploymentSettingsProvider);
     final customer = session.workspace == Workspace.customer;
     return ListView(padding: const EdgeInsets.all(16), children: [
       SectionCard(
@@ -26,7 +27,7 @@ class ProfilePage extends ConsumerWidget {
                 onPressed: () async {
                   try {
                     if (await launchUrl(
-                        Uri.parse('${Deployment.issuer}/account/'),
+                        Uri.parse('${deployment.issuer}/account/'),
                         mode: LaunchMode.externalApplication)) return;
                   } catch (_) {/* No browser is installed. */}
                   if (context.mounted) {
@@ -36,6 +37,32 @@ class ProfilePage extends ConsumerWidget {
                 }),
           ])),
       if (customer) const CustomerContactPanel(),
+      if (deployment.configurable) ...[
+        ListTile(
+            leading: const Icon(Icons.lan_outlined),
+            title: const Text('Change developer PC address'),
+            subtitle: Text(deployment.serverHost.isEmpty
+                ? 'Set when your Wi‑Fi network changes'
+                : deployment.serverHost),
+            onTap: () async {
+              if (!context.mounted) return;
+              await showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                showDragHandle: true,
+                builder: (ctx) => Padding(
+                  padding: EdgeInsets.fromLTRB(
+                      24, 0, 24, 24 + MediaQuery.viewInsetsOf(ctx).bottom),
+                  child: ServerHostPanel(
+                    onSaved: () {
+                      Navigator.pop(ctx);
+                      session.logout();
+                    },
+                  ),
+                ),
+              );
+            }),
+      ],
       ListTile(
           leading: const Icon(Icons.switch_account_outlined),
           title: const Text('Switch utility or workspace'),

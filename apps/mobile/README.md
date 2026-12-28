@@ -16,7 +16,7 @@ Technician screens show only work assigned to the signed-in user. Installation, 
 
 ## Limits that the current backend imposes
 
-- The imported realm has `registrationAllowed` and `resetPasswordAllowed` set to false. The sign-in page tells the user to use Register or Forgot password only if the realm enables them, or to contact the utility.
+- The imported realm has `registrationAllowed` and `resetPasswordAllowed` set to false. **Customer accounts** are created through **Create customer account** on the sign-in screen, which calls `/api/v1/public/onboarding` (SMS verification, then link an existing utility account or apply for a new connection). The tenant must have `customerSelfRegistrationEnabled: true` in general settings (`scripts/build-apk-local.ps1` turns this on for local dev).
 - No payment provider checkout is configured. The app shows verified payment records and does not treat a button press as payment.
 - Notifications are in-app refreshes of authorized records. There is no push provider.
 - Service requests accept a connection, issue type, priority, and description. Address, contact, notes, and optional GPS are written into that description because the request API has no separate attachment fields.
@@ -54,8 +54,9 @@ Replace the example hosts with the deployed HTTPS origins. Do not put client sec
 ## Phone on the same Wi‑Fi (local ERP)
 
 1. Copy `config/local.env.example.json` to `config/local.env.json`.
-2. Replace `192.168.1.50` with your computer’s LAN address. The phone must reach ports **8080** (API) and **8180** (Keycloak).
-3. Build or run with that file (values are baked into the APK at compile time):
+2. Replace `192.168.1.50` with your PC’s IPv4 on the network the **phone** uses, or leave URLs empty and set the address on the sign-in screen after install (**Save server address**). You can change the IP in **Profile → Change developer PC address** when you join a new Wi‑Fi without rebuilding the APK. The phone must reach ports **8080** (API) and **8180** (Keycloak). Or run `scripts/build-apk-local.ps1` to detect the address and bake a default into the APK.
+3. Keycloak must advertise that same host in OIDC metadata (not `localhost`), or the phone cannot complete sign-in. In the repo root `.env`, set `AQUASENSE_KEYCLOAK_HOSTNAME` to that IP and `AQUASENSE_OIDC_ISSUER_URI=http://<IP>:8180/realms/aquasense`, then restart Keycloak and the backend (`docker compose up -d keycloak --force-recreate`). Allow **8080** and **8180** through Windows Firewall on private networks if needed.
+4. Build or run with that file (values are baked into the APK at compile time):
 
 ```powershell
 flutter run --dart-define-from-file=config/local.env.json

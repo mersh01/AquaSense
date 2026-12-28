@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'network/aqua_api.dart';
 import 'security/keycloak.dart';
@@ -59,7 +60,7 @@ class Session extends ChangeNotifier {
 
   AquaApi _clientFor([String? tenant]) {
     final generation = _generation;
-    return AquaApi(Deployment.origin, () async {
+    return AquaApi(_keys.deployment.origin, () async {
       if (generation != _generation) throw const ApiFailure(401);
       try {
         return await _keys.token();
@@ -78,7 +79,7 @@ class Session extends ChangeNotifier {
     _reset();
     final generation = _generation;
     _stage(Stage.busy);
-    if (!Deployment.ready) {
+    if (!_keys.deployment.ready) {
       return _stage(Stage.login);
     }
     try {
@@ -119,10 +120,35 @@ class Session extends ChangeNotifier {
       }
       if (e.status != null) await _keys.cacheScope(null);
       _stage(Stage.error, e.toString());
-    } catch (_) {
+    } on FlutterAppAuthUserCancelledException {
       if (generation == _generation) {
-        _stage(login ? Stage.login : Stage.error,
-            'Could not open your account. Check your connection or sign in again.');
+        _stage(
+          Stage.login,
+          'Sign-in was not completed. Finish login in the browser until AquaSense opens again, '
+          'or clear the Keycloak user\'s required action "Update Password" (set a non-temporary password).',
+        );
+      }
+    } on FlutterAppAuthPlatformException catch (e) {
+      if (generation == _generation) {
+        final detail = e.details.localizedDescription ??
+            e.details.errorDescription ??
+            e.message;
+        _stage(
+          Stage.login,
+          detail ??
+              'Sign-in failed. Check PC server address, Wi‑Fi, and that Keycloak allows '
+              'redirect ${DeploymentDefaults.redirect}.',
+        );
+      }
+    } catch (e) {
+      if (generation == _generation) {
+        _stage(
+          login ? Stage.login : Stage.error,
+          login
+              ? 'Could not finish sign-in ($e). If Keycloak asked to change your password, '
+                  'complete that in the browser, then try again.'
+              : 'Could not open your account. Check your connection or sign in again.',
+        );
       }
     }
   }

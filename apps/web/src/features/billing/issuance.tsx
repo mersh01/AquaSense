@@ -5,6 +5,7 @@ import {
   bulkIssueInvoices, createBulkIssuanceJob, fetchIssuanceExceptions, getBulkIssuanceJob,
   getChargePreview, issueInvoice, type BillingPeriod, type BulkIssuanceJob, type TariffPlanSummary,
 } from "@/lib/api/billing";
+import { listConnections } from "@/lib/api/connections";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -69,6 +70,11 @@ export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRea
       void client.invalidateQueries({ queryKey: ["finance", tenantId] });
     }
   }, [client, progress.data, tenantId]);
+  const connections = useQuery({
+    queryKey: ["connections", tenantId, "issuance-picker"],
+    queryFn: () => listConnections(tenantId, 0, 100, { status: "ACTIVE" }),
+    enabled: canReadConnections,
+  });
   const current = progress.data ?? job;
   const running = current && !finished(current.status);
   const description = `${period.name} · ${plan?.code ?? tariffPlanId}`;
@@ -93,14 +99,18 @@ export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRea
             <span>Tariff plan</span>
             <SearchableSelect value={tariffPlanId || null} placeholder="Select active tariff" onChange={changeTariff}
               options={activePlans.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}`, description: p.customerClass ?? undefined }))} />
-          </> : <label>Tariff plan ID
-            <input className="control mt-1 w-full" value={tariffId} onChange={(event) => changeTariff(event.target.value)} />
-          </label>}
+          </> : <p className="text-slate-600">Tariff list access is required to choose a plan.</p>}
         </div>
-        <label>Service connection ID
-          <input className="control mt-1 w-full" value={connection} placeholder="Connection UUID for a single invoice"
-            onChange={(event) => setConnectionId(event.target.value)} />
-        </label>
+        <div className="space-y-1">
+          <span>Service connection</span>
+          {canReadConnections ? (
+            <SearchableSelect value={serviceConnectionId || null} placeholder="Select a connection"
+              options={(connections.data?.content ?? []).map((item) => ({
+                value: item.id, label: item.connectionNumber, description: item.serviceAddress ?? item.status,
+              }))}
+              onChange={(id) => setConnectionId(id ?? "")} />
+          ) : <p className="text-slate-600">Connection list access is required to issue a single invoice.</p>}
+        </div>
       </div>
       <div className="flex flex-wrap gap-2">
         {canPreview && <button className="control" disabled={!validInput || preview.isFetching}

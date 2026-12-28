@@ -118,4 +118,8 @@ public class ConnectionRegistrationApplicationEntity {
     public void setReviewedAt(Instant reviewedAt) {
         this.reviewedAt = reviewedAt;
     }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
 }

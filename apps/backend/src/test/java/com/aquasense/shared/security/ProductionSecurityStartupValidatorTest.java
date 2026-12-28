@@ -12,7 +12,7 @@ class ProductionSecurityStartupValidatorTest {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("prod", "oidc");
         ProductionSecurityStartupValidator validator =
-                new ProductionSecurityStartupValidator(environment, true, "aquasense_app", "aquasense_flyway");
+                new ProductionSecurityStartupValidator(environment, true, "aquasense_app", "aquasense_flyway", false);
 
         assertThatThrownBy(validator::validateProductionSecurity)
                 .isInstanceOf(IllegalStateException.class)
@@ -24,7 +24,7 @@ class ProductionSecurityStartupValidatorTest {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("prod");
         ProductionSecurityStartupValidator validator =
-                new ProductionSecurityStartupValidator(environment, false, "aquasense_app", "aquasense_flyway");
+                new ProductionSecurityStartupValidator(environment, false, "aquasense_app", "aquasense_flyway", false);
 
         assertThatThrownBy(validator::validateProductionSecurity)
                 .isInstanceOf(IllegalStateException.class)
@@ -36,10 +36,22 @@ class ProductionSecurityStartupValidatorTest {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("prod", "oidc");
         ProductionSecurityStartupValidator validator =
-                new ProductionSecurityStartupValidator(environment, false, "aquasense_app", "aquasense_app");
+                new ProductionSecurityStartupValidator(environment, false, "aquasense_app", "aquasense_app", false);
 
         assertThatThrownBy(validator::validateProductionSecurity)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Flyway migration user");
+    }
+
+    @Test
+    void rejectsProdWhenSandboxPaymentCallbacksRemainEnabled() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod", "oidc");
+        ProductionSecurityStartupValidator validator =
+                new ProductionSecurityStartupValidator(environment, false, "aquasense_app", "aquasense_flyway", true);
+
+        assertThatThrownBy(validator::validateProductionSecurity)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("sandbox-callbacks.enabled=false");
     }
 }

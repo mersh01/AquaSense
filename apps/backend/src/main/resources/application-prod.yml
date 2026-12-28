@@ -19,6 +19,20 @@ logging:
     com.aquasense: INFO
 
 aquasense:
+  payments:
+    sandbox-callbacks:
+      enabled: false
+  onboarding:
+    sms:
+      provider: ${AQUASENSE_ONBOARDING_SMS_PROVIDER:}
+      fake:
+        log-verification-code: false
+    keycloak:
+      admin:
+        enabled: true
+        base-url: ${AQUASENSE_KEYCLOAK_ADMIN_BASE_URL}
+        client-secret: ${AQUASENSE_KEYCLOAK_PROVISIONING_SECRET}
+        realm: ${AQUASENSE_KEYCLOAK_REALM:aquasense}
   security:
     dev-users:
       enabled: false

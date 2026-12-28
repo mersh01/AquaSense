@@ -15,16 +15,19 @@ public class ProductionSecurityStartupValidator {
     private final boolean devUsersEnabled;
     private final String datasourceUsername;
     private final String flywayUsername;
+    private final boolean sandboxCallbacksEnabled;
 
     public ProductionSecurityStartupValidator(
             Environment environment,
             @Value("${aquasense.security.dev-users.enabled:false}") boolean devUsersEnabled,
             @Value("${spring.datasource.username}") String datasourceUsername,
-            @Value("${spring.flyway.user:}") String flywayUsername) {
+            @Value("${spring.flyway.user:}") String flywayUsername,
+            @Value("${aquasense.payments.sandbox-callbacks.enabled:true}") boolean sandboxCallbacksEnabled) {
         this.environment = environment;
         this.devUsersEnabled = devUsersEnabled;
         this.datasourceUsername = datasourceUsername;
         this.flywayUsername = flywayUsername;
+        this.sandboxCallbacksEnabled = sandboxCallbacksEnabled;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -45,6 +48,10 @@ public class ProductionSecurityStartupValidator {
             throw new IllegalStateException(
                     "Production requires a dedicated Flyway migration user distinct from the runtime datasource user"
                             + " (set AQUASENSE_FLYWAY_USER)");
+        }
+        if (sandboxCallbacksEnabled) {
+            throw new IllegalStateException(
+                    "Production requires aquasense.payments.sandbox-callbacks.enabled=false until a reviewed payment provider adapter is in place");
         }
     }
 

@@ -10,11 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
-@Profile({"test", "dev"})
-@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
-        name = "aquasense.onboarding.keycloak.admin.enabled",
-        havingValue = "false",
-        matchIfMissing = true)
+@Profile("test")
 public class TestKeycloakUserProvisioner implements KeycloakUserProvisioner {
 
     private final Map<String, String> usernameToId = new ConcurrentHashMap<>();
@@ -42,4 +38,7 @@ public class TestKeycloakUserProvisioner implements KeycloakUserProvisioner {
     public Optional<String> findUserIdByUsername(String phoneUsername) {
         return Optional.ofNullable(usernameToId.get(phoneUsername));
     }
+
+    @Override
+    public void assignRealmRole(String keycloakUserId, String roleName) {}
 }

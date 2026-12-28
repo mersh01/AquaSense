@@ -47,7 +47,7 @@ export function PaymentDetails({ tenantId, paymentId }: { tenantId: string; paym
           { accessorKey: "allocatedAmount", header: `Original allocation (${currency})`, enableSorting: false },
           { accessorKey: "createdAt", header: "Created" },
         ]} />
-        {can(Permission.paymentRecord) && payment.status === "VERIFIED" && isPositive(payment.unappliedAmount) &&
+        {can(Permission.paymentRecord) && canReadInvoices && payment.status === "VERIFIED" && isPositive(payment.unappliedAmount) &&
           <Allocate tenantId={tenantId} payment={payment} canReadInvoices={canReadInvoices} />}
       </section>
       <Refunds tenantId={tenantId} payment={payment} canRefund={refundable && can(Permission.paymentRefund)}
@@ -89,8 +89,8 @@ function Allocate({ tenantId, payment, canReadInvoices }: Props & { canReadInvoi
         onClick={() => void query.fetchNextPage()}>Load more customer invoices</button>}
       <DynamicForm key={action.revision} schema={schema} busy={action.busy || query.isLoading}
         fields={[
-          { name: "invoiceId", label: canReadInvoices ? "Invoice" : "Invoice ID", type: canReadInvoices ? "select" : "text",
-            placeholder: canReadInvoices && !invoices.length ? "No eligible invoices loaded" : undefined,
+          { name: "invoiceId", label: "Invoice", type: "select",
+            placeholder: !invoices.length ? "No eligible invoices loaded" : undefined,
             options: invoices.map((invoice) => ({ value: invoice.id, label: `${invoice.invoiceNumber} · ${invoice.balanceDue} ${invoice.currencyCode} due` })) },
           { name: "allocatedAmount", label: "Allocation amount", type: "text", placeholder: payment.unappliedAmount },
         ]} submitLabel="Allocate to invoice" onSubmit={(input) => action.confirm({

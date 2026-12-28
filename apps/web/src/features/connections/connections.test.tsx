@@ -3,7 +3,7 @@ import ConnectionDetailPage from "@/app/admin/connections/[connectionId]/page";
 import { setDevTenantId } from "@/lib/dev/tenant-session";
 import { Permission } from "@/lib/permissions";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -24,6 +24,14 @@ function setup(...permissions: string[]) {
     }
     if (url.endsWith("status-change-requests")) return Response.json([request]);
     if (url.endsWith("status-history")) return Response.json([{ id: "h", toStatus: "ACTIVE", notes: "Started" }]);
+    if (url.includes("customers?")) return Response.json({
+      content: [{ id: "11111111-1111-4111-8111-111111111111", customerNumber: "C-1", fullName: "River", status: "ACTIVE" }],
+      totalPages: 1, totalElements: 1,
+    });
+    if (url.includes("/accounts")) return Response.json([{ id: "11111111-1111-4111-8111-111111111111", accountNumber: "AC-1", status: "ACTIVE" }]);
+    if (url.endsWith("organization-units")) return Response.json([{
+      id: "11111111-1111-4111-8111-111111111111", name: "North", code: "N", status: "ACTIVE",
+    }]);
     return Response.json({ content: [connection], totalPages: 1, totalElements: 1 });
   });
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: 60000, retry: false } } });
@@ -60,11 +68,11 @@ it("requires rejection notes and abandons unconfirmed changes when the tenant sw
 });
 
 it("validates a coordinate pair before registering and preserves zero coordinates", async () => {
-  const { user, writes } = setup(Permission.connectionCreate);
-  const uuid = "11111111-1111-4111-8111-111111111111";
-  fireEvent.change(await screen.findByPlaceholderText("Customer UUID"), { target: { value: uuid } });
-  fireEvent.change(screen.getByPlaceholderText("Account UUID"), { target: { value: uuid } });
-  fireEvent.change(screen.getByPlaceholderText("Organization unit UUID"), { target: { value: uuid } });
+  const { user, writes } = setup(Permission.connectionCreate, Permission.customerRead, Permission.organizationRead);
+  await user.click(await screen.findByText("Select a customer"));
+  await user.click(await screen.findByText("C-1 — River"));
+  await user.selectOptions(screen.getByLabelText("Account"), "11111111-1111-4111-8111-111111111111");
+  await user.selectOptions(screen.getByLabelText("Organization unit"), "11111111-1111-4111-8111-111111111111");
   await user.type(screen.getByLabelText("Connection number"), "SC-A");
   await user.type(screen.getByLabelText("Latitude (optional)"), "0");
   await user.click(screen.getByText("Register connection"));

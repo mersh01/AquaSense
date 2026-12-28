@@ -12,5 +12,7 @@ public interface KeycloakUserProvisioner {
 
     Optional<String> findUserIdByUsername(String phoneUsername);
 
+    void assignRealmRole(String keycloakUserId, String roleName);
+
     record ProvisionResult(String keycloakUserId, boolean created) {}
 }

@@ -88,6 +88,7 @@ public class AuthorizationService implements AuthorizationApi, RoleAssignmentCom
             "customer.read",
             "customer.create",
             "customer.update",
+            "customer.registration.review",
             "connection.read",
             "connection.create",
             "connection.update",

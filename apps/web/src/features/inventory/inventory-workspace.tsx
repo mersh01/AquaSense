@@ -8,6 +8,7 @@ import { Permission } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { InventoryManageHint, InventoryNoActionsAside } from "./inventory-access-hint";
 import { ItemRegistration, LocationRegistration } from "./inventory-catalog";
 import { EditInventoryItem, EditStockLocation } from "./inventory-edit";
 import { MaterialRequests } from "./material-requests";
@@ -85,12 +86,15 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
   const canManageItem = can(Permission.inventoryItemManage);
   const canManageLocation = locations && can(Permission.inventoryLocationManage);
   const canManageCounts = locations && counts && can(Permission.inventoryStockCountManage);
+  const canMoveStock = can(Permission.inventoryMovementManage) || can(Permission.inventorySerialManage);
   const needsChoices = operations || canManageCounts || materialAny;
-  const showActionColumn = canManageItem || canManageLocation || operations || counts || materialAny;
+  const hasAsideActions = canManageItem || canManageLocation || operations || counts || materialAny;
+  const showAside = can(Permission.inventoryItemRead);
   const [filter, setFilter] = useState("");
   const [siteSearch, setSiteSearch] = useState("");
   const [editItem, setEditItem] = useState<InventoryItem | null>(null);
   const [editLocation, setEditLocation] = useState<StockLocation | null>(null);
+  const showManageHint = showAside && (!canManageItem || !canManageLocation || !canMoveStock);
   const items = useQuery({
     queryKey: ["inventory-options", tenantId, "items", filter],
     queryFn: () => listInventoryItems(tenantId, 0, 100, filter),
@@ -177,9 +181,16 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
   );
 
   return (
-    <div className={showActionColumn ? "grid items-start gap-6 xl:grid-cols-[minmax(300px,380px)_1fr]" : ""}>
-      {showActionColumn && (
+    <div className={showAside ? "grid items-start gap-6 xl:grid-cols-[minmax(300px,380px)_1fr]" : ""}>
+      {showAside && (
         <aside className="space-y-5" aria-label="Inventory actions">
+          {showManageHint && (
+            <InventoryManageHint
+              canManageItem={canManageItem}
+              canManageLocation={Boolean(canManageLocation)}
+              canMoveStock={canMoveStock}
+            />
+          )}
           {needsChoices && (
             <>
               <ErrorAlert message={items.error?.message} onRetry={() => void items.refetch()} />
@@ -211,6 +222,7 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
           {materialAny && (
             <MaterialRequests tenantId={tenantId} {...options} itemLabel={labels.itemLabel} locationLabel={labels.locationLabel} />
           )}
+          {!hasAsideActions && <InventoryNoActionsAside />}
         </aside>
       )}
       {tables}

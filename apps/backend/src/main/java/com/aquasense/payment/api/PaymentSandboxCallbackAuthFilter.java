@@ -12,6 +12,7 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -30,9 +31,13 @@ public class PaymentSandboxCallbackAuthFilter extends OncePerRequestFilter {
     public static final String SANDBOX_CALLBACK_PATH = "/api/v1/payments/callbacks/sandbox";
 
     private final TenantSettingsQueryApi tenantSettingsQueryApi;
+    private final boolean sandboxCallbacksEnabled;
 
-    public PaymentSandboxCallbackAuthFilter(TenantSettingsQueryApi tenantSettingsQueryApi) {
+    public PaymentSandboxCallbackAuthFilter(
+            TenantSettingsQueryApi tenantSettingsQueryApi,
+            @Value("${aquasense.payments.sandbox-callbacks.enabled:true}") boolean sandboxCallbacksEnabled) {
         this.tenantSettingsQueryApi = tenantSettingsQueryApi;
+        this.sandboxCallbacksEnabled = sandboxCallbacksEnabled;
     }
 
     @Override
@@ -47,6 +52,10 @@ public class PaymentSandboxCallbackAuthFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
         try {
+            if (!sandboxCallbacksEnabled) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Sandbox payment callback is not enabled");
+                return;
+            }
             String rawTenant = request.getHeader(TenantContextFilter.TENANT_HEADER);
             if (rawTenant == null || rawTenant.isBlank()) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing " + TenantContextFilter.TENANT_HEADER);

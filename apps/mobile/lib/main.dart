@@ -5,16 +5,21 @@ import 'core/security/keycloak.dart';
 import 'core/session.dart';
 import 'core/widgets.dart';
 import 'features/authentication/access.dart';
+import 'features/authentication/server_host_panel.dart';
 import 'features/customer/customer.dart';
 import 'features/field/field.dart';
 import 'features/profile/profile.dart';
 import 'features/review/reviews.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final deployment = DeploymentSettings();
+  await deployment.load();
   runApp(ProviderScope(overrides: [
-    sessionProvider
-        .overrideWith((_) => Session(Keycloak(), erase: clearFieldData))
+    deploymentSettingsProvider.overrideWith((ref) => deployment),
+    sessionProvider.overrideWith(
+      (_) => Session(Keycloak(deployment: deployment), erase: clearFieldData),
+    ),
   ], child: const MainApp()));
 }
 

@@ -717,7 +717,7 @@ Production ERP instances must activate Spring profiles `prod` and `oidc`, keep `
 
 Database migrations should run under a dedicated migration role when possible (`AQUASENSE_FLYWAY_USER` / `AQUASENSE_FLYWAY_PASSWORD`), separate from the runtime `aquasense_app` role. Do not rely on passwords embedded in historical Flyway migrations; provision and rotate `aquasense_app` using `docs/operations/DATABASE_ROLES.md` and `infrastructure/scripts/postgres/create-aquasense-app-role.sh`.
 
-Payment sandbox callbacks must verify HMAC signatures before business processing and must not seed tenant settings during webhook authentication. Disable sandbox callbacks in production unless a reviewed provider adapter is in place.
+Payment sandbox callbacks must verify HMAC signatures before business processing and must not seed tenant settings during webhook authentication. The `prod` profile disables sandbox callbacks (`aquasense.payments.sandbox-callbacks.enabled=false`) until a reviewed provider adapter is in place.
 
 Use strong authentication, MFA, controlled network access, and audit logging.
 

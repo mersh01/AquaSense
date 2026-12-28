@@ -1,4 +1,9 @@
-import { DetailDrawer, DynamicForm, ErrorAlert, LoadingState, SuccessBanner } from "@/components/shared";
+"use client";
+
+import { DetailDrawer, ErrorAlert, LoadingState, SearchableSelect, SuccessBanner } from "@/components/shared";
+import { listInvoices } from "@/lib/api/billing";
+import { listDevices } from "@/lib/api/devices";
+import { listWorkOrders } from "@/lib/api/maintenance";
 import { addSupportTicketLink, listSupportTicketLinks, removeSupportTicketLink } from "@/lib/api/support";
 import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,21 +16,48 @@ const targets: Record<string, string> = {
 };
 const linkSchema = z.object({
   linkType: z.enum(["INVOICE", "DEVICE", "WORK_ORDER"]),
-  linkedEntityId: z.string().trim().pipe(z.guid("Enter the record UUID.")),
+  linkedEntityId: z.string().trim().pipe(z.guid("Select a record.")),
 });
 
 export function TicketLinks({ tenantId, ticketId, manage }: {
   tenantId: string; ticketId: string; manage: boolean;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [linkType, setLinkType] = useState<"INVOICE" | "DEVICE" | "WORK_ORDER">("INVOICE");
+  const [linkedEntityId, setLinkedEntityId] = useState("");
   const client = useQueryClient();
   const queryKey = ["support", tenantId, ticketId, "links"];
   const links = useQuery({ queryKey, queryFn: () => listSupportTicketLinks(tenantId, ticketId) });
+  const invoices = useQuery({
+    queryKey: ["finance", tenantId, "ticket-link-invoices"],
+    queryFn: () => listInvoices(tenantId, { size: 50 }),
+    enabled: manage && linkType === "INVOICE",
+  });
+  const devices = useQuery({
+    queryKey: ["devices", tenantId, "ticket-link"],
+    queryFn: () => listDevices(tenantId, 0, 50),
+    enabled: manage && linkType === "DEVICE",
+  });
+  const workOrders = useQuery({
+    queryKey: ["maintenance", tenantId, "ticket-link"],
+    queryFn: () => listWorkOrders(tenantId, 0, 50),
+    enabled: manage && linkType === "WORK_ORDER",
+  });
+  const options = linkType === "INVOICE"
+    ? (invoices.data?.content ?? []).map((item) => ({ value: item.id, label: item.invoiceNumber, description: item.status }))
+    : linkType === "DEVICE"
+      ? (devices.data?.content ?? []).map((item) => ({ value: item.id, label: item.serialNumber, description: item.status }))
+      : (workOrders.data?.content ?? []).map((item) => ({
+        value: item.id, label: item.notes || item.status, description: item.status,
+      }));
   const link = links.data?.find((row) => row.id === selected && row.targetAccessible);
   const add = useMutation({
-    mutationFn: ({ linkType, linkedEntityId }: z.infer<typeof linkSchema>) =>
-      addSupportTicketLink(tenantId, ticketId, linkType, linkedEntityId),
-    onSuccess: () => client.invalidateQueries({ queryKey }),
+    mutationFn: ({ linkType: type, linkedEntityId: id }: z.infer<typeof linkSchema>) =>
+      addSupportTicketLink(tenantId, ticketId, type, id),
+    onSuccess: () => {
+      setLinkedEntityId("");
+      return client.invalidateQueries({ queryKey });
+    },
   });
   const remove = useMutation({
     mutationFn: (linkId: string) => removeSupportTicketLink(tenantId, ticketId, linkId),
@@ -69,12 +101,25 @@ export function TicketLinks({ tenantId, ticketId, manage }: {
         <>
           <ErrorAlert message={add.error?.message ?? remove.error?.message} />
           <SuccessBanner message={add.isSuccess ? "Record linked." : remove.isSuccess ? "Link removed." : null} />
-          <DynamicForm key={add.data?.id} schema={linkSchema} submitLabel="Add link" busy={add.isPending}
-            onSubmit={(values) => add.mutate(values)} fields={[
-              { name: "linkType", type: "select", label: "Record type",
-                options: linkSchema.shape.linkType.options.map((value) => ({ value, label: value.replace("_", " ") })) },
-              { name: "linkedEntityId", type: "text", label: "Linked entity UUID" },
-            ]} />
+          <label className="block text-sm">Record type
+            <select className="control mt-1 w-full" value={linkType} onChange={(event) => {
+              setLinkType(event.target.value as typeof linkType);
+              setLinkedEntityId("");
+            }}>
+              <option value="INVOICE">Invoice</option>
+              <option value="DEVICE">Device</option>
+              <option value="WORK_ORDER">Work order</option>
+            </select>
+          </label>
+          <div className="text-sm">
+            <span>Record</span>
+            <SearchableSelect value={linkedEntityId || null} placeholder="Select a record" options={options}
+              onChange={(id) => setLinkedEntityId(id ?? "")} />
+          </div>
+          <button className="control" disabled={add.isPending || !linkedEntityId} onClick={() => {
+            const parsed = linkSchema.safeParse({ linkType, linkedEntityId });
+            if (parsed.success) add.mutate(parsed.data);
+          }}>Add link</button>
         </>
       )}
     </section>
