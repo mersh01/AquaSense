@@ -18,6 +18,7 @@ public final class MaintenanceIssueTypes {
             "METER_READING",
             "RECONNECTION",
             "MAINTENANCE",
+            "PREVENTIVE",
             "OTHER");
 
     private MaintenanceIssueTypes() {}

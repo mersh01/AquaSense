@@ -14,8 +14,15 @@ export const MAINTENANCE_ISSUE_TYPES = [
   { value: "OTHER", label: "Other" },
 ] as const;
 
+const SYSTEM_ISSUE_TYPE_LABELS: Record<string, string> = {
+  PREVENTIVE: "Preventive",
+};
+
 export function issueTypeLabel(value: string | null | undefined) {
-  return MAINTENANCE_ISSUE_TYPES.find((entry) => entry.value === value)?.label ?? value ?? "—";
+  return MAINTENANCE_ISSUE_TYPES.find((entry) => entry.value === value)?.label
+    ?? (value ? SYSTEM_ISSUE_TYPE_LABELS[value] : undefined)
+    ?? value
+    ?? "—";
 }
 
 export function requestTargetLabel(request: {
