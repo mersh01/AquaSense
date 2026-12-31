@@ -35,18 +35,24 @@ public class InventorySerialUnitService implements FieldStockApi {
     private final StockMovementService stockMovementService;
     private final StockLocationManagementService stockLocationManagementService;
     private final DeviceQueryApi deviceQueryApi;
+    private final CustodyMaterialUseService custodyMaterialUseService;
+    private final InventoryAccessContext inventoryAccessContext;
 
     public InventorySerialUnitService(
             InventorySerialUnitRepository serialUnitRepository,
             InventoryItemRepository inventoryItemRepository,
             StockMovementService stockMovementService,
             StockLocationManagementService stockLocationManagementService,
-            DeviceQueryApi deviceQueryApi) {
+            DeviceQueryApi deviceQueryApi,
+            CustodyMaterialUseService custodyMaterialUseService,
+            InventoryAccessContext inventoryAccessContext) {
         this.serialUnitRepository = serialUnitRepository;
         this.inventoryItemRepository = inventoryItemRepository;
         this.stockMovementService = stockMovementService;
         this.stockLocationManagementService = stockLocationManagementService;
         this.deviceQueryApi = deviceQueryApi;
+        this.custodyMaterialUseService = custodyMaterialUseService;
+        this.inventoryAccessContext = inventoryAccessContext;
     }
 
     @Transactional(readOnly = true)
@@ -131,7 +137,7 @@ public class InventorySerialUnitService implements FieldStockApi {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('inventory.serial.read') "
             + "and @permissionAuthorizer.hasTenantPermission('device.read')")
     @Transactional(readOnly = true)
-    public List<Meter> available(UUID organizationUnitId, String query, int limit) {
+    public List<Meter> available(UUID holderUserId, UUID organizationUnitId, String query, int limit) {
         UUID tenantId = TenantContext.requireTenantId();
         stockLocationManagementService.assertOrganizationReadable(tenantId, organizationUnitId);
         String search = query == null ? "" : query.strip();
@@ -143,7 +149,8 @@ public class InventorySerialUnitService implements FieldStockApi {
         // Eligibility can change after linking. Check bounded batches without exposing stale devices.
         PageRequest page = PageRequest.of(0, MAX_FIELD_METERS);
         while (result.size() < size) {
-            var candidates = serialUnitRepository.fieldCandidates(tenantId, organizationUnitId, search, page);
+            var candidates = serialUnitRepository.holderFieldCandidates(
+                    tenantId, holderUserId, organizationUnitId, search, page);
             if (candidates.isEmpty()) {
                 break;
             }
@@ -168,21 +175,54 @@ public class InventorySerialUnitService implements FieldStockApi {
     }
 
     @Override
-    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('inventory.serial.manage') "
-            + "and @permissionAuthorizer.hasTenantPermission('inventory.movement.manage')")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('inventory.material.use') "
+            + "and @permissionAuthorizer.hasTenantPermission('inventory.serial.read')")
     @Transactional
-    public Meter claim(UUID organizationUnitId, UUID unitId, String serialNumber) {
-        stockLocationManagementService.assertOrganizationReadable(TenantContext.requireTenantId(), organizationUnitId);
+    public Meter claim(
+            UUID holderUserId, UUID organizationUnitId, UUID unitId, String serialNumber, UUID workOrderId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        if (!holderUserId.equals(inventoryAccessContext.requireUserId(tenantId))) {
+            throw new MaterialRequestSeparationOfDutiesException("Only the custody holder can claim held meters");
+        }
+        stockLocationManagementService.assertOrganizationReadable(tenantId, organizationUnitId);
+        return performCustodyMeterIssue(holderUserId, organizationUnitId, unitId, serialNumber, workOrderId);
+    }
+
+    @Override
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('inventory.material.use') "
+            + "and @permissionAuthorizer.hasTenantPermission('inventory.serial.read')")
+    @Transactional
+    public Meter consumeHeldForWorkOrder(
+            UUID holderUserId, UUID organizationUnitId, UUID unitId, String serialNumber, UUID workOrderId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        stockLocationManagementService.assertOrganizationReadable(tenantId, organizationUnitId);
+        return performCustodyMeterIssue(holderUserId, organizationUnitId, unitId, serialNumber, workOrderId);
+    }
+
+    private Meter performCustodyMeterIssue(
+            UUID holderUserId, UUID organizationUnitId, UUID unitId, String serialNumber, UUID workOrderId) {
         InventorySerialUnitEntity unit = lockInStock(unitId);
         var location = stockLocationManagementService.get(unit.getStockLocationId());
-        if (!location.getOrganizationUnitId().equals(organizationUnitId)) {
+        if (!StockLocationEntity.TYPE_CUSTODY.equals(location.getLocationType())
+                || !holderUserId.equals(location.getHolderUserId())
+                || !location.getOrganizationUnitId().equals(organizationUnitId)) {
             throw new InventorySerialUnitNotFoundException(unitId);
         }
         if (unit.getDeviceId() == null || !unit.getSerialNumber().equals(serialNumber)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Meter is not linked or serial does not match");
         }
         var device = requireAvailableDevice(unit.getDeviceId(), serialNumber);
-        issue(unit, "FIELD-CLAIM");
+        custodyMaterialUseService.issueSerialFromCustodyOnBehalf(
+                holderUserId,
+                unit.getInventoryItemId(),
+                unit.getStockLocationId(),
+                unitId,
+                workOrderId,
+                "WO-" + workOrderId,
+                "Field claim for device " + unit.getDeviceId());
+        unit.setStatus(InventorySerialUnitEntity.STATUS_INSTALLED);
+        unit.setStockLocationId(null);
+        serialUnitRepository.save(unit);
         return new Meter(unitId, unit.getDeviceId(), unit.getSerialNumber(), device.model());
     }
 
@@ -208,6 +248,34 @@ public class InventorySerialUnitService implements FieldStockApi {
                 unit.getInventoryItemId(), unit.getStockLocationId(), reference, "Issued for device " + unit.getDeviceId());
         unit.setStatus(InventorySerialUnitEntity.STATUS_INSTALLED);
         unit.setStockLocationId(null);
+        return serialUnitRepository.save(unit);
+    }
+
+    @Transactional
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission('inventory.serial.manage')")
+    public InventorySerialUnitEntity transfer(UUID unitId, UUID toStockLocationId, String referenceNumber) {
+        UUID tenantId = TenantContext.requireTenantId();
+        InventorySerialUnitEntity unit = serialUnitRepository
+                .findForUpdate(tenantId, unitId)
+                .orElseThrow(() -> new InventorySerialUnitNotFoundException(unitId));
+        if (!InventorySerialUnitEntity.STATUS_IN_STOCK.equals(unit.getStatus())
+                && !InventorySerialUnitEntity.STATUS_RESERVED.equals(unit.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Serial unit cannot be transferred in current status");
+        }
+        UUID fromLocationId = unit.getStockLocationId();
+        if (fromLocationId == null || fromLocationId.equals(toStockLocationId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid transfer locations");
+        }
+        stockLocationManagementService.get(toStockLocationId);
+        stockLocationManagementService.assertManageAccess(fromLocationId);
+        stockLocationManagementService.assertManageAccess(toStockLocationId);
+        stockMovementService.recordSerialUnitTransfer(
+                unit.getInventoryItemId(),
+                fromLocationId,
+                toStockLocationId,
+                referenceNumber,
+                "Serial transfer " + unit.getSerialNumber());
+        unit.setStockLocationId(toStockLocationId);
         return serialUnitRepository.save(unit);
     }
 }

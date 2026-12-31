@@ -159,6 +159,8 @@ AquaSense Database
 │   ├── inventory_items
 │   ├── stock_locations
 │   ├── stock_movements
+│   ├── material_requests
+│   ├── material_custody_transfers
 │   ├── maintenance_requests
 │   └── work_orders
 │
@@ -334,6 +336,8 @@ Keycloak manages authentication identities. AquaSense stores application-specifi
 | updated_at | TIMESTAMPTZ | Update time |
 
 The identity provider ID must be unique.
+
+When present, email must be unique among users. Comparison is case-insensitive. Blank emails are stored as null. Migration `V092__delete_duplicate_email_users.sql` removes extra user rows that still share an email (keeping the account with active membership, verified phone, or earliest registration) and merges tenant memberships and role assignments onto the keeper before delete.
 
 A user may require multiple tenant memberships. Do not assume that one global user profile must belong to only one tenant.
 
@@ -842,6 +846,8 @@ Payment records must not be deleted to resolve discrepancies. Use explicit rever
 | name | VARCHAR(150) | Location name |
 | code | VARCHAR(100) | Location code |
 | status | VARCHAR(30) | Status |
+| location_type | VARCHAR(30) | `WAREHOUSE` or `CUSTODY` |
+| holder_user_id | UUID | Required when `location_type` is `CUSTODY` |
 
 ## 13.3 Stock Movements
 
@@ -862,6 +868,10 @@ Payment records must not be deleted to resolve discrepancies. Use explicit rever
 Inventory balances should be derived from validated stock movements or maintained through a transactionally consistent balance mechanism.
 
 Do not update inventory balances without recording the corresponding stock movement.
+
+## 13.3.1 Material requests and custody transfers
+
+Each person requests material only for themselves, including administrators. After receipt, stock sits in that person's custody location. Moving held stock to another member uses `material_custody_transfers`: the sender's quantity is reserved until the designated recipient accepts. Request lines record `transferred_quantity` and `current_holder_user_id`.
 
 ## 13.4 Stock counts
 

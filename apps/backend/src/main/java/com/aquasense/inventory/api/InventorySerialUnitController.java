@@ -71,6 +71,14 @@ public class InventorySerialUnitController {
                 request.referenceNumber()));
     }
 
+    @PostMapping("/{unitId}/transfer")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"inventory.serial.manage\")")
+    SerialUnitResponse transfer(
+            @PathVariable UUID unitId, @Valid @RequestBody TransferSerialUnitRequest request) {
+        return SerialUnitResponse.from(inventorySerialUnitService.transfer(
+                unitId, request.toStockLocationId(), request.referenceNumber()));
+    }
+
     @PostMapping("/{unitId}/link-device")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"inventory.serial.manage\")")
     SerialUnitResponse linkDevice(
@@ -89,6 +97,9 @@ public class InventorySerialUnitController {
             @Size(max = 150) String referenceNumber) {}
 
     public record LinkDeviceRequest(@NotNull UUID deviceId) {}
+
+    public record TransferSerialUnitRequest(
+            @NotNull UUID toStockLocationId, @Size(max = 150) String referenceNumber) {}
 
     public record SerialUnitResponse(
             UUID id,

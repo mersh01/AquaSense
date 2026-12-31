@@ -15,6 +15,7 @@ import java.util.UUID;
 public class InventorySerialUnitEntity {
 
     public static final String STATUS_IN_STOCK = "IN_STOCK";
+    public static final String STATUS_RESERVED = "RESERVED";
     public static final String STATUS_INSTALLED = "INSTALLED";
     public static final String STATUS_RETIRED = "RETIRED";
 

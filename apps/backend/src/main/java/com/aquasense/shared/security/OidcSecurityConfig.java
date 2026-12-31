@@ -70,6 +70,7 @@ public class OidcSecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(
                                 "/api/v1/platform/info",
+                                "/api/v1/public/onboarding/**",
                                 "/api/v1/openapi/**",
                                 "/api/v1/swagger-ui.html",
                                 "/api/v1/swagger-ui/**",

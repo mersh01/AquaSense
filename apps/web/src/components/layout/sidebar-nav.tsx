@@ -100,6 +100,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/admin/organization", label: "Organization", icon: Network, permission: Permission.organizationRead },
       { href: "/admin/roles", label: "Roles & Users", icon: ShieldCheck, permission: Permission.roleRead },
+      { href: "/admin/staff", label: "Staff invitations", icon: UserCheck, permission: Permission.staffInvite },
       { href: "/admin/settings", label: "Tenant Settings", icon: Settings, permission: Permission.tenantSettingsRead },
       { href: "/admin/reports", label: "Reports", icon: BarChart3, permission: Permission.reportDashboardRead },
       { href: "/admin/national-reports", label: "National Reports", icon: Globe2, permission: Permission.reportNationalRead },

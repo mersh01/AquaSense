@@ -5,6 +5,7 @@ import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.platform.application.PlatformTenantLifecycleService;
 import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.support.InventoryCustodyTestSupport;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.aquasense.support.TenantTestAuthentication;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -70,6 +71,8 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
     private UUID workOrderId;
     private UUID exportStockItemId;
     private UUID exportStockLocationId;
+    private UUID exportCustodyLocationId;
+    private UUID exportCustodyHolderId;
     private UUID supportTicketAssigneeId;
 
     @BeforeEach
@@ -86,6 +89,22 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         supportTicketAssigneeId = assignee.getId();
         tenantMembershipService.grantMembership(
                 tenantId, supportTicketAssigneeId, AuthorizationService.ROLE_TENANT_ADMIN);
+        var custodyHolder = userIdentityService.findOrCreate(
+                "exp-custody-holder", "exp-custody-holder@example.com", "Export Custody Holder");
+        exportCustodyHolderId = custodyHolder.getId();
+        tenantMembershipService.grantMembership(
+                tenantId, exportCustodyHolderId, AuthorizationService.ROLE_TENANT_MEMBER);
+        userIdentityService.findOrCreate(
+                "exp-material-approver", "exp-material-approver@example.com", "Export Material Approver");
+        tenantMembershipService.grantMembership(
+                tenantId,
+                userIdentityService
+                        .findOrCreate(
+                                "exp-material-approver",
+                                "exp-material-approver@example.com",
+                                "Export Material Approver")
+                        .getId(),
+                AuthorizationService.ROLE_TENANT_ADMIN);
 
         MvcResult level = mockMvc.perform(post("/api/v1/organization-levels")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -653,6 +672,20 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                 .formatted(exportStockItemId, exportStockLocationId)))
                 .andExpect(status().isCreated());
 
+        exportCustodyLocationId = InventoryCustodyTestSupport.fundCustodyFromWarehouse(
+                mockMvc,
+                objectMapper,
+                tenantId,
+                "exp-ticket-agent",
+                "exp-material-approver",
+                "exp-custody-holder",
+                exportCustodyHolderId,
+                orgUnitId,
+                exportStockLocationId,
+                exportStockItemId,
+                5,
+                "export-custody");
+
         MvcResult session = mockMvc.perform(post("/api/v1/inventory/stock-counts")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -684,7 +717,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
 
     private void seedWorkOrderEvidenceForExport() throws Exception {
         mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
-                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "exp-custody-holder"))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -703,7 +736,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                                   }]
                                 }
                                 """
-                                .formatted(exportStockItemId, exportStockLocationId)))
+                                .formatted(exportStockItemId, exportCustodyLocationId)))
                 .andExpect(status().isCreated());
     }
 
@@ -1221,7 +1254,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("stockBalances").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("stockBalances").get("items"))
                 .anySatisfy(item -> assertThat(new java.math.BigDecimal(item.get("quantityOnHand").asText()))
-                        .isEqualByComparingTo("9"));
+                        .isEqualByComparingTo("5"));
         assertThat(root.get("recordCounts").get("inventory_items").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("recordCounts").get("stock_locations").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("recordCounts").get("stock_balances").asLong()).isGreaterThanOrEqualTo(1);

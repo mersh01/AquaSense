@@ -5,6 +5,7 @@ import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.platform.application.PlatformTenantLifecycleService;
 import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.support.InventoryCustodyTestSupport;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.aquasense.support.TenantTestAuthentication;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -96,6 +97,12 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 tenantA, testAdmin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
         tenantMembershipService.grantMembership(
                 tenantB, testAdmin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
+        var rlsApprover = userIdentityService.findOrCreate(
+                "rls-approver", "rls-approver@aquasense.test", "RLS material approver");
+        tenantMembershipService.grantMembership(
+                tenantA, rlsApprover.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
+        tenantMembershipService.grantMembership(
+                tenantB, rlsApprover.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
     }
 
     @Test
@@ -3311,6 +3318,22 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                                 .formatted(itemId, locationId, tag)))
                 .andExpect(status().isCreated());
 
+        UUID holderId = userIdentityService
+                .findOrCreate("tenant-user", "tenant-user@aquasense.test", "RLS default admin")
+                .getId();
+        UUID custodyLocationId = InventoryCustodyTestSupport.fundCustodyFromWarehouse(
+                mockMvc,
+                objectMapper,
+                tenantId,
+                "tenant-user",
+                "rls-approver",
+                "tenant-user",
+                holderId,
+                orgUnitId,
+                locationId,
+                itemId,
+                5,
+                "custody-" + tag);
         UUID workOrderId = createWorkOrder(tenantId, levelId, tag);
         mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -3328,7 +3351,7 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                                   }]
                                 }
                                 """
-                                .formatted(tag, itemId, locationId, partNotes)))
+                                .formatted(tag, itemId, custodyLocationId, partNotes)))
                 .andExpect(status().isCreated());
     }
 

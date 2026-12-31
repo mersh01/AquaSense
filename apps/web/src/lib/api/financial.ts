@@ -46,7 +46,9 @@ export async function financialRequest<T>(
 ): Promise<T> {
   const response = await tenantFetch(tenantId, path, {
     headers: { Accept: "application/vnd.aquasense.decimal+json, application/json;q=0.9" },
-    method: options?.method, body: JSON.stringify(options?.body), signal: options?.signal,
+    method: options?.method,
+    body: options?.body !== undefined ? JSON.stringify(options.body) : undefined,
+    signal: options?.signal,
   });
   if (!response.ok) {
     const problem = await response.json().catch(() => null);

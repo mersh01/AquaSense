@@ -86,23 +86,6 @@ class StockMovementIntegrationTest extends PostgresIntegrationTest {
                         .with(csrf()))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(post("/api/v1/inventory/movements/issue")
-                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
-                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(
-                                """
-                                {
-                                  "inventoryItemId": "%s",
-                                  "stockLocationId": "%s",
-                                  "quantity": 25,
-                                  "referenceNumber": "WO-1"
-                                }
-                                """
-                                        .formatted(itemId, locationA))
-                        .with(csrf()))
-                .andExpect(status().isCreated());
-
         mockMvc.perform(post("/api/v1/inventory/movements/transfer")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
@@ -123,7 +106,7 @@ class StockMovementIntegrationTest extends PostgresIntegrationTest {
 
         JsonNode balanceA = firstBalance(locationA);
         JsonNode balanceB = firstBalance(locationB);
-        assertThat(new BigDecimal(balanceA.get("quantityOnHand").asText())).isEqualByComparingTo("45");
+        assertThat(new BigDecimal(balanceA.get("quantityOnHand").asText())).isEqualByComparingTo("70");
         assertThat(new BigDecimal(balanceB.get("quantityOnHand").asText())).isEqualByComparingTo("30");
 
         mockMvc.perform(post("/api/v1/inventory/movements/issue")

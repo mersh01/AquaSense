@@ -12,7 +12,11 @@ export function workspaceReturnPath(value: string | null): string {
   return target.pathname + target.search;
 }
 
-export async function signInAction(callbackUrl: string | null) {
+export async function signInAction(callbackUrl: string | null, renew = false) {
+  if (renew) {
+    await signOut({ redirect: false });
+    clearDevTenantId();
+  }
   await signIn("keycloak", { redirectTo: workspaceReturnPath(callbackUrl) });
 }
 

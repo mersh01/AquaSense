@@ -6,6 +6,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import Gis from "./page";
 
+vi.mock("@/components/gis/StreetMap", () => ({
+  StreetMap: ({ points }: { points: { name: string }[] }) => (
+    <div>{points.map((point) => point.name).join(", ")}</div>
+  ),
+}));
+
 afterEach(() => vi.unstubAllGlobals());
 
 function setup(manage = false) {
@@ -31,9 +37,9 @@ function setup(manage = false) {
 
 it("scopes a validated bounding box to both lists and the map, without fetching restricted boundaries", async () => {
   const { calls, user } = setup();
-  await screen.findByRole("img");
+  await screen.findByRole("region", { name: "Street map" });
   await user.selectOptions(screen.getByRole("combobox"), "org");
-  await screen.findByRole("img");
+  await screen.findByRole("region", { name: "Street map" });
   await user.click(screen.getByText(/Bounding box/));
   const south = screen.getByLabelText("South latitude");
   fireEvent.change(south, { target: { value: "50" } });
@@ -47,7 +53,7 @@ it("scopes a validated bounding box to both lists and the map, without fetching 
     }
   });
   expect(calls.mock.calls.some(([url]) => url.includes("/service-boundaries"))).toBe(false);
-  await screen.findByRole("img");
+  await screen.findByRole("region", { name: "Street map" });
   await user.click(await screen.findByRole("button", { name: "Meter 1" }));
   await screen.findByText("Survey");
   expect(screen.queryByText("Save correction")).toBeNull();
@@ -55,7 +61,7 @@ it("scopes a validated bounding box to both lists and the map, without fetching 
 
 it("submits a numeric location correction for the selected asset", async () => {
   const { calls, user } = setup(true);
-  await screen.findByRole("img");
+  await screen.findByRole("region", { name: "Street map" });
   await user.click(await screen.findByRole("button", { name: "Meter 1" }));
   const drawer = within(await screen.findByRole("dialog"));
   fireEvent.change(drawer.getByLabelText("Latitude"), { target: { value: "9.1" } });

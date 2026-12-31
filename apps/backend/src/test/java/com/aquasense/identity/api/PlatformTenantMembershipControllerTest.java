@@ -36,16 +36,17 @@ class PlatformTenantMembershipControllerTest extends PostgresIntegrationTest {
                 .create("Grant Tenant", "TEN-G-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
                 .getId();
 
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
         mockMvc.perform(post("/api/v1/platform/tenants/{tenantId}/memberships", tenantId)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
                                   "identityProviderId": "kc-user-%s",
-                                  "email": "kc@example.com",
+                                  "email": "kc-%s@example.com",
                                   "fullName": "KC User"
                                 }
-                                """.formatted(UUID.randomUUID().toString().substring(0, 8))))
+                                """.formatted(suffix, suffix)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tenantId").value(tenantId.toString()))
                 .andExpect(jsonPath("$.status").value("ACTIVE"));

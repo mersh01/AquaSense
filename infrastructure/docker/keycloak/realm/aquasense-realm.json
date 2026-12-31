@@ -4,6 +4,7 @@
   "displayName": "AquaSense",
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": false,
   "clients": [
     {
@@ -16,7 +17,11 @@
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["com.aquasense.mobile:/oauthredirect"],
+      "redirectUris": [
+        "com.aquasense.mobile:/oauthredirect",
+        "com.aquasense.mobile:/oauth2redirect",
+        "com.aquasense.mobile:/oauth2redirect/mobile"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "com.aquasense.mobile:/signedout"
@@ -29,11 +34,21 @@
       "publicClient": true,
       "directAccessGrantsEnabled": false,
       "standardFlowEnabled": true,
-      "redirectUris": ["http://localhost:3000/*"],
-      "webOrigins": ["http://localhost:3000"],
+      "redirectUris": ["http://localhost:3000/*", "http://127.0.0.1:3000/*"],
+      "webOrigins": ["http://localhost:3000", "http://127.0.0.1:3000", "+"],
       "attributes": {
         "pkce.code.challenge.method": "S256"
       }
+    },
+    {
+      "clientId": "aquasense-provisioning",
+      "name": "AquaSense Provisioning",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "secret": "change-me-provisioning-client-secret"
     },
     {
       "clientId": "aquasense-backend",
@@ -44,6 +59,16 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "secret": "change-me-backend-client-secret"
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-aquasense-provisioning",
+      "enabled": true,
+      "serviceAccountClientId": "aquasense-provisioning",
+      "clientRoles": {
+        "realm-management": ["manage-users", "view-users", "query-users", "query-groups", "view-realm"]
+      }
     }
   ]
 }

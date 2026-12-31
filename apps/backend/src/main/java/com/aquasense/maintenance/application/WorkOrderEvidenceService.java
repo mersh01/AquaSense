@@ -129,7 +129,8 @@ public class WorkOrderEvidenceService {
         String reference = "WO-" + workOrderId;
         if (partsUsed != null) {
             for (PartInput part : partsUsed) {
-                InventoryStockIssueApi.StockIssueResult issue = inventoryStockIssueApi.issueQuantity(
+                InventoryStockIssueApi.StockIssueResult issue = inventoryStockIssueApi.issueForWorkOrder(
+                        workOrderId,
                         part.inventoryItemId(),
                         part.stockLocationId(),
                         part.quantity(),

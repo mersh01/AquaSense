@@ -230,6 +230,64 @@ export async function getPortalSupportTicket(
   return tenantRequest(tenantId, `me/support/tickets/${encodeURIComponent(ticketId)}`);
 }
 
+export type PortalWorkReview = {
+  id: string;
+  workOrderId: string;
+  issueType: string;
+  status: string;
+  serialNumber: string | null;
+  model: string | null;
+  reading: string | null;
+  oldReading: string | null;
+  replacementReason: string | null;
+  measuredAt: string | null;
+  notes: string | null;
+  reason: string | null;
+  submittedAt: string;
+  decidedAt: string | null;
+  photoCount: number;
+  readingStatus: string | null;
+  partsUsed: {
+    inventoryItemId: string;
+    inventoryItemCode: string | null;
+    inventoryItemName: string | null;
+    quantity: string;
+    notes: string | null;
+  }[];
+};
+
+export async function listPortalWorkReviews(
+  tenantId: string,
+  page = 0,
+  size = 20,
+): Promise<PortalPage<PortalWorkReview>> {
+  return tenantRequest(tenantId, `me/portal/work-reviews?page=${page}&size=${size}`);
+}
+
+export async function decidePortalWorkReview(
+  tenantId: string,
+  reviewId: string,
+  body: { approve: boolean; reason?: string },
+): Promise<PortalWorkReview> {
+  return tenantRequest(tenantId, `me/portal/work-reviews/${encodeURIComponent(reviewId)}/decision`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function getPortalWorkReviewPhoto(
+  tenantId: string,
+  reviewId: string,
+  index: number,
+): Promise<Blob> {
+  const response = await tenantFetch(
+    tenantId,
+    `me/portal/work-reviews/${encodeURIComponent(reviewId)}/photos/${index}`,
+  );
+  if (!response.ok) throw new Error(`Could not load photo (${response.status})`);
+  return response.blob();
+}
+
 export async function createPortalSupportTicket(
   tenantId: string,
   payload: {

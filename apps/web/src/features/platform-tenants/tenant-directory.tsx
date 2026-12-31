@@ -14,10 +14,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { QuotaDrawer } from "./quota-drawer";
 import { TenantActionDialog, type TenantAction } from "./tenant-actions";
-import { CreateTenantDrawer, EditTenantDrawer, MembershipDrawer, RevokeMembershipDrawer } from "./tenant-forms";
+import { CreateTenantDrawer, EditTenantDrawer, MembershipDrawer, OperatorDrawer, RevokeMembershipDrawer } from "./tenant-forms";
 
 type Operation = TenantAction
   | { type: "create" }
+  | { type: "operator" }
   | { type: "grant"; tenant: PlatformTenant }
   | { type: "revoke"; tenant: PlatformTenant }
   | { type: "edit"; tenant: PlatformTenant }
@@ -91,7 +92,7 @@ function DirectoryContent({ tenants }: { tenants: PlatformTenant[] }) {
             <button className="control min-h-8 text-xs" onClick={() => open({ type: "export", tenant })}>Export JSON</button>
             <button className="control min-h-8 text-xs" onClick={() => open({ type: "quotas", tenant })}>Quotas</button>
             <button className="control min-h-8 text-xs" onClick={() => open({ type: "edit", tenant })}>Edit</button>
-            <button className="control min-h-8 text-xs" onClick={() => open({ type: "grant", tenant })}>Grant access</button>
+            <button className="control min-h-8 text-xs" onClick={() => open({ type: "grant", tenant })}>Create admin</button>
             <button className="control min-h-8 text-xs" onClick={() => open({ type: "revoke", tenant })}>Revoke access</button>
           </div>
         );
@@ -133,6 +134,7 @@ function DirectoryContent({ tenants }: { tenants: PlatformTenant[] }) {
                 void client.invalidateQueries({ queryKey: [key] });
               }
             }}>Refresh</button>
+          <button className="control" onClick={() => open({ type: "operator" })}>Add operator</button>
           <button className="control bg-sky-700 text-white hover:text-white" onClick={() => open({ type: "create" })}>New tenant</button>
         </>} />
       <NationalPreview />
@@ -148,6 +150,8 @@ function DirectoryContent({ tenants }: { tenants: PlatformTenant[] }) {
           updateTenant(tenant);
           saved(`Updated ${tenant.name}.`);
         }} />
+      ) : operation?.type === "operator" ? (
+        <OperatorDrawer onClose={close} onSaved={saved} />
       ) : operation?.type === "grant" ? (
         <MembershipDrawer tenant={operation.tenant} onClose={close} onSaved={saved} />
       ) : operation?.type === "revoke" ? (

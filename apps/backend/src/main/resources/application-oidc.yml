@@ -7,6 +7,12 @@ spring:
           issuer-uri: ${AQUASENSE_OIDC_ISSUER_URI:http://localhost:8180/realms/aquasense}
 
 aquasense:
+  onboarding:
+    keycloak:
+      admin:
+        enabled: true
+        base-url: ${AQUASENSE_KEYCLOAK_ADMIN_BASE_URL:http://localhost:8180}
+        client-secret: ${AQUASENSE_KEYCLOAK_PROVISIONING_SECRET:change-me-provisioning-client-secret}
   security:
     dev-users:
       enabled: false

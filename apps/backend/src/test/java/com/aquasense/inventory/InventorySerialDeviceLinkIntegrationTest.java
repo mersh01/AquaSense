@@ -6,6 +6,7 @@ import com.aquasense.device.application.DeviceRegistryService;
 import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.inventory.api.FieldStockApi;
+import com.aquasense.inventory.application.CustodyStockLocationService;
 import com.aquasense.inventory.application.InventorySerialUnitService;
 import com.aquasense.inventory.application.StockMovementService;
 import com.aquasense.platform.application.TenantManagementService;
@@ -64,8 +65,10 @@ class InventorySerialDeviceLinkIntegrationTest extends PostgresIntegrationTest {
     @Autowired private StockMovementService movements;
     @Autowired private DeviceRegistryService devices;
     @Autowired private FieldInstallationApi installations;
+    @Autowired private CustodyStockLocationService custodyStockLocationService;
 
     private UUID tenantId;
+    private UUID holderUserId;
     private UUID levelId;
     private UUID orgUnit;
     private UUID itemId;
@@ -77,6 +80,7 @@ class InventorySerialDeviceLinkIntegrationTest extends PostgresIntegrationTest {
                 .create("Serial Link Tenant", "TEN-SRL-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
                 .getId();
         var admin = userIdentityService.findOrCreate("serial-link-admin", "srl@example.com", "Serial Admin");
+        holderUserId = admin.getId();
         tenantMembershipService.grantMembership(tenantId, admin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
 
         levelId = createLevel("Utility", "UTILITY", 1);
@@ -95,9 +99,9 @@ class InventorySerialDeviceLinkIntegrationTest extends PostgresIntegrationTest {
         try {
             deviceId = devices.registerDevice(SEED_MODEL_ID, serial, "meter/field", null).getId();
             unitId = serials.receive(itemId, locationId, serial, "GRN").getId();
-            assertThat(fieldStock.available(orgUnit, null, 10)).isEmpty();
-            assertThatThrownBy(() -> fieldStock.claim(orgUnit, unitId, serial))
-                    .isInstanceOf(ResponseStatusException.class);
+            assertThat(fieldStock.available(holderUserId, orgUnit, null, 10)).isEmpty();
+            assertThatThrownBy(() -> fieldStock.claim(holderUserId, orgUnit, unitId, serial, UUID.randomUUID()))
+                    .isInstanceOf(RuntimeException.class);
         } finally {
             clearAuthentication();
         }
@@ -112,22 +116,28 @@ class InventorySerialDeviceLinkIntegrationTest extends PostgresIntegrationTest {
         assertThat(objectMapper.readTree(linked.getResponse().getContentAsString()).get("status").asText())
                 .isEqualTo("IN_STOCK");
         authenticate();
+        UUID custodyLocationId;
+        UUID workOrderId = UUID.randomUUID();
         try {
-            assertThat(fieldStock.available(other, null, 10)).isEmpty();
-            assertThat(fieldStock.available(orgUnit, "not-matching", 10)).isEmpty();
-            assertThat(fieldStock.available(orgUnit, "field", 1)).containsExactly(
+            custodyLocationId =
+                    custodyStockLocationService.ensureCustodyLocation(orgUnit, holderUserId).getId();
+            serials.transfer(unitId, custodyLocationId, "TO-CUSTODY");
+            assertThat(fieldStock.available(holderUserId, other, null, 10)).isEmpty();
+            assertThat(fieldStock.available(holderUserId, orgUnit, "not-matching", 10)).isEmpty();
+            assertThat(fieldStock.available(holderUserId, orgUnit, "field", 1)).containsExactly(
                     new FieldStockApi.Meter(unitId, deviceId, serial, "AS-WM-100"));
-            assertThatThrownBy(() -> fieldStock.claim(other, unitId, serial))
+            assertThatThrownBy(() -> fieldStock.claim(holderUserId, other, unitId, serial, workOrderId))
                     .hasMessageContaining("not found");
-            assertThatThrownBy(() -> fieldStock.claim(orgUnit, unitId, "sn-field"))
+            assertThatThrownBy(() -> fieldStock.claim(holderUserId, orgUnit, unitId, "sn-field", workOrderId))
                     .isInstanceOf(ResponseStatusException.class);
-            assertThat(fieldStock.claim(orgUnit, unitId, serial).deviceId()).isEqualTo(deviceId);
-            assertThatThrownBy(() -> fieldStock.claim(orgUnit, unitId, serial))
+            assertThat(fieldStock.claim(holderUserId, orgUnit, unitId, serial, workOrderId).deviceId())
+                    .isEqualTo(deviceId);
+            assertThatThrownBy(() -> fieldStock.claim(holderUserId, orgUnit, unitId, serial, workOrderId))
                     .isInstanceOf(ResponseStatusException.class);
-            assertThat(fieldStock.available(orgUnit, null, 10)).isEmpty();
-            assertThat(movements.listMovements(itemId, locationId, "ISSUE", PageRequest.of(0, 10))
+            assertThat(fieldStock.available(holderUserId, orgUnit, null, 10)).isEmpty();
+            assertThat(movements.listMovements(itemId, custodyLocationId, "ISSUE", PageRequest.of(0, 10))
                     .getTotalElements()).isOne();
-            assertThat(movements.listBalances(itemId, locationId, PageRequest.of(0, 10))
+            assertThat(movements.listBalances(itemId, custodyLocationId, PageRequest.of(0, 10))
                     .getContent().getFirst().getQuantityOnHand()).isZero();
             installations.validateAvailable(deviceId, serial);
         } finally {

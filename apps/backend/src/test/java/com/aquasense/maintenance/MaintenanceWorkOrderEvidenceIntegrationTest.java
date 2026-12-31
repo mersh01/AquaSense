@@ -3,7 +3,9 @@ package com.aquasense.maintenance;
 import com.aquasense.authorization.application.AuthorizationService;
 import com.aquasense.identity.application.TenantMembershipService;
 import com.aquasense.identity.application.UserIdentityService;
+import com.aquasense.inventory.application.CustodyStockLocationService;
 import com.aquasense.platform.application.TenantManagementService;
+import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.aquasense.support.TenantTestAuthentication;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -14,6 +16,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -46,10 +50,15 @@ class MaintenanceWorkOrderEvidenceIntegrationTest extends PostgresIntegrationTes
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private CustodyStockLocationService custodyStockLocationService;
+
     private UUID tenantId;
+    private UUID holderUserId;
     private UUID workOrderId;
     private UUID itemId;
     private UUID locationId;
+    private UUID custodyLocationId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -57,12 +66,19 @@ class MaintenanceWorkOrderEvidenceIntegrationTest extends PostgresIntegrationTes
                 .create("Evidence Tenant", "TEN-EVD-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
                 .getId();
         var admin = userIdentityService.findOrCreate("evd-admin", "evd@example.com", "Evidence Admin");
+        holderUserId = admin.getId();
         tenantMembershipService.grantMembership(tenantId, admin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
 
         UUID levelId = createLevel("Zone", "ZONE", 1);
         UUID orgUnitId = createUnit(levelId, "North", "NORTH");
         locationId = createLocation(orgUnitId, "Store", "STORE");
         itemId = createItem("GSK-01", "Gasket", false);
+        authenticateAsAdmin();
+        try {
+            custodyLocationId = custodyStockLocationService.ensureCustodyLocation(orgUnitId, holderUserId).getId();
+        } finally {
+            clearAuthentication();
+        }
 
         UUID connectionId = createConnection(orgUnitId);
         UUID requestId = createRequest(connectionId);
@@ -83,12 +99,120 @@ class MaintenanceWorkOrderEvidenceIntegrationTest extends PostgresIntegrationTes
                                         .formatted(itemId, locationId))
                         .with(csrf()))
                 .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/inventory/movements/transfer")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "inventoryItemId": "%s",
+                                  "fromLocationId": "%s",
+                                  "toLocationId": "%s",
+                                  "quantity": 10
+                                }
+                                """
+                                        .formatted(itemId, locationId, custodyLocationId))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void issuesPartsFromCustodyWithoutTouchingWarehouse() throws Exception {
+        mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "evd-admin"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "inspectionNotes": "Used held gasket",
+                                  "partsUsed": [{
+                                    "inventoryItemId": "%s",
+                                    "stockLocationId": "%s",
+                                    "quantity": "3.000"
+                                  }]
+                                }
+                                """
+                                        .formatted(itemId, custodyLocationId))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+
+        MvcResult balances = mockMvc.perform(get("/api/v1/inventory/balances")
+                        .queryParam("inventoryItemId", itemId.toString())
+                        .queryParam("stockLocationId", custodyLocationId.toString())
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode custody = objectMapper
+                .readTree(balances.getResponse().getContentAsString())
+                .get("content")
+                .get(0);
+        assertThat(new java.math.BigDecimal(custody.get("quantityOnHand").asText()))
+                .isEqualByComparingTo(new java.math.BigDecimal("7"));
+
+        MvcResult warehouse = mockMvc.perform(get("/api/v1/inventory/balances")
+                        .queryParam("inventoryItemId", itemId.toString())
+                        .queryParam("stockLocationId", locationId.toString())
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(new java.math.BigDecimal(objectMapper
+                        .readTree(warehouse.getResponse().getContentAsString())
+                        .get("content")
+                        .get(0)
+                        .get("quantityOnHand")
+                        .asText()))
+                .isEqualByComparingTo(java.math.BigDecimal.ZERO);
+    }
+
+    @Test
+    void workOrderCompletionAloneDoesNotRegisterCustomerMaterials() throws Exception {
+        mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "evd-admin"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "partsUsed": [{
+                                    "inventoryItemId": "%s",
+                                    "stockLocationId": "%s",
+                                    "quantity": "1.000"
+                                  }]
+                                }
+                                """
+                                        .formatted(itemId, custodyLocationId))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                        "/api/v1/maintenance/work-orders/{id}/status", workOrderId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "evd-admin"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"COMPLETED\"}")
+                        .with(csrf()))
+                .andExpect(status().isOk());
+
+        MvcResult materials = mockMvc.perform(get("/api/v1/inventory/customer-materials")
+                        .queryParam("page", "0")
+                        .queryParam("size", "20")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "evd-admin"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode content = objectMapper.readTree(materials.getResponse().getContentAsString()).get("content");
+        assertThat(content).isEmpty();
     }
 
     @Test
     void recordsEvidenceWithPartsAndPhotos() throws Exception {
         mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
-                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "evd-admin"))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
@@ -105,7 +229,7 @@ class MaintenanceWorkOrderEvidenceIntegrationTest extends PostgresIntegrationTes
                                   }]
                                 }
                                 """
-                                        .formatted(itemId, locationId))
+                                        .formatted(itemId, custodyLocationId))
                         .with(csrf()))
                 .andExpect(status().isCreated());
 
@@ -120,13 +244,14 @@ class MaintenanceWorkOrderEvidenceIntegrationTest extends PostgresIntegrationTes
         assertThat(rows.get(0).get("partsUsed").get(0).get("stockMovementId").isNull()).isFalse();
         assertThat(rows.get(0).get("photos")).hasSize(1);
 
-        JsonNode balance = firstBalance(locationId);
+        JsonNode balance = firstBalance(custodyLocationId);
         assertThat(new java.math.BigDecimal(balance.get("quantityOnHand").asText()))
-                .isEqualByComparingTo(new java.math.BigDecimal("9.000"));
+                .isEqualByComparingTo(new java.math.BigDecimal("9"));
     }
 
     private JsonNode firstBalance(UUID locId) throws Exception {
         MvcResult result = mockMvc.perform(get("/api/v1/inventory/balances")
+                        .queryParam("inventoryItemId", itemId.toString())
                         .queryParam("stockLocationId", locId.toString())
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
@@ -290,5 +415,16 @@ class MaintenanceWorkOrderEvidenceIntegrationTest extends PostgresIntegrationTes
                 .andExpect(status().isCreated())
                 .andReturn();
         return UUID.fromString(objectMapper.readTree(wo.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void authenticateAsAdmin() {
+        TenantContext.setTenantId(tenantId);
+        SecurityContextHolder.getContext()
+                .setAuthentication(UsernamePasswordAuthenticationToken.authenticated("evd-admin", null, java.util.List.of()));
+    }
+
+    private void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+        TenantContext.clear();
     }
 }

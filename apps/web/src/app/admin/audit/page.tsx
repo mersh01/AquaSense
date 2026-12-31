@@ -3,7 +3,10 @@
 import { DataTable, DateRangePicker, DetailDrawer, ErrorAlert, PageHeader } from "@/components/shared";
 import { TenantAccess } from "@/components/shared/tenant-access";
 import { exportAuditLogsCsv, listAuditLogs, type AuditLogEntry } from "@/lib/api/audit";
+import { listTenantMembers } from "@/lib/api/roles";
+import { listStaffInvitations } from "@/lib/api/staff";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
+import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -18,6 +21,7 @@ export default function AuditAdminPage() {
 const initial = { action: "", resourceType: "", from: "", to: "" };
 
 function AuditLogs({ tenantId }: { tenantId: string }) {
+  const { can } = useTenantPermissions(tenantId);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<AuditLogEntry | null>(null);
   const [filters, setFilters] = useState(initial);
@@ -36,6 +40,24 @@ function AuditLogs({ tenantId }: { tenantId: string }) {
     enabled: !invalid,
     retry: false,
   });
+  const members = useQuery({
+    queryKey: ["tenant-members", tenantId],
+    queryFn: () => listTenantMembers(tenantId),
+    enabled: can(Permission.roleRead),
+  });
+  const invitations = useQuery({
+    queryKey: ["staff-invitations", tenantId],
+    queryFn: () => listStaffInvitations(tenantId),
+    enabled: can(Permission.staffInvite),
+  });
+  const memberLabels = new Map((members.data ?? []).map((member) => [
+    member.id,
+    [member.fullName, member.email].filter(Boolean).join(" · ") || "Staff member",
+  ]));
+  const invitationLabels = new Map((invitations.data ?? []).map((invitation) => [
+    invitation.id,
+    `${invitation.inviteeName} · ${invitation.phoneE164}`,
+  ]));
 
   function update(changes: Partial<typeof initial>) {
     setFilters({ ...filters, ...changes });
@@ -70,10 +92,15 @@ function AuditLogs({ tenantId }: { tenantId: string }) {
         onClick={() => setSelected(row.original)}>{row.original.action}</button>
     ) },
     { accessorKey: "resourceType", header: "Resource", cell: ({ row }) => (
-      <div>{row.original.resourceType}<p className="break-all font-mono text-xs text-slate-500">{row.original.resourceId}</p></div>
+      <div>
+        <p className="font-medium text-slate-900">{auditResourceLabel(row.original, invitationLabels)}</p>
+        <p className="text-xs text-slate-500">{humanizeToken(row.original.resourceType)}</p>
+      </div>
     ) },
     { accessorKey: "actorUserId", header: "Actor", cell: ({ row }) => (
-      <span className="break-all font-mono text-xs">{row.original.actorUserId ?? "system"}</span>
+      <div>
+        <p className="font-medium text-slate-900">{auditActorLabel(row.original, memberLabels)}</p>
+      </div>
     ) },
   ];
   return (
@@ -106,8 +133,8 @@ function AuditLogs({ tenantId }: { tenantId: string }) {
         subtitle={formatDateTime(selected?.createdAt)} onClose={() => setSelected(null)}>
         {selected && (
           <div className="space-y-4 break-words text-sm">
-            <p>Resource: {selected.resourceType} · {selected.resourceId ?? "—"}</p>
-            <p>Actor: {selected.actorUserId ?? "system"}</p>
+            <p>Resource: {humanizeToken(selected.resourceType)} · {auditResourceLabel(selected, invitationLabels)}</p>
+            <p>Actor: {auditActorLabel(selected, memberLabels)}</p>
             {(["oldValues", "newValues"] as const).map((field) => (
               <div key={field}>
                 <h3 className="mb-2 font-medium">{field === "oldValues" ? "Before" : "After"}</h3>
@@ -119,4 +146,24 @@ function AuditLogs({ tenantId }: { tenantId: string }) {
       </DetailDrawer>
     </div>
   );
+}
+
+function auditActorLabel(entry: AuditLogEntry, members: Map<string, string>) {
+  if (!entry.actorUserId) return "System";
+  return members.get(entry.actorUserId) ?? "Staff member";
+}
+
+function auditResourceLabel(entry: AuditLogEntry, invitations: Map<string, string>) {
+  if (entry.resourceId && invitations.has(entry.resourceId)) return invitations.get(entry.resourceId)!;
+  if (entry.resourceLabel?.trim()) return entry.resourceLabel;
+  const values = { ...entry.oldValues, ...entry.newValues };
+  for (const key of ["inviteeName", "fullName", "name", "customerNumber", "connectionNumber", "accountNumber", "invoiceNumber", "code", "phoneE164", "phone"]) {
+    const value = values[key];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return humanizeToken(entry.resourceType);
+}
+
+function humanizeToken(value: string) {
+  return value.toLowerCase().split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
 }

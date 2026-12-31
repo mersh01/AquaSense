@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:aquasense_mobile/core/deployment.dart';
 import 'package:aquasense_mobile/core/security/keycloak.dart';
 import 'package:aquasense_mobile/core/session.dart';
 import 'package:aquasense_mobile/main.dart';
@@ -50,6 +51,11 @@ class _Browser extends Fake implements FlutterAppAuth {
   }
 }
 
+final _testDeployment = DeploymentSettings.testing(
+  api: 'https://example.org',
+  issuer: 'https://example.org/realms/aquasense',
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
@@ -87,13 +93,13 @@ void main() {
       'concurrent reads share one refresh, persist rotated session, and sign out',
       () async {
     final browser = _Browser();
-    final keys = Keycloak(oidc: browser);
+    final keys = Keycloak(oidc: browser, deployment: _testDeployment);
     await keys.login();
     final tokens = Future.wait([keys.token(), keys.token()]);
     browser.finish();
     expect(await tokens, ['second', 'second']);
     expect(browser.requests, 1);
-    final restored = Keycloak(oidc: browser);
+    final restored = Keycloak(oidc: browser, deployment: _testDeployment);
     expect(await restored.restore(), isTrue);
     expect(await restored.token(), 'second');
     await restored.logout(browser: true);
@@ -104,7 +110,7 @@ void main() {
 
   test('an in-flight refresh cannot restore a signed-out identity', () async {
     final browser = _Browser();
-    final keys = Keycloak(oidc: browser);
+    final keys = Keycloak(oidc: browser, deployment: _testDeployment);
     await keys.login();
     final pending = expectLater(keys.token(), throwsA(isA<ApiFailure>()));
     await keys.logout(browser: false);

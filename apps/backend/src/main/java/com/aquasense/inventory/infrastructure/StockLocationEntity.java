@@ -17,6 +17,9 @@ public class StockLocationEntity {
     public static final String STATUS_ACTIVE = "ACTIVE";
     public static final String STATUS_INACTIVE = "INACTIVE";
 
+    public static final String TYPE_WAREHOUSE = "WAREHOUSE";
+    public static final String TYPE_CUSTODY = "CUSTODY";
+
     @Id
     private UUID id;
 
@@ -34,6 +37,12 @@ public class StockLocationEntity {
 
     @Column(nullable = false, length = 30)
     private String status;
+
+    @Column(name = "location_type", nullable = false, length = 30)
+    private String locationType = TYPE_WAREHOUSE;
+
+    @Column(name = "holder_user_id")
+    private UUID holderUserId;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -98,6 +107,22 @@ public class StockLocationEntity {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getLocationType() {
+        return locationType;
+    }
+
+    public void setLocationType(String locationType) {
+        this.locationType = locationType;
+    }
+
+    public UUID getHolderUserId() {
+        return holderUserId;
+    }
+
+    public void setHolderUserId(UUID holderUserId) {
+        this.holderUserId = holderUserId;
     }
 
     public Instant getCreatedAt() {

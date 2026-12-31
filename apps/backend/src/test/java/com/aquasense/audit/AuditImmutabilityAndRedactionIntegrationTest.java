@@ -111,6 +111,7 @@ class AuditImmutabilityAndRedactionIntegrationTest extends PostgresIntegrationTe
                 .isEqualTo(AuditSecretRedactor.REDACTED);
         assertThat(entry.get("newValues").get("metadata").get("label").asText()).isEqualTo("primary");
         assertThat(entry.get("newValues").get("name").asText()).isEqualTo("Main Utility");
+        assertThat(entry.get("resourceLabel").asText()).isEqualTo("Main Utility");
 
         // Database trigger blocks UPDATE and DELETE on audit_logs (FR-AUD-002)
         assertThatThrownBy(() -> jdbcTemplate.update(
@@ -153,7 +154,8 @@ class AuditImmutabilityAndRedactionIntegrationTest extends PostgresIntegrationTe
                 .andExpect(status().isOk())
                 .andReturn();
         String csvBody = csvRes.getResponse().getContentAsString();
-        assertThat(csvBody).contains("id,tenantId,actorUserId,action,resourceType,resourceId,createdAt");
+        assertThat(csvBody).contains("id,tenantId,actorUserId,action,resourceType,resourceId,createdAt,resourceLabel");
         assertThat(csvBody).contains("SETTINGS_UPDATED,TENANT_SETTINGS");
+        assertThat(csvBody).contains("Main Utility");
     }
 }

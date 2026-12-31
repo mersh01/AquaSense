@@ -1,6 +1,8 @@
+import 'package:aquasense_mobile/core/deployment.dart';
 import 'package:aquasense_mobile/core/brand.dart';
 import 'package:aquasense_mobile/core/session.dart';
 import 'package:aquasense_mobile/features/authentication/access.dart';
+import 'package:aquasense_mobile/features/authentication/server_host_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,7 +26,10 @@ void main() {
       (tester) async {
     final session = _IdleSession()..stage = Stage.login;
     await tester.pumpWidget(ProviderScope(
-        overrides: [sessionProvider.overrideWith((_) => session)],
+        overrides: [
+          sessionProvider.overrideWith((_) => session),
+          deploymentSettingsProvider.overrideWith((_) => DeploymentSettings()),
+        ],
         child: const MaterialApp(home: AccessScreen())));
     await tester.pump();
     expect(find.text('Water management'), findsOneWidget);
@@ -32,7 +37,7 @@ void main() {
     expect(find.text('Sign in'), findsOneWidget);
     expect(find.text('Secure single sign-on'), findsOneWidget);
     expect(find.byType(AquaBrand), findsOneWidget);
-    expect(find.byType(SingleChildScrollView), findsNothing);
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(
         find.textContaining('Configure the HTTPS API'), findsNothing);
   });
@@ -44,7 +49,10 @@ void main() {
       {'tenantId': 't1', 'tenantName': 'Demo Utility', 'tenantCode': 'DEMO'}
     ];
     await tester.pumpWidget(ProviderScope(
-        overrides: [sessionProvider.overrideWith((_) => session)],
+        overrides: [
+          sessionProvider.overrideWith((_) => session),
+          deploymentSettingsProvider.overrideWith((_) => DeploymentSettings()),
+        ],
         child: const MaterialApp(home: AccessScreen())));
     await tester.pump();
     expect(find.text('Choose your utility'), findsOneWidget);

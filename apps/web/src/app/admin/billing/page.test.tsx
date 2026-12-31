@@ -27,7 +27,8 @@ function setup(permissionCodes: string[], status = "OPEN") {
     if (url.includes("bulk-issuance-jobs")) return Response.json({ id: "job", status: "COMPLETED", issuedCount: 2, skippedCount: 1, failedCount: 0 });
     if (url.includes("exceptions")) return Response.json({ exceptions: [], totalPages: 1, scannedConnections: 0 });
     const content = url.includes("billing-periods") ? [{ id: period, status, name: "August" }] :
-      url.includes("tariff-plans") ? [{ id: plan, status: "ACTIVE", name: "Water", code: "W" }] : [];
+      url.includes("tariff-plans") ? [{ id: plan, status: "ACTIVE", name: "Water", code: "W" }] :
+      url.includes("service-connections") ? [{ id: connection, connectionNumber: "SC-1", status: "ACTIVE" }] : [];
     return Response.json({ content, page: 0, totalPages: 1, totalElements: content.length });
   });
   vi.stubGlobal("fetch", fetcher);
@@ -57,10 +58,11 @@ it("never calls restricted tariff or closed-period exception endpoints for an in
 
 it("previews a charge without issuing, abandons confirmation on tenant change, and polls an asynchronous job", async () => {
   const { user, reads, posts } = setup([Permission.billingPeriodRead, Permission.billingInvoiceRead,
-    Permission.billingPreviewRead, Permission.billingInvoiceIssue, Permission.tariffRead]);
+    Permission.billingPreviewRead, Permission.billingInvoiceIssue, Permission.tariffRead, Permission.connectionRead]);
   await user.click(await screen.findByText("Select active tariff"));
   await user.click(await screen.findByText("W · Water"));
-  fireEvent.change(screen.getByLabelText("Service connection ID"), { target: { value: connection } });
+  await user.click(await screen.findByText("Select a connection"));
+  await user.click(await screen.findByText("SC-1"));
   await user.click(screen.getByRole("button", { name: "Preview charge" }));
   expect(await screen.findByText("Total 47.90")).toBeInTheDocument();
   expect(reads).toHaveBeenCalledWith(`/api/backend/billing/charge-preview?billingPeriodId=${period}&tariffPlanId=${plan}&serviceConnectionId=${connection}`, "utility");

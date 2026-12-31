@@ -1,5 +1,6 @@
 package com.aquasense.identity.application;
 
+import com.aquasense.identity.api.DuplicateEmailException;
 import com.aquasense.identity.api.UserIdentityApi;
 import com.aquasense.identity.infrastructure.UserEntity;
 import com.aquasense.identity.infrastructure.UserRepository;
@@ -60,12 +61,13 @@ public class UserIdentityService implements UserIdentityApi {
     @Transactional
     public UserEntity syncFromJwt(Jwt jwt) {
         String subject = jwt.getSubject();
-        UserEntity user = userRepository.findByIdentityProviderId(subject).orElseGet(() -> {
-            // Parallel first requests may have observed the same missing subject.
-            userRepository.provisionIfAbsent(subject, jwt.getClaimAsString("email"), jwt.getClaimAsString("name"));
-            return getByIdentityProviderId(subject);
-        });
+        String email = EmailAddresses.normalize(jwt.getClaimAsString("email"));
+        UserEntity user = resolveUserForJwt(subject, email, jwt);
         applyClaims(user, jwt);
+        if ((user.getPhoneE164() == null || user.getPhoneVerifiedAt() == null) && !user.isPhoneVerificationRequired()) {
+            user.setPhoneVerificationRequired(true);
+            userRepository.save(user);
+        }
         return user;
     }
 
@@ -79,9 +81,11 @@ public class UserIdentityService implements UserIdentityApi {
         if (userRepository.findByIdentityProviderId(identityProviderId).isPresent()) {
             throw new DuplicateIdentityProviderIdException(identityProviderId);
         }
+        String normalizedEmail = EmailAddresses.normalize(email);
+        assertEmailAvailable(normalizedEmail, null);
         UserEntity user = new UserEntity();
         user.setIdentityProviderId(identityProviderId);
-        user.setEmail(email);
+        user.setEmail(normalizedEmail);
         user.setFullName(fullName);
         user.setStatus("ACTIVE");
         return userRepository.save(user);
@@ -92,20 +96,60 @@ public class UserIdentityService implements UserIdentityApi {
         return userRepository
                 .findByIdentityProviderId(identityProviderId)
                 .orElseGet(() -> {
+                    String normalizedEmail = EmailAddresses.normalize(email);
+                    assertEmailAvailable(normalizedEmail, null);
                     UserEntity user = new UserEntity();
                     user.setIdentityProviderId(identityProviderId);
-                    user.setEmail(email);
+                    user.setEmail(normalizedEmail);
                     user.setFullName(fullName);
                     user.setStatus("ACTIVE");
                     return userRepository.save(user);
                 });
     }
 
-    private static void applyClaims(UserEntity user, Jwt jwt) {
-        String email = jwt.getClaimAsString("email");
+    private UserEntity resolveUserForJwt(String subject, String email, Jwt jwt) {
+        Optional<UserEntity> bySubject = userRepository.findByIdentityProviderId(subject);
+        if (bySubject.isPresent()) {
+            return bySubject.get();
+        }
+        if (email != null) {
+            Optional<UserEntity> byEmail = userRepository.findByEmailIgnoreCase(email);
+            if (byEmail.isPresent()) {
+                UserEntity existing = byEmail.get();
+                if (!subject.equals(existing.getIdentityProviderId())) {
+                    existing.setIdentityProviderId(subject);
+                    userRepository.save(existing);
+                }
+                return existing;
+            }
+        }
+        assertEmailAvailable(email, null);
+        // Parallel first requests may have observed the same missing subject.
+        userRepository.provisionIfAbsent(subject, email, jwt.getClaimAsString("name"));
+        return getByIdentityProviderId(subject);
+    }
+
+    public void assertEmailAvailable(String email, UUID ownerUserId) {
+        String normalizedEmail = EmailAddresses.normalize(email);
+        if (normalizedEmail == null) {
+            return;
+        }
+        userRepository.findByEmailIgnoreCase(normalizedEmail).ifPresent(existing -> {
+            if (ownerUserId != null && existing.getId().equals(ownerUserId)) {
+                return;
+            }
+            throw new DuplicateEmailException();
+        });
+    }
+
+    private void applyClaims(UserEntity user, Jwt jwt) {
+        String email = EmailAddresses.normalize(jwt.getClaimAsString("email"));
         String name = jwt.getClaimAsString("name");
         if (email != null) {
-            user.setEmail(email);
+            Optional<UserEntity> owner = userRepository.findByEmailIgnoreCase(email);
+            if (owner.isEmpty() || owner.get().getId().equals(user.getId())) {
+                user.setEmail(email);
+            }
         }
         if (name != null) {
             user.setFullName(name);

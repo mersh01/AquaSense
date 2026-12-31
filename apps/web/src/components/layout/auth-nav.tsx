@@ -1,12 +1,14 @@
 "use client";
 
 import { LogOut } from "lucide-react";
+import { useSessionExpired } from "@/components/providers/session-provider";
 import { useSession } from "next-auth/react";
 import { useState } from "react";
 import { signOutAction } from "./auth-actions";
 
 export function AuthNav({ oidcEnabled = false }: { oidcEnabled?: boolean }) {
   const { data: session } = useSession();
+  const sessionExpired = useSessionExpired();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -18,7 +20,7 @@ export function AuthNav({ oidcEnabled = false }: { oidcEnabled?: boolean }) {
     );
   }
 
-  if (!session?.user) return null;
+  if (!session?.user || !session.subject || sessionExpired) return null;
 
   const label = session.user.email ?? session.user.name ?? "Account";
 

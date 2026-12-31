@@ -15,8 +15,6 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import com.aquasense.payment.api.PaymentSandboxCallbackAuthFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
@@ -29,11 +27,6 @@ import java.util.List;
 @EnableMethodSecurity
 @Profile("!oidc")
 public class SecurityConfig {
-
-    @Bean
-    PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
-    }
 
     @Bean
     CorsConfigurationSource corsConfigurationSource(
@@ -69,6 +62,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(
                                 "/api/v1/platform/info",
+                                "/api/v1/public/onboarding/**",
                                 "/api/v1/openapi/**",
                                 "/api/v1/swagger-ui.html",
                                 "/api/v1/swagger-ui/**",

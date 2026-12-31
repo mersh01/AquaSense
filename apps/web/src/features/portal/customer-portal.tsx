@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Consumption } from "./consumption";
 import { PortalContactForm } from "./contact-form";
 import { Invoices, ServiceRequests, SupportTickets } from "./records";
+import { PortalWorkReviews } from "./work-reviews";
 
 export function CustomerPortal({ tenantId }: { tenantId: string }) {
   const { can, canAny } = useTenantPermissions(tenantId);
@@ -75,6 +76,7 @@ export function CustomerPortal({ tenantId }: { tenantId: string }) {
       )}
       {selected && can(permissions.consumption) && <Consumption tenantId={tenantId} connectionId={selected.id} />}
       {can(permissions.invoices) && <Invoices tenantId={tenantId} />}
+      {can(permissions.submitRequest) && <PortalWorkReviews tenantId={tenantId} />}
       {(can(permissions.requests) || (selected && can(permissions.submitRequest))) && (
         <ServiceRequests
           tenantId={tenantId}

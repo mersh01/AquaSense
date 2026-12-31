@@ -2,6 +2,7 @@
 
 import { DataTable, ErrorAlert, PageHeader, StatusBadge } from "@/components/shared";
 import { TenantAccess } from "@/components/shared/tenant-access";
+import { ConnectionApplications } from "@/features/customers/connection-applications";
 import { CustomerImport, CustomerRegistration } from "@/features/customers/customer-registration";
 import { listCustomers, type Customer } from "@/lib/api/customers";
 import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
@@ -17,14 +18,15 @@ export default function CustomersAdminPage() {
       <PageHeader title="Customers" description="Search by name or customer number to view accounts and service connections." />
       <TenantAccess permission={Permission.customerRead}>
         {(tenantId) => <CustomerDirectory tenantId={tenantId} canCreate={can(Permission.customerCreate)}
-          canCreateConnection={can(Permission.connectionCreate)} />}
+          canCreateConnection={can(Permission.connectionCreate)}
+          canReview={can(Permission.customerRegistrationReview)} />}
       </TenantAccess>
     </div>
   );
 }
 
-function CustomerDirectory({ tenantId, canCreate, canCreateConnection }: {
-  tenantId: string; canCreate: boolean; canCreateConnection: boolean;
+function CustomerDirectory({ tenantId, canCreate, canCreateConnection, canReview }: {
+  tenantId: string; canCreate: boolean; canCreateConnection: boolean; canReview: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -63,6 +65,7 @@ function CustomerDirectory({ tenantId, canCreate, canCreateConnection }: {
           { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
         ]}
       />}
+      {canReview && <ConnectionApplications tenantId={tenantId} />}
       {canCreate && (
         <div className="grid items-start gap-5 xl:grid-cols-2">
           <CustomerRegistration tenantId={tenantId} />

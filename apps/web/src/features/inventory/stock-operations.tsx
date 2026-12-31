@@ -1,7 +1,7 @@
 import { DynamicForm, ErrorAlert, SuccessBanner, type DynamicFieldConfig } from "@/components/shared";
 import {
-  receiveSerialUnit, recordStockAdjustment, recordStockIssue, recordStockReceipt, recordStockTransfer,
-  type InventoryItem, type StockLocation,
+  invalidateInventoryQueries, receiveSerialUnit, recordStockAdjustment, recordStockIssue, recordStockReceipt,
+  recordStockTransfer, type InventoryItem, type StockLocation,
 } from "@/lib/api/inventory";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -58,7 +58,7 @@ export function StockOperations({ tenantId, items, locations, move, serial }: St
     },
     onSuccess: () => {
       setRevision((value) => value + 1);
-      return client.invalidateQueries({ queryKey: ["inventory", tenantId] });
+      return invalidateInventoryQueries(client, tenantId);
     },
   });
   if (!locations.length) {

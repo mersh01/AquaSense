@@ -35,6 +35,9 @@ it("uses PKCE with the public client, limits the browser session and rejects exp
   const session = await callbacks.session({ session: { user: {}, expires: "" }, token: token! });
   expect(session.subject).toBe(account.providerAccountId);
   expect(JSON.stringify(session)).not.toContain("fixture-");
-  expect(await callbacks.jwt({ token: { ...token, accessExpiresAt: Date.now() - 1 } })).toBeNull();
+  expect(await callbacks.jwt({ token: { ...token, accessExpiresAt: Date.now() - 1, refreshToken: undefined } })).toBeNull();
   expect(await callbacks.jwt({ token: { accessToken: "legacy" } })).toBeNull();
+  const cleared = await callbacks.session({ session: { user: {}, expires: "" }, token: null as unknown as JWT });
+  expect(cleared.subject).toBeUndefined();
+  expect(cleared.realmRoles).toEqual([]);
 });

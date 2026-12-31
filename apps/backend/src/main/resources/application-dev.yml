@@ -1,5 +1,14 @@
 # Local HTTP Basic development — activate with SPRING_PROFILES_ACTIVE=dev
 aquasense:
+  onboarding:
+    keycloak:
+      admin:
+        enabled: true
+        base-url: ${AQUASENSE_KEYCLOAK_ADMIN_BASE_URL:http://localhost:8180}
+        client-secret: ${AQUASENSE_KEYCLOAK_PROVISIONING_SECRET:change-me-provisioning-client-secret}
+    sms:
+      fake:
+        log-verification-code: true
   security:
     dev-users:
       enabled: true

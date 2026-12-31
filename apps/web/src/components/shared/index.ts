@@ -21,6 +21,7 @@ export {
 export { FileUploader, type FileUploaderProps } from "./file-uploader";
 export { NotificationCenter } from "./notification-center";
 export { PageHeader, type PageHeaderProps } from "./page-header";
+export { CustomerSelect } from "./customer-select";
 export { SearchableSelect, type SearchableSelectProps, type SelectOption } from "./searchable-select";
 export { StatisticsCard, type StatisticsCardProps } from "./statistics-card";
 export { StatusBadge, type StatusBadgeProps } from "./status-badge";

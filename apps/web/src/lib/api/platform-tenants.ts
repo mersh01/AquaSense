@@ -50,6 +50,26 @@ export type GrantPlatformMembershipInput = {
   initialRoleCode?: string;
 };
 
+export type PlatformPersonInput = {
+  phone: string;
+  email: string;
+  fullName: string;
+  password: string;
+  initialRoleCode?: string;
+};
+
+export type PlatformPersonResult = {
+  userId: string;
+  phoneE164: string;
+  created: boolean;
+};
+
+export type PlatformMember = {
+  id: string;
+  fullName: string | null;
+  email: string | null;
+};
+
 export type PlatformMembershipResult = {
   id: string;
   tenantId: string;
@@ -128,6 +148,22 @@ export function rejectTenantLifecycleRequest(requestId: string) {
 
 export function grantPlatformTenantMembership(tenantId: string, input: GrantPlatformMembershipInput) {
   return apiRequest<PlatformMembershipResult>(`${tenants}/${tenantId}/memberships`, {
+    method: "POST", body: JSON.stringify(input),
+  });
+}
+
+export function listPlatformTenantMembers(tenantId: string) {
+  return apiRequest<PlatformMember[]>(`${tenants}/${tenantId}/memberships`);
+}
+
+export function createPlatformOperator(input: PlatformPersonInput) {
+  return apiRequest<PlatformPersonResult>("platform/operators", {
+    method: "POST", body: JSON.stringify(input),
+  });
+}
+
+export function createTenantAdministrator(tenantId: string, input: PlatformPersonInput) {
+  return apiRequest<PlatformPersonResult>(`${tenants}/${tenantId}/administrators`, {
     method: "POST", body: JSON.stringify(input),
   });
 }

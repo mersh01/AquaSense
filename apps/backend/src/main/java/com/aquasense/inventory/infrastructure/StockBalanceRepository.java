@@ -49,4 +49,16 @@ public interface StockBalanceRepository extends JpaRepository<StockBalanceEntity
               AND i.status = 'ACTIVE'
             """)
     Page<StockBalanceEntity> findLowStock(@Param("tenantId") UUID tenantId, Pageable pageable);
+
+    @Query(
+            """
+            SELECT b FROM StockBalanceEntity b
+            JOIN StockLocationEntity l ON l.id = b.id.stockLocationId AND l.tenantId = b.id.tenantId
+            WHERE b.id.tenantId = :tenantId
+              AND l.locationType = 'CUSTODY'
+              AND l.holderUserId = :holderUserId
+              AND b.quantityOnHand > 0
+            """)
+    Page<StockBalanceEntity> findPositiveCustodyBalances(
+            @Param("tenantId") UUID tenantId, @Param("holderUserId") UUID holderUserId, Pageable pageable);
 }

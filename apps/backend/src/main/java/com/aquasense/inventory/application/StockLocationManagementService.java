@@ -64,6 +64,7 @@ public class StockLocationManagementService {
         entity.setName(name);
         entity.setCode(code);
         entity.setStatus(StockLocationEntity.STATUS_ACTIVE);
+        entity.setLocationType(StockLocationEntity.TYPE_WAREHOUSE);
         return stockLocationRepository.save(entity);
     }
 

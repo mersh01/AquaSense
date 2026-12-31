@@ -29,6 +29,7 @@ public final class TenantSettingsDefaults {
                         Map.entry("highConsumptionThresholdM3", 50.0),
                         Map.entry("leakMinFlowM3PerHour", 0.5),
                         Map.entry("manualReadingsRequireApproval", false),
+                        Map.entry("customerSelfRegistrationEnabled", false),
                         Map.entry("workloadQuotaNearLimitPercent", 80)));
         defaults.put(KEY_ORGANIZATION, Map.of("maxHierarchyDepth", 10));
         defaults.put(

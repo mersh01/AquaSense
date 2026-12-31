@@ -2,7 +2,7 @@
 
 import { DetailDrawer, DynamicForm, ErrorAlert, SuccessBanner } from "@/components/shared";
 import {
-  updateInventoryItem, updateStockLocation, type InventoryItem, type StockLocation,
+  invalidateInventoryQueries, updateInventoryItem, updateStockLocation, type InventoryItem, type StockLocation,
 } from "@/lib/api/inventory";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -30,9 +30,8 @@ export function EditInventoryItem({ tenantId, item, onClose }: {
     mutationFn: (input: z.infer<typeof itemSchema>) => updateInventoryItem(tenantId, item.id, {
       ...input, minimumStock: input.minimumStock || undefined,
     }),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ["inventory", tenantId, "items"] });
-      void client.invalidateQueries({ queryKey: ["inventory-options", tenantId] });
+    onSuccess: async () => {
+      await invalidateInventoryQueries(client, tenantId);
       onClose();
     },
   });
@@ -66,9 +65,8 @@ export function EditStockLocation({ tenantId, location, onClose }: {
   const client = useQueryClient();
   const save = useMutation({
     mutationFn: (input: z.infer<typeof locationSchema>) => updateStockLocation(tenantId, location.id, input),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ["inventory", tenantId, "locations"] });
-      void client.invalidateQueries({ queryKey: ["inventory-options", tenantId] });
+    onSuccess: async () => {
+      await invalidateInventoryQueries(client, tenantId);
       onClose();
     },
   });

@@ -109,9 +109,9 @@ if ($LASTEXITCODE -eq 0) { npm start }
 - Utility staff need **tenant membership** in AquaSense (not `PLATFORM_OPERATOR`). A user may hold both roles; tenant APIs require **active membership** on the selected utility.
 - The backend maps Keycloak realm roles from JWT `realm_access.roles` to Spring authorities when the `oidc` profile is active (`KeycloakJwtGrantedAuthoritiesConverter`).
 
-**Grant utility access**
+**Create operators, tenant admins and staff**
 
-Create a user in Keycloak, copy their user **ID**, then as platform operator grant membership via `POST /api/v1/platform/tenants/{tenantId}/memberships` or the web **Grant access** form on `/platform/tenants` with `"initialRoleCode": "TENANT_ADMIN"`.
+The first platform operator still needs the Keycloak realm role `PLATFORM_OPERATOR`. After that, a signed-in operator can add more operators and tenant administrators from `/platform/tenants` with name, phone, email and password. Tenant administrators invite staff from `/admin/staff`; invitees finish setup at `/invite`. People sign in with the phone number. Do not copy Keycloak subject IDs for these flows.
 
 ## 6. Tests
 
@@ -127,3 +127,4 @@ cd apps/web && npm run lint && npm run typecheck && npm run build
 | Flyway validation errors | Ensure Postgres is running and credentials match `.env` |
 | JDK version error | Install JDK 21 and set `JAVA_HOME` |
 | Web cannot reach API | Set `NEXT_PUBLIC_API_BASE_URL` and check CORS origins in backend `application.yml` |
+| GIS street map is blank | Allow the browser to load map tiles. Default tiles come from OpenStreetMap. Override with `NEXT_PUBLIC_MAP_TILE_URL` and `NEXT_PUBLIC_MAP_TILE_ATTRIBUTION` if you host your own tiles |

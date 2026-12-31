@@ -20,6 +20,10 @@
 
 ## Completed (this iteration)
 
+- **Material custody:** every user, including an administrator, requests material only for themselves. Held stock can be transferred to another member; the recipient must accept before custody moves. `V093`/`V094` add transfer tables and line holder accounting. Current holders can return accepted transferred stock to store.
+
+## Completed (this iteration)
+
 - **Connection detail** (`/admin/connections/[id]`): installation + status history.
 - **`V015`**: `meter_readings` + `telemetry.read` / `telemetry.ingest`.
 - **`V016`**: `telemetry_ingestion_failures` with RLS (rejected ingest audit).
@@ -111,7 +115,7 @@
 - **Customer portal support tickets (FR-SUP-001 partial)**: web `/portal` list/create/view via `/api/v1/me/support/tickets`; portal API client in `portal.ts`; `CustomerPortalIntegrationTest` exercises customer ticket flow + tenant/link isolation.
 - **Customer portal IAM role (FR-IAM-003 / FR-POR partial)**: `AuthorizationService.ROLE_CUSTOMER_PORTAL` bootstrapped per tenant with `portal.*.self.*` + `support.ticket.self.*`; `CustomerPortalRoleBootstrapIntegrationTest`.
 - **GIS foundation (FR-GIS-001 partial)**: `gis` module; `V055` geographic assets + service boundaries; point bbox query; GeoJSON validation; tenant RLS; `TenantContextFilter` includes `/api/v1/gis/`; `GeographicAssetIntegrationTest`, `GisTenantIsolationIntegrationTest`; web `/admin/gis`.
-- **GIS map query & preview (FR-GIS-002, FR-GIS-003 partial)**: `GET /api/v1/gis/map/features` (bbox, org subtree, clustering, boundaries); `OrganizationHierarchyApi.listAllUnitIdsInTenant`; `GisMapFeatureIntegrationTest`; `MapViewer` component on `/admin/gis`.
+- **GIS map query & street map (FR-GIS-002, FR-GIS-003 partial)**: `GET /api/v1/gis/map/features` (bbox, org subtree, clustering, boundaries); `OrganizationHierarchyApi.listAllUnitIdsInTenant`; `GisMapFeatureIntegrationTest`; `MapViewer` street map on `/admin/gis` using Leaflet and configurable tiles (`NEXT_PUBLIC_MAP_TILE_URL`, default OpenStreetMap).
 - **Telemetry ingestion replay (FR-IOT-007 partial)**: `V056` `quarantine_payload` + replay lifecycle on `telemetry_ingestion_failures`; permission `telemetry.replay` (tenant admin); `POST /api/v1/telemetry/ingestion-failures/{id}/replay|discard`; failure list includes replay metadata; `TelemetryIngestionReplayIntegrationTest`.
 - **Geographic asset location history (FR-GIS-004 partial)**: `V057` immutable location history; INITIAL row on asset create; `PATCH /api/v1/gis/assets/{id}/location` + `GET .../location-history`; `GeographicAssetLocationHistoryIntegrationTest`.
 - **Web telemetry replay (FR-IOT-007 partial)**: device detail replay/discard for `QUARANTINED` failures (`telemetry.replay` gated); API client + quarantine prefill.

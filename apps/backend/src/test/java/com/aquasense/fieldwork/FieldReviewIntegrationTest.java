@@ -6,6 +6,8 @@ import com.aquasense.identity.application.UserIdentityService;
 import com.aquasense.platform.application.TenantManagementService;
 import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.shared.tenant.TenantDatabaseSynchronization;
+import com.aquasense.inventory.application.CustodyStockLocationService;
+import com.aquasense.inventory.application.InventorySerialUnitService;
 import com.aquasense.support.PostgresIntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -21,6 +23,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
@@ -48,6 +52,8 @@ class FieldReviewIntegrationTest extends PostgresIntegrationTest {
     @Autowired TenantDatabaseSynchronization database;
     @Autowired TransactionTemplate transactions;
     @Autowired JdbcTemplate jdbc;
+    @Autowired CustodyStockLocationService custodyStockLocationService;
+    @Autowired InventorySerialUnitService inventorySerialUnitService;
     UUID tenant;
 
     @Test
@@ -58,7 +64,8 @@ class FieldReviewIntegrationTest extends PostgresIntegrationTest {
         var owner = member(OWNER, AuthorizationService.ROLE_CUSTOMER_PORTAL);
         var other = member("other-customer", AuthorizationService.ROLE_CUSTOMER_PORTAL);
         grant(manager, "telemetry.manual.submit");
-        grant(tech, "maintenance.workorder.field", "file.upload");
+        grant(tech, "maintenance.workorder.field", "file.upload", "inventory.serial.read", "inventory.material.use",
+                "device.install", "device.update", "device.read");
         String level = create("organization-levels", Map.of("name", "Area", "code", "AREA", "depth", 1));
         String org = create("organization-units", Map.of("name", "North", "code", "N", "levelId", level, "status", "ACTIVE"));
         String customer = link(owner, "A");
@@ -88,6 +95,7 @@ class FieldReviewIntegrationTest extends PostgresIntegrationTest {
                 "serialNumber", "A100", "externalDeviceId", "mobile-" + UUID.randomUUID()));
         send(MANAGER, "/api/v1/inventory/serials/" + unit + "/link-device?issue=false",
                 Map.of("deviceId", device)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_STOCK"));
+        moveMeterToTechnicianCustody(tech, org, UUID.fromString(unit));
         as(TECH, get(field + "/meters")).andExpect(status().isOk()).andExpect(jsonPath("$[0].unitId").value(unit));
         var body = json.createObjectNode().put("operationId", UUID.randomUUID().toString())
                 .put("expectedUpdatedAt", current.path("updatedAt").asText()).put("notes", "Seal intact")
@@ -138,6 +146,20 @@ class FieldReviewIntegrationTest extends PostgresIntegrationTest {
         var file = new MockMultipartFile("file", "site.png", "image/png", java.util.Base64.getDecoder().decode(
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="));
         return result(as(actor, multipart("/api/v1/files").file(file)), 201).path("storageUri").asText();
+    }
+
+    private void moveMeterToTechnicianCustody(UUID technicianId, String organizationUnitId, UUID unitId) {
+        TenantContext.setTenantId(tenant);
+        SecurityContextHolder.getContext()
+                .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(MANAGER, null, java.util.List.of()));
+        try {
+            var custody = custodyStockLocationService.ensureCustodyLocation(
+                    UUID.fromString(organizationUnitId), technicianId);
+            inventorySerialUnitService.transfer(unitId, custody.getId(), "FIELD-TEST-CUSTODY");
+        } finally {
+            SecurityContextHolder.clearContext();
+            TenantContext.clear();
+        }
     }
 
     private UUID member(String name, String role) {
