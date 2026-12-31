@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals());
 function setup(...permissions: string[]) {
   setDevTenantId("one");
   const connection = { id: "c", connectionNumber: "SC-42", status: "ACTIVE" };
-  const request = { id: "r", connectionId: "c", fromStatus: "ACTIVE", toStatus: "SUSPENDED" };
+  const request = { id: "r", connectionId: "c", connectionNumber: "SC-42", fromStatus: "ACTIVE", toStatus: "SUSPENDED" };
   const writes = vi.fn();
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const tenantId = new Headers(init.headers).get("x-tenant-id");
@@ -58,6 +58,7 @@ it("confirms suspension and distinguishes an approval request from an applied ch
 
 it("requires rejection notes and abandons unconfirmed changes when the tenant switches", async () => {
   const { user, writes } = setup(Permission.connectionStatusApprove);
+  expect(await screen.findByText("SC-42")).toBeInTheDocument();
   await user.click(await screen.findByText("Reject"));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByText("Reject")).toBeDisabled();

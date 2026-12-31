@@ -18,6 +18,8 @@ public interface InvoiceRepository extends JpaRepository<InvoiceEntity, UUID> {
 
     Optional<InvoiceEntity> findByTenantIdAndId(UUID tenantId, UUID invoiceId);
 
+    List<InvoiceEntity> findByTenantIdAndIdIn(UUID tenantId, Collection<UUID> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT i FROM InvoiceEntity i WHERE i.tenantId = :tenantId AND i.id = :invoiceId")
     Optional<InvoiceEntity> findByTenantIdAndIdForUpdate(

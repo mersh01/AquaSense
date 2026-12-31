@@ -68,7 +68,7 @@ public class InvoiceController {
                 request.issueDate(),
                 request.dueDate(),
                 request.replacesInvoiceId());
-        return InvoiceDetailResponse.from(issued.invoice(), issued.items(), List.of());
+        return InvoiceDetailResponse.from(queryService.get(issued.invoice().getId()));
     }
 
     @PostMapping("/bulk-issue")
@@ -107,8 +107,7 @@ public class InvoiceController {
     @GetMapping("/{invoiceId}")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('billing.invoice.read')")
     InvoiceDetailResponse get(@PathVariable UUID invoiceId) {
-        var detail = queryService.get(invoiceId);
-        return InvoiceDetailResponse.from(detail.invoice(), detail.items(), detail.adjustments());
+        return InvoiceDetailResponse.from(queryService.get(invoiceId));
     }
 
     @GetMapping("/{invoiceId}/adjustments")
@@ -152,8 +151,7 @@ public class InvoiceController {
     InvoiceDetailResponse cancel(
             @PathVariable UUID invoiceId, @Valid @RequestBody CancelInvoiceRequest request) {
         cancellationService.cancel(invoiceId, request.reason());
-        var detail = queryService.get(invoiceId);
-        return InvoiceDetailResponse.from(detail.invoice(), detail.items(), detail.adjustments());
+        return InvoiceDetailResponse.from(queryService.get(invoiceId));
     }
 
     public record CreateInvoiceAdjustmentRequest(
@@ -241,6 +239,9 @@ public class InvoiceController {
             String status,
             String tariffCode,
             String tariffName,
+            String billingPeriodName,
+            String connectionNumber,
+            String replacesInvoiceNumber,
             String consumptionUnit,
             BigDecimal billableConsumption,
             BigDecimal unitPrice,
@@ -254,12 +255,10 @@ public class InvoiceController {
             List<InvoiceItemResponse> items,
             List<InvoiceAdjustmentResponse> adjustments) {
 
-        static InvoiceDetailResponse from(
-                InvoiceEntity invoice,
-                List<InvoiceItemEntity> items,
-                List<InvoiceAdjustmentEntity> adjustments) {
+        static InvoiceDetailResponse from(BillingInvoiceQueryService.InvoiceWithItems detail) {
+            InvoiceEntity invoice = detail.invoice();
             List<InvoiceAdjustmentEntity> safeAdjustments =
-                    adjustments != null ? adjustments : List.of();
+                    detail.adjustments() != null ? detail.adjustments() : List.of();
             return new InvoiceDetailResponse(
                     invoice.getId(),
                     invoice.getInvoiceNumber(),
@@ -281,6 +280,9 @@ public class InvoiceController {
                     invoice.getStatus(),
                     invoice.getTariffCode(),
                     invoice.getTariffName(),
+                    detail.billingPeriodName(),
+                    detail.connectionNumber(),
+                    detail.replacesInvoiceNumber(),
                     invoice.getConsumptionUnit(),
                     invoice.getBillableConsumption(),
                     invoice.getUnitPrice(),
@@ -291,7 +293,7 @@ public class InvoiceController {
                     invoice.getCancelledAt(),
                     invoice.getCancellationReason(),
                     BillingInvoiceAdjustmentService.computeBalanceDue(invoice, safeAdjustments),
-                    items.stream().map(InvoiceItemResponse::from).toList(),
+                    detail.items().stream().map(InvoiceItemResponse::from).toList(),
                     safeAdjustments.stream().map(InvoiceAdjustmentResponse::from).toList());
         }
     }
@@ -390,7 +392,8 @@ public class InvoiceController {
             String status,
             String reason,
             UUID invoiceId,
-            String invoiceNumber) {
+            String invoiceNumber,
+            String connectionNumber) {
 
         static BulkIssueConnectionResultResponse from(BillingBulkInvoiceIssueService.BulkIssueConnectionResult row) {
             return new BulkIssueConnectionResultResponse(
@@ -398,7 +401,8 @@ public class InvoiceController {
                     row.status(),
                     row.reason(),
                     row.invoiceId(),
-                    row.invoiceNumber());
+                    row.invoiceNumber(),
+                    row.connectionNumber());
         }
     }
 }

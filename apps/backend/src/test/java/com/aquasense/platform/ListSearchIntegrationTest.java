@@ -101,6 +101,7 @@ class ListSearchIntegrationTest extends PostgresIntegrationTest {
         JsonNode foundBoundaries = content(getJson(tenantId, principal, "/api/v1/gis/service-boundaries?size=50&q=Find"));
         assertThat(foundBoundaries).hasSize(1);
         assertThat(foundBoundaries.get(0).get("name").asText()).isEqualTo("Find area");
+        assertThat(foundBoundaries.get(0).get("organizationUnitName").asText()).isEqualTo("North");
 
         UUID connectionId = UUID.fromString(foundConnections.get(0).get("id").asText());
         UUID requestId = createdId(postJson(tenantId, principal, "/api/v1/maintenance/requests", """

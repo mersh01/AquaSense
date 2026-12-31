@@ -29,7 +29,7 @@ export function FieldEvidence({ manage, ...props }: Props & { manage: boolean })
           <AuditTimeline emptyMessage="No field evidence recorded." events={evidence.data.map((row) => ({
             id: row.id, timestamp: row.recordedAt, actor: row.recordedBy, title: "Inspection recorded",
             detail: [row.inspectionNotes, row.installationDetails, ...row.photos.map((photo) => photo.storageUri),
-              ...row.partsUsed.map((part) => `Issued ${part.quantity} × ${part.inventoryItemId} · movement ${part.stockMovementId ?? "—"}`)]
+              ...row.partsUsed.map((part) => `Issued ${part.quantity} × ${part.itemCode ?? part.itemName ?? part.inventoryItemId} · movement ${part.stockMovementId ?? "—"}`)]
               .filter(Boolean).join(" · "),
           }))} />
         )}

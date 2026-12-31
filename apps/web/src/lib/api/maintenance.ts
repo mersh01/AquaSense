@@ -270,6 +270,8 @@ export type WorkOrderEvidence = {
     quantity: string;
     stockMovementId: string | null;
     notes: string | null;
+    itemCode?: string | null;
+    itemName?: string | null;
   }[];
 };
 

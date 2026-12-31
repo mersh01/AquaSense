@@ -42,6 +42,7 @@ export type ConnectionStatusChangeRequest = {
   requestedAt: string;
   decidedAt: string | null;
   decisionReason: string | null;
+  connectionNumber?: string | null;
 };
 
 export type UpdateConnectionResult = {
@@ -261,6 +262,7 @@ export type OrganizationAssignmentPeriod = {
   effectiveUntil: string | null;
   assignmentReason: string | null;
   assignedByUserId: string | null;
+  organizationUnitName?: string | null;
 };
 
 export type ServiceAreaAssignmentPeriod = {
@@ -270,6 +272,7 @@ export type ServiceAreaAssignmentPeriod = {
   effectiveUntil: string | null;
   assignmentReason: string | null;
   assignedByUserId: string | null;
+  serviceBoundaryName?: string | null;
 };
 
 export type AssignmentSnapshot = {

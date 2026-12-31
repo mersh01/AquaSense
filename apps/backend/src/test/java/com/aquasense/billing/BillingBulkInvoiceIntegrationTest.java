@@ -227,6 +227,8 @@ class BillingBulkInvoiceIntegrationTest extends PostgresIntegrationTest {
         var body = objectMapper.readTree(bulk.getResponse().getContentAsString());
         assertThat(body.get("issuedCount").asInt()).isEqualTo(1);
         assertThat(body.get("skippedCount").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(body.get("results").findValuesAsText("connectionNumber"))
+                .contains("SC-BLK-1", "SC-BLK-2");
 
         MvcResult secondBulk = mockMvc.perform(post("/api/v1/billing/invoices/bulk-issue")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))

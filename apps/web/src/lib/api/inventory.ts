@@ -290,6 +290,7 @@ export type StockCountSession = {
   createdBy: string;
   submittedAt: string | null;
   createdAt: string;
+  stockLocationName?: string | null;
 };
 
 export type StockCountLine = {
@@ -300,6 +301,8 @@ export type StockCountLine = {
   varianceQuantity: string;
   lineStatus: string;
   adjustmentMovementId: string | null;
+  itemCode?: string | null;
+  itemName?: string | null;
 };
 
 export async function listStockCountSessions(
@@ -615,6 +618,10 @@ export type CustomerMaterial = {
   registrationSource: string;
   registeredAt: string;
   registeredByUserId: string;
+  itemCode?: string | null;
+  itemName?: string | null;
+  serialNumber?: string | null;
+  connectionNumber?: string | null;
 };
 
 export async function listCustomerMaterials(

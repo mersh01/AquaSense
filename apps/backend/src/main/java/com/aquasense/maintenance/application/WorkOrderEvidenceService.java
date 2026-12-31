@@ -1,5 +1,6 @@
 package com.aquasense.maintenance.application;
 
+import com.aquasense.inventory.api.InventoryItemLookupApi;
 import com.aquasense.inventory.api.InventoryStockIssueApi;
 import com.aquasense.file.api.FieldPhotoApi;
 import com.aquasense.file.api.FileQueryApi;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -28,6 +30,7 @@ public class WorkOrderEvidenceService {
     private final WorkOrderEvidencePhotoRepository photoRepository;
     private final WorkOrderPartUsedRepository partUsedRepository;
     private final InventoryStockIssueApi inventoryStockIssueApi;
+    private final InventoryItemLookupApi inventoryItemLookupApi;
     private final MaintenanceAccessContext maintenanceAccessContext;
     private final OrganizationUnitAccessEvaluator unitAccessEvaluator;
     private final FileQueryApi fileQueryApi;
@@ -39,6 +42,7 @@ public class WorkOrderEvidenceService {
             WorkOrderEvidencePhotoRepository photoRepository,
             WorkOrderPartUsedRepository partUsedRepository,
             InventoryStockIssueApi inventoryStockIssueApi,
+            InventoryItemLookupApi inventoryItemLookupApi,
             MaintenanceAccessContext maintenanceAccessContext,
             OrganizationUnitAccessEvaluator unitAccessEvaluator,
             FileQueryApi fileQueryApi,
@@ -48,6 +52,7 @@ public class WorkOrderEvidenceService {
         this.photoRepository = photoRepository;
         this.partUsedRepository = partUsedRepository;
         this.inventoryStockIssueApi = inventoryStockIssueApi;
+        this.inventoryItemLookupApi = inventoryItemLookupApi;
         this.maintenanceAccessContext = maintenanceAccessContext;
         this.unitAccessEvaluator = unitAccessEvaluator;
         this.fileQueryApi = fileQueryApi;
@@ -168,15 +173,7 @@ public class WorkOrderEvidenceService {
                 savedPhotos.stream()
                         .map(p -> new PhotoView(p.getId(), p.getStorageUri(), p.getCaption()))
                         .toList(),
-                savedParts.stream()
-                        .map(p -> new PartView(
-                                p.getId(),
-                                p.getInventoryItemId(),
-                                p.getStockLocationId(),
-                                p.getQuantity(),
-                                p.getStockMovementId(),
-                                p.getNotes()))
-                        .toList());
+                labeledParts(workOrder.getTenantId(), savedParts));
     }
 
     private EvidenceView toView(UUID tenantId, WorkOrderFieldEvidenceEntity entity) {
@@ -192,15 +189,26 @@ public class WorkOrderEvidenceService {
                 entity.getRecordedBy(),
                 entity.getRecordedAt(),
                 photos.stream().map(p -> new PhotoView(p.getId(), p.getStorageUri(), p.getCaption())).toList(),
-                parts.stream()
-                        .map(p -> new PartView(
-                                p.getId(),
-                                p.getInventoryItemId(),
-                                p.getStockLocationId(),
-                                p.getQuantity(),
-                                p.getStockMovementId(),
-                                p.getNotes()))
-                        .toList());
+                labeledParts(tenantId, parts));
+    }
+
+    private List<PartView> labeledParts(UUID tenantId, List<WorkOrderPartUsedEntity> parts) {
+        Map<UUID, InventoryItemLookupApi.ItemLabel> labels = inventoryItemLookupApi.labelsForItems(
+                tenantId, parts.stream().map(WorkOrderPartUsedEntity::getInventoryItemId).toList());
+        return parts.stream()
+                .map(p -> {
+                    InventoryItemLookupApi.ItemLabel label = labels.get(p.getInventoryItemId());
+                    return new PartView(
+                            p.getId(),
+                            p.getInventoryItemId(),
+                            p.getStockLocationId(),
+                            p.getQuantity(),
+                            p.getStockMovementId(),
+                            p.getNotes(),
+                            label == null ? null : label.itemCode(),
+                            label == null ? null : label.name());
+                })
+                .toList();
     }
 
     public record PhotoInput(String storageUri, String caption) {}
@@ -215,7 +223,9 @@ public class WorkOrderEvidenceService {
             UUID stockLocationId,
             BigDecimal quantity,
             UUID stockMovementId,
-            String notes) {}
+            String notes,
+            String itemCode,
+            String itemName) {}
 
     public record EvidenceView(
             UUID id,

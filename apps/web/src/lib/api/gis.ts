@@ -21,6 +21,7 @@ export type ServiceBoundary = {
   name: string;
   boundaryGeojson: Record<string, unknown>;
   createdAt: string;
+  organizationUnitName?: string | null;
 };
 
 type Paged<T> = {

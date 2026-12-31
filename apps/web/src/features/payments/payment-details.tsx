@@ -36,6 +36,8 @@ export function PaymentDetails({ tenantId, paymentId }: { tenantId: string; paym
   if (!payment) return <LoadingState label="Loading payment…" />;
   const currency = payment.currencyCode;
   const invoiceLabels = new Map((invoices.data?.content ?? []).map((invoice) => [invoice.id, invoice.invoiceNumber]));
+  const invoiceLabel = (invoiceId: string, invoiceNumber?: string | null) =>
+    invoiceNumber ?? invoiceLabels.get(invoiceId) ?? "Invoice";
   const refundable = ["VERIFIED", "PARTIALLY_REFUNDED"].includes(payment.status);
   return (
     <div className="space-y-5">
@@ -55,8 +57,8 @@ export function PaymentDetails({ tenantId, paymentId }: { tenantId: string; paym
         <h2 className="font-semibold">Allocations</h2>
         <DataTable data={payment.allocations} searchable={false} emptyMessage="No invoice allocations yet." columns={[
           { accessorKey: "invoiceId", header: "Invoice", cell: ({ row }) => canReadInvoices ?
-            <Link className="text-sky-800 underline" href={`/admin/billing/invoices/${row.original.invoiceId}`}>{invoiceLabels.get(row.original.invoiceId) ?? "Invoice"}</Link> :
-            invoiceLabels.get(row.original.invoiceId) ?? "Invoice" },
+            <Link className="text-sky-800 underline" href={`/admin/billing/invoices/${row.original.invoiceId}`}>{invoiceLabel(row.original.invoiceId, row.original.invoiceNumber)}</Link> :
+            invoiceLabel(row.original.invoiceId, row.original.invoiceNumber) },
           { accessorKey: "allocatedAmount", header: `Original allocation (${currency})`, enableSorting: false },
           { accessorKey: "createdAt", header: "Created" },
         ]} />
@@ -107,7 +109,7 @@ function Allocate({ tenantId, payment, canReadInvoices }: Props & { canReadInvoi
           { name: "allocatedAmount", label: "Allocation amount", type: "text", placeholder: payment.unappliedAmount },
         ]} submitLabel="Allocate to invoice" onSubmit={(input) => action.confirm({
           title: "Allocate payment?",
-          description: `Apply ${input.allocatedAmount} ${payment.currencyCode} from ${payment.providerReference} to ${input.invoiceId}.`,
+          description: `Apply ${input.allocatedAmount} ${payment.currencyCode} from ${payment.providerReference} to ${invoices.find((invoice) => invoice.id === input.invoiceId)?.invoiceNumber ?? input.invoiceId}.`,
           execute: async () => {
             await allocatePayment(tenantId, payment.id, input);
             return "Allocation recorded.";

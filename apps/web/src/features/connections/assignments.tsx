@@ -78,7 +78,7 @@ export function Assignments({ tenantId, connection, readUnits, readBoundaries }:
           <ErrorAlert message={orgHistory.error?.message} onRetry={() => void orgHistory.refetch()} />
           {orgHistory.isLoading && <LoadingState />}
           {orgHistory.data && <AuditTimeline events={orgHistory.data.map((period) => ({
-            id: period.id, timestamp: period.effectiveFrom, title: period.organizationUnitId,
+            id: period.id, timestamp: period.effectiveFrom, title: period.organizationUnitName ?? period.organizationUnitId,
             detail: [period.effectiveUntil ? `Until ${period.effectiveUntil}` : "Open", period.assignmentReason].filter(Boolean).join(" · "),
           }))} />}
         </div>
@@ -100,7 +100,7 @@ export function Assignments({ tenantId, connection, readUnits, readBoundaries }:
           <ErrorAlert message={areaHistory.error?.message} onRetry={() => void areaHistory.refetch()} />
           {areaHistory.isLoading && <LoadingState />}
           {areaHistory.data && <AuditTimeline events={areaHistory.data.map((period) => ({
-            id: period.id, timestamp: period.effectiveFrom, title: period.serviceBoundaryId ?? "None",
+            id: period.id, timestamp: period.effectiveFrom, title: period.serviceBoundaryName ?? period.serviceBoundaryId ?? "None",
             detail: [period.effectiveUntil ? `Until ${period.effectiveUntil}` : "Open", period.assignmentReason].filter(Boolean).join(" · "),
           }))} />}
         </div>

@@ -6,11 +6,13 @@ export type PaymentAllocation = {
   invoiceId: string;
   allocatedAmount: string;
   createdAt: string;
+  invoiceNumber?: string | null;
 };
 
 export type PaymentRefundAllocation = {
   invoiceId: string;
   reversedAmount: string;
+  invoiceNumber?: string | null;
 };
 
 export type PaymentRefund = {

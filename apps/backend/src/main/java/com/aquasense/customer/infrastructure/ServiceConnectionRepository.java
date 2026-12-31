@@ -41,6 +41,8 @@ public interface ServiceConnectionRepository extends JpaRepository<ServiceConnec
 
     Optional<ServiceConnectionEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
+    List<ServiceConnectionEntity> findByTenantIdAndIdIn(UUID tenantId, Collection<UUID> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<ServiceConnectionEntity> findLockedByTenantIdAndId(UUID tenantId, UUID id);
 

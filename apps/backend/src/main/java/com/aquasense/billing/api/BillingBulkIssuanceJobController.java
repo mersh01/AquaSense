@@ -2,6 +2,7 @@ package com.aquasense.billing.api;
 
 import com.aquasense.billing.application.BillingBulkIssuanceJobAsyncExecutor;
 import com.aquasense.billing.application.BillingBulkIssuanceJobService;
+import com.aquasense.customer.api.ServiceConnectionQueryApi;
 import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.billing.infrastructure.BillingBulkIssuanceJobEntity;
 import com.aquasense.billing.infrastructure.BillingBulkIssuanceJobResultEntity;
@@ -33,11 +34,15 @@ public class BillingBulkIssuanceJobController {
 
     private final BillingBulkIssuanceJobService jobService;
     private final BillingBulkIssuanceJobAsyncExecutor asyncExecutor;
+    private final ServiceConnectionQueryApi serviceConnectionQueryApi;
 
     public BillingBulkIssuanceJobController(
-            BillingBulkIssuanceJobService jobService, BillingBulkIssuanceJobAsyncExecutor asyncExecutor) {
+            BillingBulkIssuanceJobService jobService,
+            BillingBulkIssuanceJobAsyncExecutor asyncExecutor,
+            ServiceConnectionQueryApi serviceConnectionQueryApi) {
         this.jobService = jobService;
         this.asyncExecutor = asyncExecutor;
+        this.serviceConnectionQueryApi = serviceConnectionQueryApi;
     }
 
     @PostMapping
@@ -92,7 +97,10 @@ public class BillingBulkIssuanceJobController {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<BillingBulkIssuanceJobResultEntity> resultPage =
                 jobService.listResults(jobId, PageRequest.of(page, safeSize));
-        return PagedBulkIssuanceJobResultsResponse.from(resultPage);
+        var numbers = serviceConnectionQueryApi.connectionNumbers(
+                TenantContext.requireTenantId(),
+                resultPage.getContent().stream().map(BillingBulkIssuanceJobResultEntity::getServiceConnectionId).toList());
+        return PagedBulkIssuanceJobResultsResponse.from(resultPage, numbers);
     }
 
     public record CreateBulkIssuanceJobRequest(
@@ -149,16 +157,19 @@ public class BillingBulkIssuanceJobController {
             String resultStatus,
             String resultReason,
             UUID invoiceId,
-            String invoiceNumber) {
+            String invoiceNumber,
+            String connectionNumber) {
 
-        static BulkIssuanceJobResultResponse from(BillingBulkIssuanceJobResultEntity entity) {
+        static BulkIssuanceJobResultResponse from(
+                BillingBulkIssuanceJobResultEntity entity, java.util.Map<UUID, String> connectionNumbers) {
             return new BulkIssuanceJobResultResponse(
                     entity.getId(),
                     entity.getServiceConnectionId(),
                     entity.getResultStatus(),
                     entity.getResultReason(),
                     entity.getInvoiceId(),
-                    entity.getInvoiceNumber());
+                    entity.getInvoiceNumber(),
+                    connectionNumbers.get(entity.getServiceConnectionId()));
         }
     }
 
@@ -169,9 +180,12 @@ public class BillingBulkIssuanceJobController {
             long totalElements,
             int totalPages) {
 
-        static PagedBulkIssuanceJobResultsResponse from(Page<BillingBulkIssuanceJobResultEntity> page) {
+        static PagedBulkIssuanceJobResultsResponse from(
+                Page<BillingBulkIssuanceJobResultEntity> page, java.util.Map<UUID, String> connectionNumbers) {
             return new PagedBulkIssuanceJobResultsResponse(
-                    page.getContent().stream().map(BulkIssuanceJobResultResponse::from).toList(),
+                    page.getContent().stream()
+                            .map(entity -> BulkIssuanceJobResultResponse.from(entity, connectionNumbers))
+                            .toList(),
                     page.getNumber(),
                     page.getSize(),
                     page.getTotalElements(),

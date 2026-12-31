@@ -61,7 +61,8 @@ public class BillingIssuanceExceptionController {
             UUID customerAccountId,
             UUID organizationUnitId,
             String connectionStatus,
-            List<String> exceptionCodes) {
+            List<String> exceptionCodes,
+            String connectionNumber) {
 
         static IssuanceExceptionResponse from(BillingIssuanceExceptionReportService.IssuanceException row) {
             return new IssuanceExceptionResponse(
@@ -70,7 +71,8 @@ public class BillingIssuanceExceptionController {
                     row.customerAccountId(),
                     row.organizationUnitId(),
                     row.connectionStatus(),
-                    row.exceptionCodes());
+                    row.exceptionCodes(),
+                    row.connectionNumber());
         }
     }
 }

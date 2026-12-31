@@ -15,6 +15,8 @@ public interface ServiceBoundaryRepository extends JpaRepository<ServiceBoundary
 
     Optional<ServiceBoundaryEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
+    List<ServiceBoundaryEntity> findByTenantIdAndIdIn(UUID tenantId, Collection<UUID> ids);
+
     @Query(
             """
             SELECT b FROM ServiceBoundaryEntity b

@@ -7,6 +7,7 @@ import com.aquasense.billing.infrastructure.InvoiceEntity;
 import com.aquasense.billing.infrastructure.InvoiceItemEntity;
 import com.aquasense.billing.infrastructure.InvoiceItemRepository;
 import com.aquasense.billing.infrastructure.InvoiceRepository;
+import com.aquasense.customer.api.ServiceConnectionQueryApi;
 import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -26,16 +27,19 @@ public class BillingInvoiceQueryService {
     private final InvoiceItemRepository invoiceItemRepository;
     private final InvoiceAdjustmentRepository adjustmentRepository;
     private final BillingPeriodManagementService billingPeriodManagementService;
+    private final ServiceConnectionQueryApi serviceConnectionQueryApi;
 
     public BillingInvoiceQueryService(
             InvoiceRepository invoiceRepository,
             InvoiceItemRepository invoiceItemRepository,
             InvoiceAdjustmentRepository adjustmentRepository,
-            BillingPeriodManagementService billingPeriodManagementService) {
+            BillingPeriodManagementService billingPeriodManagementService,
+            ServiceConnectionQueryApi serviceConnectionQueryApi) {
         this.invoiceRepository = invoiceRepository;
         this.invoiceItemRepository = invoiceItemRepository;
         this.adjustmentRepository = adjustmentRepository;
         this.billingPeriodManagementService = billingPeriodManagementService;
+        this.serviceConnectionQueryApi = serviceConnectionQueryApi;
     }
 
     @Transactional(readOnly = true)
@@ -79,11 +83,27 @@ public class BillingInvoiceQueryService {
                 invoiceItemRepository.findByTenantIdAndInvoiceIdOrderByLineNumberAsc(tenantId, invoiceId);
         List<InvoiceAdjustmentEntity> adjustments =
                 adjustmentRepository.findByTenantIdAndInvoiceIdOrderByCreatedAtAsc(tenantId, invoiceId);
-        return new InvoiceWithItems(invoice, items, adjustments);
+        String billingPeriodName = billingPeriodManagementService.get(invoice.getBillingPeriodId()).getName();
+        String connectionNumber = serviceConnectionQueryApi
+                .connectionNumbers(tenantId, List.of(invoice.getServiceConnectionId()))
+                .get(invoice.getServiceConnectionId());
+        String replacesInvoiceNumber = invoice.getReplacesInvoiceId() == null
+                ? null
+                : invoiceRepository
+                        .findByTenantIdAndId(tenantId, invoice.getReplacesInvoiceId())
+                        .map(InvoiceEntity::getInvoiceNumber)
+                        .orElse(null);
+        return new InvoiceWithItems(
+                invoice, items, adjustments, billingPeriodName, connectionNumber, replacesInvoiceNumber);
     }
 
     public record InvoiceListSummary(InvoiceEntity invoice, BigDecimal balanceDue) {}
 
     public record InvoiceWithItems(
-            InvoiceEntity invoice, List<InvoiceItemEntity> items, List<InvoiceAdjustmentEntity> adjustments) {}
+            InvoiceEntity invoice,
+            List<InvoiceItemEntity> items,
+            List<InvoiceAdjustmentEntity> adjustments,
+            String billingPeriodName,
+            String connectionNumber,
+            String replacesInvoiceNumber) {}
 }

@@ -71,7 +71,9 @@ export function StockCounts(props: CountProps) {
               emptyMessage="No stock counts." columns={[
                 { accessorKey: "createdAt", header: "Started", cell: ({ row }) => formatDateTime(row.original.createdAt) },
                 { accessorKey: "stockLocationId", header: "Location", cell: ({ row }) =>
-                  locations.find((loc) => loc.id === row.original.stockLocationId)?.name ?? row.original.stockLocationId },
+                  row.original.stockLocationName
+                    ?? locations.find((loc) => loc.id === row.original.stockLocationId)?.name
+                    ?? row.original.stockLocationId },
                 { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
                 { id: "view", header: "Session", cell: viewCount },
               ]} />
@@ -140,7 +142,9 @@ function CountSession({ tenantId, id, approve, manage, items, filter, close }: C
             )}
             <DataTable data={detail.data.lines} searchPlaceholder="Filter count lines" columns={[
               { accessorKey: "inventoryItemId", header: "Item", cell: ({ row }) =>
-                items.find((i) => i.id === row.original.inventoryItemId)?.itemCode ?? row.original.inventoryItemId },
+                row.original.itemCode
+                  ?? items.find((i) => i.id === row.original.inventoryItemId)?.itemCode
+                  ?? row.original.inventoryItemId },
               { accessorKey: "systemQuantityOnHand", header: "On hand" },
               { accessorKey: "countedQuantity", header: "Counted" },
               { accessorKey: "varianceQuantity", header: "Variance" },
@@ -164,7 +168,7 @@ function CountSession({ tenantId, id, approve, manage, items, filter, close }: C
             )}
             {canReview && decision && line && (
               <ApprovalDialog open title="Review stock variance" actionType={decision.action}
-                description={`Item ${line.inventoryItemId}: counted ${line.countedQuantity}, variance ${line.varianceQuantity}. Approval posts a stock adjustment.`}
+                description={`Item ${line.itemCode ?? line.itemName ?? line.inventoryItemId}: counted ${line.countedQuantity}, variance ${line.varianceQuantity}. Approval posts a stock adjustment.`}
                 busy={save.isPending} error={save.error?.message}
                 onCancel={() => { setDecision(null); save.reset(); }}
                 onConfirm={(reason) => save.mutate(() => decision.action === "approve"

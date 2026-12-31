@@ -201,12 +201,11 @@ class StockCountVarianceIntegrationTest extends PostgresIntegrationTest {
                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
                 .andExpect(status().isOk())
                 .andReturn();
-        UUID lineId = UUID.fromString(objectMapper
-                .readTree(detail.getResponse().getContentAsString())
-                .get("lines")
-                .get(0)
-                .get("id")
-                .asText());
+        JsonNode detailBody = objectMapper.readTree(detail.getResponse().getContentAsString());
+        assertThat(detailBody.get("session").get("stockLocationName").asText()).isEqualTo("Main Store");
+        assertThat(detailBody.get("lines").get(0).get("itemCode").asText()).isEqualTo("PART-CNT");
+        assertThat(detailBody.get("lines").get(0).get("itemName").asText()).isEqualTo("Washer");
+        UUID lineId = UUID.fromString(detailBody.get("lines").get(0).get("id").asText());
 
         mockMvc.perform(post("/api/v1/inventory/stock-counts/{sid}/lines/{lid}/approve", sessionId, lineId)
                         .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "stock-approver"))

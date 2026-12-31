@@ -1,5 +1,6 @@
 package com.aquasense.payment.api;
 
+import com.aquasense.billing.api.BillingInvoiceQueryApi;
 import com.aquasense.billing.api.BillingReceivablesQueryApi;
 import com.aquasense.payment.application.ManualPaymentRecordingService;
 import com.aquasense.payment.application.PaymentAllocationService;
@@ -35,7 +36,9 @@ import org.springframework.web.bind.annotation.RestController;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -48,6 +51,7 @@ public class PaymentController {
     private final PaymentTransactionQueryService paymentQueryService;
     private final PaymentAllocationService paymentAllocationService;
     private final BillingReceivablesQueryApi billingReceivablesQueryApi;
+    private final BillingInvoiceQueryApi billingInvoiceQueryApi;
     private final PaymentCollectionSummaryService paymentCollectionSummaryService;
     private final PaymentRefundService paymentRefundService;
     private final FinancialLedgerService financialLedgerService;
@@ -58,6 +62,7 @@ public class PaymentController {
             PaymentTransactionQueryService paymentQueryService,
             PaymentAllocationService paymentAllocationService,
             BillingReceivablesQueryApi billingReceivablesQueryApi,
+            BillingInvoiceQueryApi billingInvoiceQueryApi,
             PaymentCollectionSummaryService paymentCollectionSummaryService,
             PaymentRefundService paymentRefundService,
             FinancialLedgerService financialLedgerService,
@@ -66,6 +71,7 @@ public class PaymentController {
         this.paymentQueryService = paymentQueryService;
         this.paymentAllocationService = paymentAllocationService;
         this.billingReceivablesQueryApi = billingReceivablesQueryApi;
+        this.billingInvoiceQueryApi = billingInvoiceQueryApi;
         this.paymentCollectionSummaryService = paymentCollectionSummaryService;
         this.paymentRefundService = paymentRefundService;
         this.financialLedgerService = financialLedgerService;
@@ -245,13 +251,13 @@ public class PaymentController {
             @PathVariable UUID paymentId,
             @PathVariable UUID refundId,
             @Valid @RequestBody RejectRefundRequest request) {
-        return PaymentRefundResponse.from(paymentRefundService.reject(paymentId, refundId, request.reason()));
+        return labeledRefund(paymentRefundService.reject(paymentId, refundId, request.reason()));
     }
 
     private PaymentDetailResponse toDetailResponse(
             UUID paymentId, ManualPaymentRecordingService.RecordedPayment recorded) {
         List<PaymentRefundService.PaymentRefundView> refunds = paymentRefundService.listForPayment(paymentId);
-        return PaymentDetailResponse.from(recorded, refunds);
+        return labeledPayment(recorded, refunds);
     }
 
     public record RecordManualPaymentRequest(
@@ -323,6 +329,13 @@ public class PaymentController {
         static PaymentDetailResponse from(
                 ManualPaymentRecordingService.RecordedPayment recorded,
                 List<PaymentRefundService.PaymentRefundView> refunds) {
+            return from(recorded, refunds, Map.of());
+        }
+
+        static PaymentDetailResponse from(
+                ManualPaymentRecordingService.RecordedPayment recorded,
+                List<PaymentRefundService.PaymentRefundView> refunds,
+                Map<UUID, String> invoiceNumbers) {
             PaymentTransactionEntity payment = recorded.payment();
             return new PaymentDetailResponse(
                     payment.getId(),
@@ -339,8 +352,10 @@ public class PaymentController {
                     recorded.refundedAmount(),
                     payment.getRecordedByUserId(),
                     payment.getCreatedAt(),
-                    recorded.allocations().stream().map(PaymentAllocationResponse::from).toList(),
-                    refunds.stream().map(PaymentRefundResponse::from).toList());
+                    recorded.allocations().stream()
+                            .map(entity -> PaymentAllocationResponse.from(entity, invoiceNumbers.get(entity.getInvoiceId())))
+                            .toList(),
+                    refunds.stream().map(view -> PaymentRefundResponse.from(view, invoiceNumbers)).toList());
         }
     }
 
@@ -358,7 +373,8 @@ public class PaymentController {
             String rejectionReason,
             List<RefundAllocationResponse> allocations) {
 
-        static PaymentRefundResponse from(PaymentRefundService.PaymentRefundView view) {
+        static PaymentRefundResponse from(
+                PaymentRefundService.PaymentRefundView view, Map<UUID, String> invoiceNumbers) {
             return new PaymentRefundResponse(
                     view.id(),
                     view.amount(),
@@ -372,12 +388,13 @@ public class PaymentController {
                     view.rejectedAt(),
                     view.rejectionReason(),
                     view.allocations().stream()
-                            .map(row -> new RefundAllocationResponse(row.invoiceId(), row.reversedAmount()))
+                            .map(row -> new RefundAllocationResponse(
+                                    row.invoiceId(), row.reversedAmount(), invoiceNumbers.get(row.invoiceId())))
                             .toList());
         }
     }
 
-    public record RefundAllocationResponse(UUID invoiceId, BigDecimal reversedAmount) {}
+    public record RefundAllocationResponse(UUID invoiceId, BigDecimal reversedAmount, String invoiceNumber) {}
 
     public record PagedPaymentsResponse(
             List<PaymentSummaryResponse> content,
@@ -428,15 +445,35 @@ public class PaymentController {
         }
     }
 
-    public record PaymentAllocationResponse(UUID id, UUID invoiceId, BigDecimal allocatedAmount, Instant createdAt) {
+    public record PaymentAllocationResponse(
+            UUID id, UUID invoiceId, BigDecimal allocatedAmount, Instant createdAt, String invoiceNumber) {
 
-        static PaymentAllocationResponse from(PaymentAllocationEntity entity) {
+        static PaymentAllocationResponse from(PaymentAllocationEntity entity, String invoiceNumber) {
             return new PaymentAllocationResponse(
                     entity.getId(),
                     entity.getInvoiceId(),
                     entity.getAllocatedAmount(),
-                    entity.getCreatedAt());
+                    entity.getCreatedAt(),
+                    invoiceNumber);
         }
+    }
+
+    private PaymentDetailResponse labeledPayment(
+            ManualPaymentRecordingService.RecordedPayment recorded,
+            List<PaymentRefundService.PaymentRefundView> refunds) {
+        List<UUID> invoiceIds = new ArrayList<>();
+        recorded.allocations().forEach(allocation -> invoiceIds.add(allocation.getInvoiceId()));
+        refunds.forEach(refund -> refund.allocations().forEach(row -> invoiceIds.add(row.invoiceId())));
+        Map<UUID, String> invoiceNumbers =
+                billingInvoiceQueryApi.invoiceNumbers(TenantContext.requireTenantId(), invoiceIds);
+        return PaymentDetailResponse.from(recorded, refunds, invoiceNumbers);
+    }
+
+    private PaymentRefundResponse labeledRefund(PaymentRefundService.PaymentRefundView view) {
+        Map<UUID, String> invoiceNumbers = billingInvoiceQueryApi.invoiceNumbers(
+                TenantContext.requireTenantId(),
+                view.allocations().stream().map(PaymentRefundService.RefundAllocationView::invoiceId).toList());
+        return PaymentRefundResponse.from(view, invoiceNumbers);
     }
 
     public record ReceivablesAgingResponse(

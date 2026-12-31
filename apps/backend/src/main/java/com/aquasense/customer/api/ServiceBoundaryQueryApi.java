@@ -1,5 +1,7 @@
 package com.aquasense.customer.api;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -8,5 +10,7 @@ public interface ServiceBoundaryQueryApi {
 
     Optional<ServiceBoundaryInfo> findByTenantAndId(UUID tenantId, UUID serviceBoundaryId);
 
-    record ServiceBoundaryInfo(UUID id, UUID organizationUnitId) {}
+    Map<UUID, String> boundaryNames(UUID tenantId, Collection<UUID> serviceBoundaryIds);
+
+    record ServiceBoundaryInfo(UUID id, UUID organizationUnitId, String name) {}
 }

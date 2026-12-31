@@ -3,7 +3,8 @@
 import { DataTable, ErrorAlert, LoadingState, SearchableSelect, StatusBadge } from "@/components/shared";
 import {
   bulkIssueInvoices, createBulkIssuanceJob, fetchIssuanceExceptions, getBulkIssuanceJob,
-  getChargePreview, issueInvoice, type BillingPeriod, type BulkIssuanceJob, type TariffPlanSummary,
+  getChargePreview, issueInvoice, listBulkIssuanceJobResults,
+  type BillingPeriod, type BulkIssueReport, type BulkIssuanceJob, type TariffPlanSummary,
 } from "@/lib/api/billing";
 import { listConnections } from "@/lib/api/connections";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,6 +38,8 @@ export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRea
   const [job, setJob] = useState<BulkIssuanceJob>();
   const [pollUntil, setPollUntil] = useState(0);
   const [issuedId, setIssuedId] = useState("");
+  const [bulkReport, setBulkReport] = useState<BulkIssueReport>();
+  const [resultPage, setResultPage] = useState(0);
   const action = useFinancialAction(tenantId);
   const client = useQueryClient();
   const activePlans = plans.filter((plan) => plan.status === "ACTIVE");
@@ -79,7 +82,13 @@ export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRea
   });
   const current = progress.data ?? job;
   const running = current && !finished(current.status);
+  const jobResults = useQuery({
+    queryKey: ["billing-job-results", tenantId, current?.id, resultPage],
+    queryFn: () => listBulkIssuanceJobResults(tenantId, current!.id, resultPage),
+    enabled: canRead && Boolean(current && finished(current.status)),
+  });
   const description = `${period.name} · ${plan?.code ?? tariffPlanId}`;
+  const connectionLabel = connectionOption?.label ?? serviceConnectionId;
   const setConnectionId = (id: string) => {
     setConnection(id);
     setConnectionOption(id ? (connections.data?.content ?? [])
@@ -126,7 +135,7 @@ export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRea
         {canPreview && <button className="control" disabled={!validInput || preview.isFetching}
           onClick={() => showPreview ? void preview.refetch() : setShowPreview(true)}>Preview charge</button>}
         {canIssue && <button className="control" disabled={!validInput || action.busy || running} onClick={() => action.confirm({
-          title: "Issue invoice?", description: `${description} · connection ${serviceConnectionId}.`,
+          title: "Issue invoice?", description: `${description} · connection ${connectionLabel}.`,
           execute: async () => {
             const invoice = await issueInvoice(tenantId, input);
             setConnectionId("");
@@ -152,8 +161,8 @@ export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRea
             total: exceptions.data.scannedConnections, onChange: setPage }}
           columns={[
             { accessorKey: "serviceConnectionId", header: "Connection", cell: ({ row }) => canReadConnections ?
-              <Link className="text-sky-800 underline" href={`/admin/connections/${row.original.serviceConnectionId}`}>{row.original.serviceConnectionId}</Link> :
-              row.original.serviceConnectionId },
+              <Link className="text-sky-800 underline" href={`/admin/connections/${row.original.serviceConnectionId}`}>{row.original.connectionNumber ?? row.original.serviceConnectionId}</Link> :
+              row.original.connectionNumber ?? row.original.serviceConnectionId },
             { accessorKey: "exceptionCodes", header: "Exceptions", cell: ({ row }) => row.original.exceptionCodes.join(", ") },
             { id: "select", header: "Action", cell: ({ row }) => <button className="control"
               onClick={() => setConnectionId(row.original.serviceConnectionId)}>Use connection</button> },
@@ -166,6 +175,8 @@ export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRea
             title: "Issue a page of invoices?", description: `${description} · up to 50 active connections on page ${page + 1}.`,
             execute: async () => {
               const report = await bulkIssueInvoices(tenantId, { ...scope, page, size: 50 });
+              setBulkReport(report);
+              setJob(undefined);
               return `Issued ${report.issuedCount}, skipped ${report.skippedCount}, failed ${report.failedCount}.`;
             },
           })}>Run bulk issue · page {page + 1}</button>
@@ -180,6 +191,28 @@ export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRea
           })}>Run full bulk job</button>}
         </div>
         {canRead && current && <p aria-live="polite"><StatusBadge status={current.status} /> Issued {current.issuedCount} · skipped {current.skippedCount} · failed {current.failedCount}</p>}
+        {bulkReport?.results?.length ? <DataTable data={bulkReport.results} searchable={false} emptyMessage="No bulk results."
+          columns={[
+            { accessorKey: "serviceConnectionId", header: "Connection", cell: ({ row }) =>
+              row.original.connectionNumber ?? row.original.serviceConnectionId },
+            { accessorKey: "status", header: "Result", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
+            { accessorKey: "invoiceNumber", header: "Invoice", cell: ({ row }) => row.original.invoiceNumber ?? "—" },
+            { accessorKey: "reason", header: "Reason", cell: ({ row }) => row.original.reason ?? "—" },
+          ]} /> : null}
+        {canRead && current && finished(current.status) && <>
+          <ErrorAlert message={jobResults.error?.message} onRetry={() => void jobResults.refetch()} />
+          <DataTable data={jobResults.data?.content ?? []} searchable={false} loading={jobResults.isLoading}
+            emptyMessage="No job results on this page."
+            serverPage={jobResults.data && { index: resultPage, count: jobResults.data.totalPages,
+              total: jobResults.data.totalElements, onChange: setResultPage }}
+            columns={[
+              { accessorKey: "serviceConnectionId", header: "Connection", cell: ({ row }) =>
+                row.original.connectionNumber ?? row.original.serviceConnectionId },
+              { accessorKey: "resultStatus", header: "Result", cell: ({ row }) => <StatusBadge status={row.original.resultStatus} /> },
+              { accessorKey: "invoiceNumber", header: "Invoice", cell: ({ row }) => row.original.invoiceNumber ?? "—" },
+              { accessorKey: "resultReason", header: "Reason", cell: ({ row }) => row.original.resultReason ?? "—" },
+            ]} />
+        </>}
         <ErrorAlert message={progress.error?.message ?? (running && progress.dataUpdatedAt >= pollUntil
           ? `Job ${current.id} has not finished. Resume status checks without submitting another job.` : null)}
           onRetry={() => {

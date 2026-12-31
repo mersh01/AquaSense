@@ -14,9 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class ServiceConnectionQueryService implements ServiceConnectionQueryApi {
@@ -97,5 +99,15 @@ public class ServiceConnectionQueryService implements ServiceConnectionQueryApi 
         }
         return new HashSet<>(
                 connectionRepository.findCustomerIdsByTenantIdAndOrganizationUnitIdIn(tenantId, organizationUnitIds));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, String> connectionNumbers(UUID tenantId, Collection<UUID> connectionIds) {
+        if (connectionIds == null || connectionIds.isEmpty()) {
+            return Map.of();
+        }
+        return connectionRepository.findByTenantIdAndIdIn(tenantId, connectionIds).stream()
+                .collect(Collectors.toMap(ServiceConnectionEntity::getId, ServiceConnectionEntity::getConnectionNumber));
     }
 }

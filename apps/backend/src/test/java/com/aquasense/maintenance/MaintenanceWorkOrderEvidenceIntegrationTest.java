@@ -245,6 +245,8 @@ class MaintenanceWorkOrderEvidenceIntegrationTest extends PostgresIntegrationTes
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0).get("partsUsed")).hasSize(1);
         assertThat(rows.get(0).get("partsUsed").get(0).get("stockMovementId").isNull()).isFalse();
+        assertThat(rows.get(0).get("partsUsed").get(0).get("itemCode").asText()).isEqualTo("GSK-01");
+        assertThat(rows.get(0).get("partsUsed").get(0).get("itemName").asText()).isEqualTo("Gasket");
         assertThat(rows.get(0).get("photos")).hasSize(1);
 
         JsonNode balance = firstBalance(custodyLocationId);

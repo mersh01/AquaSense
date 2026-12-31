@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals());
 function setup(reviewer: string, movement = false, countMode?: "open" | "legacy") {
   setDevTenantId("north");
   const calls = vi.fn();
-  const session = { id: "count", createdBy: "maker", status: countMode === "open" ? "OPEN" : "SUBMITTED", stockLocationId: "site" };
+  const session = { id: "count", createdBy: "maker", status: countMode === "open" ? "OPEN" : "SUBMITTED", stockLocationId: "site", stockLocationName: "Main" };
   let matched = countMode === "legacy";
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const tenantId = new Headers(init.headers).get("x-tenant-id");
@@ -38,7 +38,7 @@ function setup(reviewer: string, movement = false, countMode?: "open" | "legacy"
         "varianceQuantity":0.0000,"lineStatus":"NO_VARIANCE"}]}`, { headers: { "Content-Type": "application/json" } });
     }
     if (path === "inventory/stock-counts/count") return Response.json({ session, lines: [
-      { id: "line", inventoryItemId: "part", countedQuantity: "10", varianceQuantity: "-2", lineStatus: "PENDING" },
+      { id: "line", inventoryItemId: "part", itemCode: "V1", itemName: "Valve", countedQuantity: "10", varianceQuantity: "-2", lineStatus: "PENDING" },
     ] });
     if (init.method === "POST") return Response.json({});
     if (path === "inventory/items") return Response.json({ totalElements: 1, content: [
@@ -86,8 +86,11 @@ it("lets a count manager finish a previously submitted match without an approval
 
 it("allows a checker without count management to reject a pending line with a reason", async () => {
   const { user, calls } = setup("checker");
+  expect(await screen.findByText("Main")).toBeInTheDocument();
   await user.click(await screen.findByText("View count"));
+  expect(await screen.findAllByText("V1")).not.toHaveLength(0);
   await user.click(await screen.findByText("Reject"));
+  expect(screen.getByRole("dialog")).toHaveTextContent("Item V1");
   const dialog = within(screen.getByRole("dialog"));
   const submit = dialog.getByRole("button", { name: "Reject" });
   expect(submit).toBeDisabled();
