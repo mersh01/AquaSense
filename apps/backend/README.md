@@ -19,3 +19,4 @@ Local HTTP Basic users require `SPRING_PROFILES_ACTIVE=dev`. Production uses `pr
 
 - Authenticated: `GET /api/v1/translations?language=en` and `GET /api/v1/translations/languages`
 - Public login and registration text: `GET /api/v1/public/translations?language=en`
+- Tenant admin (`translation.manage`): `/api/v1/translations/admin/languages`, entries, import, export, and publish. `V098` seeds `public.signIn.welcome` with a `{name}` placeholder.

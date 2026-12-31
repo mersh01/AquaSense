@@ -1306,6 +1306,7 @@ Published catalogs:
 - `GET /api/v1/translations/languages` lists the tenant languages.
 - `GET /api/v1/public/translations?language=en` is unauthenticated, rate-limited, and returns only `public.*` keys for login and registration.
 - `translation.manage` is granted to `TENANT_ADMIN`. Platform packs are shared and read-only to tenants.
+- Admin APIs under `/api/v1/translations/admin/**` require `translation.manage`. They add or disable languages, search and edit drafts, import or export UTF-8 CSV/JSON, report completion, and publish. Unknown keys, HTML, and missing or changed `{placeholders}` are rejected.
 37. Shared Frontend API Integration
 All web applications should use a centralized API client.
 Proposed structure:

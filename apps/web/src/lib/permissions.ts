@@ -86,6 +86,7 @@ export const Permission = {
   gisBoundaryRead: "gis.boundary.read",
   gisBoundaryManage: "gis.boundary.manage",
   auditLogRead: "audit.log.read",
+  translationManage: "translation.manage",
   telemetryRead: "telemetry.read",
   telemetryReplay: "telemetry.replay",
   telemetryManualSubmit: "telemetry.manual.submit",
