@@ -74,7 +74,8 @@ it("includes uploaded photo and stock issue only after completing the part selec
   ]);
   const upload = await screen.findByLabelText("Upload photo");
   await user.upload(upload, new File(["image"], "pic.png", { type: "image/png" }));
-  await screen.findByDisplayValue("aquasense-file://north/pic");
+  expect((await screen.findAllByText("pic.png")).length).toBeGreaterThan(0);
+  expect(screen.queryByLabelText("Photo storage URI (optional)")).toBeNull();
   expect(calls).toHaveBeenCalledWith("/api/backend/files", "north", expect.any(FormData));
   await user.click(await screen.findByText("Choose a held part"));
   await user.click(screen.getByText("P · Part"));

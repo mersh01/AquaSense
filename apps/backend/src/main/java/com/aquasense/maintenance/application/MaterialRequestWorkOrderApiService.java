@@ -8,6 +8,7 @@ import com.aquasense.maintenance.infrastructure.WorkOrderRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -74,5 +75,16 @@ public class MaterialRequestWorkOrderApiService implements MaterialRequestWorkOr
                             order.getOrganizationUnitId());
                 })
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, String> workOrderNumbers(UUID tenantId, Collection<UUID> workOrderIds) {
+        if (workOrderIds == null || workOrderIds.isEmpty()) {
+            return Map.of();
+        }
+        return workOrderRepository.findByTenantIdAndIdIn(tenantId, workOrderIds).stream()
+                .filter(order -> order.getWorkOrderNumber() != null && !order.getWorkOrderNumber().isBlank())
+                .collect(Collectors.toMap(WorkOrderEntity::getId, WorkOrderEntity::getWorkOrderNumber, (a, b) -> a));
     }
 }

@@ -412,6 +412,8 @@ export type MaterialRequestSummary = {
   submittedAt: string;
   decidedAt: string | null;
   decidedByUserId: string | null;
+  workOrderNumber?: string | null;
+  itemSummary?: string | null;
 };
 
 export type MaterialRequestLine = {

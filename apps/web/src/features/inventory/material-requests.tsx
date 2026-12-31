@@ -30,6 +30,7 @@ import {
   type InventoryItem,
   type MaterialHoldings,
   type MaterialRequestDetail,
+  type MaterialRequestPurpose,
   type MaterialRequestSummary,
   type StockLocation,
 } from "@/lib/api/inventory";
@@ -41,52 +42,101 @@ import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMemo, useState } from "react";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { stockQuantity } from "./stock-quantity";
+
+const PURPOSE_LABELS: Record<MaterialRequestPurpose, string> = {
+  CUSTOMER_WORK_ORDER: "Customer work order",
+  NETWORK_PLANT: "Network or plant",
+  INTERNAL: "Internal",
+  STANDING_STOCK: "Standing stock",
+};
+
+function purposeLabel(purpose: string) {
+  return PURPOSE_LABELS[purpose as MaterialRequestPurpose] ?? purpose.replaceAll("_", " ").toLowerCase();
+}
 
 const submitSchema = z
   .object({
     sourceStockLocationId: z.string().min(1, "Choose a store location."),
     purpose: z.enum(MATERIAL_REQUEST_PURPOSES),
     workOrderId: z.string().trim().optional(),
-    inventoryItemId: z.string().trim().optional(),
-    requestedQuantity: z.string().trim().optional(),
-    serialInventoryItemId: z.string().trim().optional(),
-    serialUnitId: z.string().trim().optional(),
+    quantityLines: z.array(
+      z.object({
+        inventoryItemId: z.string().trim().optional(),
+        requestedQuantity: z.string().trim().optional(),
+      }),
+    ),
+    serialLines: z.array(
+      z.object({
+        serialInventoryItemId: z.string().trim().optional(),
+        serialUnitId: z.string().trim().optional(),
+      }),
+    ),
   })
   .superRefine((values, ctx) => {
-    const qtyItem = values.inventoryItemId?.length;
-    const qty = values.requestedQuantity?.length;
-    const serialItem = values.serialInventoryItemId?.length;
-    const serial = values.serialUnitId?.length;
-    const hasQtyLine = Boolean(qtyItem && qty);
-  const hasSerialLine = Boolean(serialItem && serial);
-    if (!hasQtyLine && !hasSerialLine) {
+    const quantityLines = values.quantityLines.filter(
+      (line) => line.inventoryItemId?.length || line.requestedQuantity?.length,
+    );
+    const serialLines = values.serialLines.filter(
+      (line) => line.serialInventoryItemId?.length || line.serialUnitId?.length,
+    );
+    if (!quantityLines.length && !serialLines.length) {
       ctx.addIssue({
         code: "custom",
         message: "Add a quantity line, a serial meter line, or both.",
-        path: ["inventoryItemId"],
+        path: ["quantityLines", 0, "inventoryItemId"],
       });
     }
-    if (qtyItem && !qty) {
-      ctx.addIssue({ code: "custom", message: "Enter a quantity.", path: ["requestedQuantity"] });
-    }
-    if (qty && !qtyItem) {
-      ctx.addIssue({ code: "custom", message: "Choose a quantity item.", path: ["inventoryItemId"] });
-    }
-    if (qtyItem && qty) {
-      const parsed = stockQuantity.safeParse(values.requestedQuantity);
-      if (!parsed.success || !/[1-9]/.test(parsed.data)) {
-        ctx.addIssue({ code: "custom", message: "Enter a positive quantity.", path: ["requestedQuantity"] });
+    values.quantityLines.forEach((line, index) => {
+      const qtyItem = line.inventoryItemId?.length;
+      const qty = line.requestedQuantity?.length;
+      if (!qtyItem && !qty) return;
+      if (qtyItem && !qty) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Enter a quantity.",
+          path: ["quantityLines", index, "requestedQuantity"],
+        });
       }
-    }
-    if (serialItem && !serial) {
-      ctx.addIssue({ code: "custom", message: "Choose a serial unit.", path: ["serialUnitId"] });
-    }
-    if (serial && !serialItem) {
-      ctx.addIssue({ code: "custom", message: "Choose a serial-tracked item.", path: ["serialInventoryItemId"] });
-    }
+      if (qty && !qtyItem) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Choose a quantity item.",
+          path: ["quantityLines", index, "inventoryItemId"],
+        });
+      }
+      if (qtyItem && qty) {
+        const parsed = stockQuantity.safeParse(line.requestedQuantity);
+        if (!parsed.success || !/[1-9]/.test(parsed.data)) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Enter a positive quantity.",
+            path: ["quantityLines", index, "requestedQuantity"],
+          });
+        }
+      }
+    });
+    values.serialLines.forEach((line, index) => {
+      const serialItem = line.serialInventoryItemId?.length;
+      const serial = line.serialUnitId?.length;
+      if (!serialItem && !serial) return;
+      if (serialItem && !serial) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Choose a serial unit.",
+          path: ["serialLines", index, "serialUnitId"],
+        });
+      }
+      if (serial && !serialItem) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Choose a serial-tracked item.",
+          path: ["serialLines", index, "serialInventoryItemId"],
+        });
+      }
+    });
     if (values.purpose === "CUSTOMER_WORK_ORDER" && !values.workOrderId?.trim()) {
       ctx.addIssue({ code: "custom", message: "Choose a work order.", path: ["workOrderId"] });
     }
@@ -101,6 +151,170 @@ function memberLabel(id: string, members: Map<string, string>) {
 }
 
 type SubmitValues = z.infer<typeof submitSchema>;
+
+function QuantityLineFields({
+  index,
+  control,
+  register,
+  tenantId,
+  qtyItemOptions,
+  errorItem,
+  errorQuantity,
+}: {
+  index: number;
+  control: ReturnType<typeof useForm<SubmitValues>>["control"];
+  register: ReturnType<typeof useForm<SubmitValues>>["register"];
+  tenantId: string;
+  qtyItemOptions: { value: string; label: string }[];
+  errorItem?: string;
+  errorQuantity?: string;
+}) {
+  const [itemSearch, setItemSearch] = useState("");
+  const qtyItems = useQuery({
+    queryKey: ["inventory", tenantId, "request-qty-items", itemSearch],
+    queryFn: () => listInventoryItems(tenantId, 0, 50, itemSearch),
+  });
+  const qtyChoices = (qtyItems.data?.content ?? [])
+    .filter((item) => item.status === "ACTIVE" && !item.tracksSerial)
+    .map((item) => ({ value: item.id, label: `${item.itemCode} · ${item.name}` }));
+  const fieldClass = "control w-full";
+  const labelClass = "mb-1 block text-sm font-medium text-slate-700";
+  const itemLabel = index === 0 ? "Item" : `Item ${index + 1}`;
+  const quantityLabel = index === 0 ? "Quantity" : `Quantity ${index + 1}`;
+  return (
+    <>
+      <label>
+        <span className={labelClass}>{itemLabel}</span>
+        <Controller
+          control={control}
+          name={`quantityLines.${index}.inventoryItemId`}
+          render={({ field }) => (
+            <SearchableSelect
+              id={index === 0 ? "inventoryItemId" : `inventoryItemId-${index}`}
+              options={qtyChoices.length || itemSearch ? qtyChoices : qtyItemOptions}
+              value={field.value || null}
+              onChange={(value) => field.onChange(value ?? "")}
+              placeholder="None"
+              searchPlaceholder="Search items"
+              onSearch={setItemSearch}
+              loading={qtyItems.isFetching && qtyChoices.length === 0 && qtyItemOptions.length === 0}
+              error={qtyItems.isError && qtyItemOptions.length === 0 ? qtyItems.error.message : null}
+              emptyMessage="No items match"
+            />
+          )}
+        />
+        {errorItem ? <p className="text-sm text-red-700">{errorItem}</p> : null}
+      </label>
+      <label>
+        <span className={labelClass}>{quantityLabel}</span>
+        <input className={fieldClass} {...register(`quantityLines.${index}.requestedQuantity`)} />
+        {errorQuantity ? <p className="text-sm text-red-700">{errorQuantity}</p> : null}
+      </label>
+    </>
+  );
+}
+
+function SerialLineFields({
+  index,
+  control,
+  setValue,
+  tenantId,
+  storeId,
+  serialItemOptions,
+  errorItem,
+  errorSerial,
+}: {
+  index: number;
+  control: ReturnType<typeof useForm<SubmitValues>>["control"];
+  setValue: ReturnType<typeof useForm<SubmitValues>>["setValue"];
+  tenantId: string;
+  storeId: string;
+  serialItemOptions: { value: string; label: string }[];
+  errorItem?: string;
+  errorSerial?: string;
+}) {
+  const serialItemId = useWatch({ control, name: `serialLines.${index}.serialInventoryItemId` });
+  const [serialItemSearch, setSerialItemSearch] = useState("");
+  const [serialSearch, setSerialSearch] = useState("");
+  const serialItems = useQuery({
+    queryKey: ["inventory", tenantId, "request-serial-items", serialItemSearch],
+    queryFn: () => listInventoryItems(tenantId, 0, 50, serialItemSearch),
+  });
+  const serialItemChoices = (serialItems.data?.content ?? [])
+    .filter((item) => item.status === "ACTIVE" && item.tracksSerial)
+    .map((item) => ({ value: item.id, label: `${item.itemCode} · ${item.name}` }));
+  const serials = useQuery({
+    queryKey: ["inventory", tenantId, "serials-at-store", storeId, serialItemId, serialSearch],
+    queryFn: () =>
+      listSerialUnits(tenantId, 0, 50, {
+        q: serialSearch,
+        stockLocationId: storeId,
+        inventoryItemId: serialItemId,
+        status: "IN_STOCK",
+      }),
+    enabled: Boolean(storeId && serialItemId),
+  });
+  const serialOptions = (serials.data?.content ?? []).map((unit) => ({
+    value: unit.id,
+    label: unit.serialNumber,
+  }));
+  const labelClass = "mb-1 block text-sm font-medium text-slate-700";
+  const itemLabel = index === 0 ? "Serial-tracked item" : `Serial-tracked item ${index + 1}`;
+  const serialLabel = index === 0 ? "Serial unit at store" : `Serial unit at store ${index + 1}`;
+  return (
+    <>
+      <label>
+        <span className={labelClass}>{itemLabel}</span>
+        <Controller
+          control={control}
+          name={`serialLines.${index}.serialInventoryItemId`}
+          render={({ field }) => (
+            <SearchableSelect
+              id={index === 0 ? "serialInventoryItemId" : `serialInventoryItemId-${index}`}
+              options={serialItemChoices.length || serialItemSearch ? serialItemChoices : serialItemOptions}
+              value={field.value || null}
+              onChange={(value) => {
+                field.onChange(value ?? "");
+                setValue(`serialLines.${index}.serialUnitId`, "");
+              }}
+              placeholder="None"
+              searchPlaceholder="Search serial items"
+              onSearch={setSerialItemSearch}
+              loading={serialItems.isFetching && serialItemOptions.length === 0}
+              error={serialItems.isError && serialItemOptions.length === 0 ? serialItems.error.message : null}
+              emptyMessage="No serial items match"
+            />
+          )}
+        />
+        {errorItem ? <p className="text-sm text-red-700">{errorItem}</p> : null}
+      </label>
+      <label>
+        <span className={labelClass}>{serialLabel}</span>
+        <Controller
+          control={control}
+          name={`serialLines.${index}.serialUnitId`}
+          render={({ field }) => (
+            <SearchableSelect
+              id={index === 0 ? "serialUnitId" : `serialUnitId-${index}`}
+              options={serialOptions}
+              value={field.value || null}
+              onChange={(value) => field.onChange(value ?? "")}
+              placeholder="Select a serial unit"
+              searchPlaceholder="Search serials"
+              disabled={!serialItemId || !storeId}
+              onSearch={setSerialSearch}
+              loading={serials.isFetching}
+              error={serials.error?.message}
+              emptyMessage="No serials match"
+            />
+          )}
+        />
+        {serials.isFetching ? <p className="text-xs text-slate-500">Loading serials…</p> : null}
+        {errorSerial ? <p className="text-sm text-red-700">{errorSerial}</p> : null}
+      </label>
+    </>
+  );
+}
 
 function MaterialRequestSubmitForm({
   formKey,
@@ -135,43 +349,25 @@ function MaterialRequestSubmitForm({
       sourceStockLocationId: "",
       purpose: "INTERNAL",
       workOrderId: "",
-      inventoryItemId: "",
-      requestedQuantity: "",
-      serialInventoryItemId: "",
-      serialUnitId: "",
+      quantityLines: [{ inventoryItemId: "", requestedQuantity: "" }],
+      serialLines: [],
     },
   });
+  const quantityLines = useFieldArray({ control, name: "quantityLines" });
+  const serialLines = useFieldArray({ control, name: "serialLines" });
   const storeId = useWatch({ control, name: "sourceStockLocationId" });
   const purpose = useWatch({ control, name: "purpose" });
   const workOrderId = useWatch({ control, name: "workOrderId" });
-  const serialItemId = useWatch({ control, name: "serialInventoryItemId" });
   const [storeSearch, setStoreSearch] = useState("");
-  const [itemSearch, setItemSearch] = useState("");
-  const [serialItemSearch, setSerialItemSearch] = useState("");
-  const [serialSearch, setSerialSearch] = useState("");
   const [selectedStore, setSelectedStore] = useState<StockLocation | null>(null);
   const stores = useQuery({
     queryKey: ["inventory", tenantId, "request-stores", storeSearch],
     queryFn: () => listStockLocations(tenantId, 0, 50, storeSearch),
   });
-  const qtyItems = useQuery({
-    queryKey: ["inventory", tenantId, "request-qty-items", itemSearch],
-    queryFn: () => listInventoryItems(tenantId, 0, 50, itemSearch),
-  });
-  const serialItems = useQuery({
-    queryKey: ["inventory", tenantId, "request-serial-items", serialItemSearch],
-    queryFn: () => listInventoryItems(tenantId, 0, 50, serialItemSearch),
-  });
   const searchedStores = (stores.data?.content ?? []).filter((location) => location.status === "ACTIVE");
   const storeChoices = searchedStores.length || storeSearch
     ? searchedStores.map((location) => ({ value: location.id, label: `${location.code} · ${location.name}` }))
     : siteOptions;
-  const qtyChoices = (qtyItems.data?.content ?? [])
-    .filter((item) => item.status === "ACTIVE" && !item.tracksSerial)
-    .map((item) => ({ value: item.id, label: `${item.itemCode} · ${item.name}` }));
-  const serialItemChoices = (serialItems.data?.content ?? [])
-    .filter((item) => item.status === "ACTIVE" && item.tracksSerial)
-    .map((item) => ({ value: item.id, label: `${item.itemCode} · ${item.name}` }));
   const organizationUnitId = selectedStore?.organizationUnitId
     ?? locations.find((location) => location.id === storeId)?.organizationUnitId
     ?? searchedStores.find((location) => location.id === storeId)?.organizationUnitId;
@@ -184,21 +380,6 @@ function MaterialRequestSubmitForm({
     value: order.id,
     label: [order.number, order.issueType, order.connectionAddress].filter(Boolean).join(" · "),
     description: order.status,
-  }));
-  const serials = useQuery({
-    queryKey: ["inventory", tenantId, "serials-at-store", storeId, serialItemId, serialSearch],
-    queryFn: () =>
-      listSerialUnits(tenantId, 0, 50, {
-        q: serialSearch,
-        stockLocationId: storeId,
-        inventoryItemId: serialItemId,
-        status: "IN_STOCK",
-      }),
-    enabled: Boolean(storeId && serialItemId),
-  });
-  const serialOptions = (serials.data?.content ?? []).map((u) => ({
-    value: u.id,
-    label: u.serialNumber,
   }));
   const fieldClass = "control w-full";
   const labelClass = "mb-1 block text-sm font-medium text-slate-700";
@@ -244,9 +425,9 @@ function MaterialRequestSubmitForm({
       <label>
         <span className={labelClass}>Purpose</span>
         <select className={fieldClass} {...register("purpose")}>
-          {MATERIAL_REQUEST_PURPOSES.map((p) => (
-            <option key={p} value={p}>
-              {p.replaceAll("_", " ")}
+          {MATERIAL_REQUEST_PURPOSES.map((purposeOption) => (
+            <option key={purposeOption} value={purposeOption}>
+              {purposeLabel(purposeOption)}
             </option>
           ))}
         </select>
@@ -273,90 +454,54 @@ function MaterialRequestSubmitForm({
           <p className="text-sm text-red-700">{errors.workOrderId.message}</p>
         ) : null}
       </label>
-      <p className="sm:col-span-2 text-sm font-medium text-slate-800">Quantity line (optional)</p>
-      <label>
-        <span className={labelClass}>Item</span>
-        <Controller
+      <p className="sm:col-span-2 text-sm font-medium text-slate-800">Quantity lines</p>
+      {quantityLines.fields.map((line, index) => (
+        <QuantityLineFields
+          key={line.id}
+          index={index}
           control={control}
-          name="inventoryItemId"
-          render={({ field }) => (
-            <SearchableSelect
-              id="inventoryItemId"
-              options={qtyChoices.length || itemSearch ? qtyChoices : qtyItemOptions}
-              value={field.value || null}
-              onChange={(value) => field.onChange(value ?? "")}
-              placeholder="None"
-              searchPlaceholder="Search items"
-              onSearch={setItemSearch}
-              loading={qtyItems.isFetching && (qtyChoices.length === 0 && qtyItemOptions.length === 0)}
-              error={qtyItems.isError && qtyItemOptions.length === 0 ? qtyItems.error.message : null}
-              emptyMessage="No items match"
-            />
-          )}
+          register={register}
+          tenantId={tenantId}
+          qtyItemOptions={qtyItemOptions}
+          errorItem={errors.quantityLines?.[index]?.inventoryItemId?.message}
+          errorQuantity={errors.quantityLines?.[index]?.requestedQuantity?.message}
         />
-        {errors.inventoryItemId ? (
-          <p className="text-sm text-red-700">{errors.inventoryItemId.message}</p>
-        ) : null}
-      </label>
-      <label>
-        <span className={labelClass}>Quantity</span>
-        <input className={fieldClass} {...register("requestedQuantity")} />
-        {errors.requestedQuantity ? (
-          <p className="text-sm text-red-700">{errors.requestedQuantity.message}</p>
-        ) : null}
-      </label>
-      <p className="sm:col-span-2 text-sm font-medium text-slate-800">Serial meter line (optional)</p>
-      <label>
-        <span className={labelClass}>Serial-tracked item</span>
-        <Controller
+      ))}
+      {errors.quantityLines?.[0]?.inventoryItemId?.message === "Add a quantity line, a serial meter line, or both." ? (
+        <p className="sm:col-span-2 text-sm text-red-700">Add a quantity line, a serial meter line, or both.</p>
+      ) : null}
+      <div className="sm:col-span-2">
+        <button
+          type="button"
+          className="text-sm text-sky-800 hover:underline"
+          onClick={() => quantityLines.append({ inventoryItemId: "", requestedQuantity: "" })}
+        >
+          Add quantity line
+        </button>
+      </div>
+      <p className="sm:col-span-2 text-sm font-medium text-slate-800">Serial meter lines (optional)</p>
+      {serialLines.fields.map((line, index) => (
+        <SerialLineFields
+          key={line.id}
+          index={index}
           control={control}
-          name="serialInventoryItemId"
-          render={({ field }) => (
-            <SearchableSelect
-              id="serialInventoryItemId"
-              options={serialItemChoices.length || serialItemSearch ? serialItemChoices : serialItemOptions}
-              value={field.value || null}
-              onChange={(value) => {
-                field.onChange(value ?? "");
-                setValue("serialUnitId", "");
-              }}
-              placeholder="None"
-              searchPlaceholder="Search serial items"
-              onSearch={setSerialItemSearch}
-              loading={serialItems.isFetching && serialItemOptions.length === 0}
-              error={serialItems.isError && serialItemOptions.length === 0 ? serialItems.error.message : null}
-              emptyMessage="No serial items match"
-            />
-          )}
+          setValue={setValue}
+          tenantId={tenantId}
+          storeId={storeId}
+          serialItemOptions={serialItemOptions}
+          errorItem={errors.serialLines?.[index]?.serialInventoryItemId?.message}
+          errorSerial={errors.serialLines?.[index]?.serialUnitId?.message}
         />
-        {errors.serialInventoryItemId ? (
-          <p className="text-sm text-red-700">{errors.serialInventoryItemId.message}</p>
-        ) : null}
-      </label>
-      <label>
-        <span className={labelClass}>Serial unit at store</span>
-        <Controller
-          control={control}
-          name="serialUnitId"
-          render={({ field }) => (
-            <SearchableSelect
-              id="serialUnitId"
-              options={serialOptions}
-              value={field.value || null}
-              onChange={(value) => field.onChange(value ?? "")}
-              placeholder="Select a serial unit"
-              searchPlaceholder="Search serials"
-              disabled={!serialItemId || !storeId}
-              onSearch={setSerialSearch}
-              loading={serials.isFetching}
-              error={serials.error?.message}
-              emptyMessage="No serials match"
-            />
-          )}
-        />
-        {serials.isFetching ? <p className="text-xs text-slate-500">Loading serials…</p> : null}
-        {errors.serialUnitId ? <p className="text-sm text-red-700">{errors.serialUnitId.message}</p> : null}
-      </label>
+      ))}
+      <div className="sm:col-span-2">
+        <button
+          type="button"
+          className="text-sm text-sky-800 hover:underline"
+          onClick={() => serialLines.append({ serialInventoryItemId: "", serialUnitId: "" })}
+        >
+          Add serial line
+        </button>
+      </div>
       {error ? <p className="sm:col-span-2 text-sm text-red-700">{error}</p> : null}
       <button type="submit" className="btn sm:col-span-2" disabled={busy || isSubmitting}>
         Submit request
@@ -537,7 +682,11 @@ function MaterialRequestDrawer({
             </div>
             <div>
               <dt className="text-slate-500">Purpose</dt>
-              <dd>{data.request.purpose}</dd>
+              <dd>{purposeLabel(data.request.purpose)}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Work order</dt>
+              <dd>{data.request.workOrderNumber ?? data.request.workOrderId ?? "—"}</dd>
             </div>
             <div>
               <dt className="text-slate-500">Store</dt>
@@ -782,18 +931,22 @@ export function MaterialRequests({
         serialUnitId?: string;
         requestedQuantity: string;
       }[] = [];
-      if (values.inventoryItemId?.trim() && values.requestedQuantity?.trim()) {
-        lines.push({
-          inventoryItemId: values.inventoryItemId,
-          requestedQuantity: values.requestedQuantity,
-        });
+      for (const line of values.quantityLines) {
+        if (line.inventoryItemId?.trim() && line.requestedQuantity?.trim()) {
+          lines.push({
+            inventoryItemId: line.inventoryItemId,
+            requestedQuantity: line.requestedQuantity,
+          });
+        }
       }
-      if (values.serialInventoryItemId?.trim() && values.serialUnitId?.trim()) {
-        lines.push({
-          inventoryItemId: values.serialInventoryItemId,
-          serialUnitId: values.serialUnitId,
-          requestedQuantity: "1",
-        });
+      for (const line of values.serialLines) {
+        if (line.serialInventoryItemId?.trim() && line.serialUnitId?.trim()) {
+          lines.push({
+            inventoryItemId: line.serialInventoryItemId,
+            serialUnitId: line.serialUnitId,
+            requestedQuantity: "1",
+          });
+        }
       }
       await submitMaterialRequest(tenantId, {
         recipientUserId: currentUser.data,
@@ -918,7 +1071,21 @@ export function MaterialRequests({
                   header: "Submitted",
                   cell: ({ row }) => formatDateTime(row.original.submittedAt),
                 },
-                { accessorKey: "purpose", header: "Purpose" },
+                {
+                  accessorKey: "purpose",
+                  header: "Purpose",
+                  cell: ({ row }) => purposeLabel(row.original.purpose),
+                },
+                {
+                  accessorKey: "itemSummary",
+                  header: "Items",
+                  cell: ({ row }) => row.original.itemSummary ?? "—",
+                },
+                {
+                  accessorKey: "workOrderNumber",
+                  header: "Work order",
+                  cell: ({ row }) => row.original.workOrderNumber ?? "—",
+                },
                 {
                   accessorKey: "status",
                   header: "Status",

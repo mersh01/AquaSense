@@ -40,9 +40,13 @@ const raiseAlertSchema = z.object({
   alertType: z.enum(["POTENTIAL_LEAK", "HIGH_CONSUMPTION", "DEVICE_OFFLINE", "LOW_STOCK", "OPERATIONAL"]),
   severity: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
   title: z.string().trim().min(2, "Title is required").max(200),
-  dedupeKey: z.string().max(150).optional(),
   description: z.string().max(1000).optional(),
 });
+
+function generatedDedupeKey(alertType: string, title: string) {
+  const slug = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `${alertType.toLowerCase()}:${slug || "alert"}`.slice(0, 150);
+}
 
 export default function AlertsAdminPage() {
   const params = useSearchParams();
@@ -99,7 +103,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
         alertType: values.alertType,
         severity: values.severity,
         title: values.title,
-        dedupeKey: values.dedupeKey?.trim() || undefined,
+        dedupeKey: generatedDedupeKey(values.alertType, values.title),
         description: values.description?.trim() || undefined,
       }),
     onSuccess: async () => {
@@ -261,13 +265,6 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
       ],
     },
     { name: "title", label: "Title", type: "text", colSpan: 2, placeholder: "Brief summary" },
-    {
-      name: "dedupeKey",
-      label: "Dedupe Key (optional)",
-      type: "text",
-      colSpan: 2,
-      placeholder: "e.g. leak:device-uuid",
-    },
     { name: "description", label: "Description", type: "textarea", colSpan: 2 },
   ];
 

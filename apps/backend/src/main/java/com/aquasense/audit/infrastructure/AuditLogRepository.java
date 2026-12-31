@@ -19,6 +19,22 @@ public interface AuditLogRepository extends JpaRepository<AuditLogEntity, UUID> 
 
     @Query(
             """
+            SELECT DISTINCT a.action FROM AuditLogEntity a
+            WHERE a.tenantId = :tenantId
+            ORDER BY a.action
+            """)
+    List<String> distinctActions(@Param("tenantId") UUID tenantId);
+
+    @Query(
+            """
+            SELECT DISTINCT a.resourceType FROM AuditLogEntity a
+            WHERE a.tenantId = :tenantId
+            ORDER BY a.resourceType
+            """)
+    List<String> distinctResourceTypes(@Param("tenantId") UUID tenantId);
+
+    @Query(
+            """
             SELECT a FROM AuditLogEntity a
             WHERE a.tenantId = :tenantId
               AND (:action IS NULL OR :action = '' OR a.action = :action)

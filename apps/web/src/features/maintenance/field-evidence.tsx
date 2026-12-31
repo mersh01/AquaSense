@@ -28,7 +28,7 @@ export function FieldEvidence({ manage, ...props }: Props & { manage: boolean })
         : evidence.isPending ? <LoadingState /> : (
           <AuditTimeline emptyMessage="No field evidence recorded." events={evidence.data.map((row) => ({
             id: row.id, timestamp: row.recordedAt, actor: row.recordedBy, title: "Inspection recorded",
-            detail: [row.inspectionNotes, row.installationDetails, ...row.photos.map((photo) => photo.storageUri),
+            detail: [row.inspectionNotes, row.installationDetails, ...row.photos.map((photo) => photo.caption || "Photo attached"),
               ...row.partsUsed.map((part) => `Issued ${part.quantity} × ${part.itemCode ?? part.itemName ?? part.inventoryItemId} · movement ${part.stockMovementId ?? "—"}`)]
               .filter(Boolean).join(" · "),
           }))} />
@@ -59,6 +59,8 @@ function EvidenceForm({ tenantId, id, assignedTo, issue, upload }: Props) {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadKey, setUploadKey] = useState(0);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [photoName, setPhotoName] = useState("");
   const { register, control, handleSubmit, setValue, reset, formState: { errors } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema), defaultValues: { quantity: "1", item: "", location: "" }, shouldUnregister: true,
   });
@@ -96,6 +98,11 @@ function EvidenceForm({ tenantId, id, assignedTo, issue, upload }: Props) {
     onSuccess: async () => {
       reset();
       setUploadError("");
+      setPreviewUrl((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return null;
+      });
+      setPhotoName("");
       setUploadKey((key) => key + 1);
       await Promise.all([
         client.invalidateQueries({ queryKey: ["maintenance", tenantId, "evidence", id] }),
@@ -111,21 +118,33 @@ function EvidenceForm({ tenantId, id, assignedTo, issue, upload }: Props) {
       <fieldset disabled={save.isPending || uploading} className="grid gap-3 text-sm sm:grid-cols-2">
         <label>Inspection notes<textarea className="control w-full" {...register("inspectionNotes")} /></label>
         <label>Installation details<textarea className="control w-full" {...register("installationDetails")} /></label>
-        <label>Photo storage URI (optional)
-          <input className="control w-full" placeholder="aquasense-file://…" {...register("photo")} />
-        </label>
+        <input type="hidden" {...register("photo")} />
         {upload && (
           <div onChangeCapture={(event) => {
-            if (event.target instanceof HTMLInputElement && event.target.files?.length) {
+            if (event.target instanceof HTMLInputElement && event.target.files?.[0]) {
+              const file = event.target.files[0];
               setUploading(true);
               setUploadError("");
               setValue("photo", "");
+              setPhotoName(file.name);
+              setPreviewUrl((current) => {
+                if (current && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(current);
+                return typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null;
+              });
             }
           }}>
             <FileUploader key={uploadKey} tenantId={tenantId} accept="image/jpeg,image/png,image/webp" label="Upload photo"
-              onUploaded={(file) => { setValue("photo", file.storageUri); setUploading(false); }}
+              onUploaded={(file) => { setValue("photo", file.storageUri); setPhotoName(file.originalFilename); setUploading(false); }}
               onError={(message) => { setUploading(false); setUploadError(message); setUploadKey((key) => key + 1); }} />
             <ErrorAlert message={uploadError} />
+            {previewUrl ? (
+              <figure className="mt-2">
+                <img src={previewUrl} alt={photoName || "Uploaded photo"} className="max-h-40 rounded-md border border-slate-200" />
+                <figcaption className="mt-1 text-xs text-slate-600">{photoName || "Uploaded photo"}</figcaption>
+              </figure>
+            ) : photoName ? (
+              <p className="mt-2 text-xs text-slate-600">{photoName}</p>
+            ) : null}
           </div>
         )}
         {issue && (

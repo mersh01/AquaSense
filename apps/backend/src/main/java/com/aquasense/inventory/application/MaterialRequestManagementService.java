@@ -22,11 +22,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class MaterialRequestManagementService {
@@ -86,6 +90,8 @@ public class MaterialRequestManagementService {
 
     public record MaterialRequestView(MaterialRequestEntity request, List<MaterialRequestLineEntity> lines) {}
 
+    public record MaterialRequestSummaryLabels(String workOrderNumber, String itemSummary) {}
+
     @Transactional(readOnly = true)
     public List<MaterialRequestWorkOrderApi.OpenAssignedWorkOrder> listOpenAssignedWorkOrders(
             UUID organizationUnitId) {
@@ -110,6 +116,51 @@ public class MaterialRequestManagementService {
                         tenantId, userId, units, status, pageable);
             }
         };
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, MaterialRequestSummaryLabels> labelsFor(List<MaterialRequestEntity> requests) {
+        if (requests == null || requests.isEmpty()) {
+            return Map.of();
+        }
+        UUID tenantId = TenantContext.requireTenantId();
+        List<UUID> requestIds = requests.stream().map(MaterialRequestEntity::getId).toList();
+        List<MaterialRequestLineEntity> lines =
+                materialRequestLineRepository.findByTenantIdAndMaterialRequestIdInOrderByIdAsc(tenantId, requestIds);
+        Set<UUID> itemIds = lines.stream().map(MaterialRequestLineEntity::getInventoryItemId).collect(Collectors.toSet());
+        Map<UUID, InventoryItemEntity> items = itemIds.isEmpty()
+                ? Map.of()
+                : inventoryItemRepository.findByTenantIdAndIdIn(tenantId, itemIds).stream()
+                        .collect(Collectors.toMap(InventoryItemEntity::getId, item -> item, (a, b) -> a));
+        Map<UUID, List<MaterialRequestLineEntity>> linesByRequest = new LinkedHashMap<>();
+        for (MaterialRequestLineEntity line : lines) {
+            linesByRequest.computeIfAbsent(line.getMaterialRequestId(), ignored -> new ArrayList<>()).add(line);
+        }
+        Set<UUID> workOrderIds = requests.stream()
+                .map(MaterialRequestEntity::getWorkOrderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, String> workOrderNumbers = materialRequestWorkOrderApi.workOrderNumbers(tenantId, workOrderIds);
+        Map<UUID, MaterialRequestSummaryLabels> labels = new HashMap<>();
+        for (MaterialRequestEntity request : requests) {
+            String itemSummary = linesByRequest.getOrDefault(request.getId(), List.of()).stream()
+                    .map(line -> {
+                        InventoryItemEntity item = items.get(line.getInventoryItemId());
+                        String name = item == null
+                                ? line.getInventoryItemId().toString()
+                                : item.getItemCode() + " · " + item.getName();
+                        return name + " × " + line.getRequestedQuantity().stripTrailingZeros().toPlainString();
+                    })
+                    .collect(Collectors.joining("; "));
+            String workOrderNumber = request.getWorkOrderId() == null
+                    ? null
+                    : workOrderNumbers.get(request.getWorkOrderId());
+            labels.put(
+                    request.getId(),
+                    new MaterialRequestSummaryLabels(
+                            workOrderNumber, itemSummary.isBlank() ? null : itemSummary));
+        }
+        return labels;
     }
 
     @Transactional(readOnly = true)

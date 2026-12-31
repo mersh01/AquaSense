@@ -21,7 +21,19 @@ function setup(onSubmit?: (body: unknown) => void) {
     if (path === "users/me") return Response.json({ id: "user-1" });
     if (path === "tenant/members") return Response.json([]);
     if (path === "inventory/material-requests" && (init?.method ?? "GET") === "GET") {
-      return Response.json({ content: [], totalElements: 0 });
+      return Response.json({
+        content: [{
+          id: "mr-list",
+          purpose: "CUSTOMER_WORK_ORDER",
+          status: "SUBMITTED",
+          recipientUserId: "user-1",
+          sourceStockLocationId: "store",
+          submittedAt: "2026-12-01T00:00:00Z",
+          itemSummary: "V1 · Valve × 2",
+          workOrderNumber: "WO-2026-00001",
+        }],
+        totalElements: 1,
+      });
     }
     if (path === "inventory/material-requests" && init?.method === "POST") {
       onSubmit?.(typeof init.body === "string" ? JSON.parse(init.body) : init.body);
@@ -52,6 +64,9 @@ function setup(onSubmit?: (body: unknown) => void) {
         tenantId="north"
         items={[{
           id: "part", itemCode: "V1", name: "Valve", category: "PART", unitOfMeasure: "EACH",
+          tracksSerial: false, minimumStock: null, status: "ACTIVE",
+        }, {
+          id: "gasket", itemCode: "G1", name: "Gasket", category: "PART", unitOfMeasure: "EACH",
           tracksSerial: false, minimumStock: null, status: "ACTIVE",
         }]}
         locations={[{ id: "store", organizationUnitId: "org", name: "Main", code: "WH", status: "ACTIVE" }]}
@@ -90,4 +105,33 @@ it("submits the selected open work order id", async () => {
   await user.click(screen.getByRole("button", { name: "Submit request" }));
   await waitFor(() => expect(submitted).toHaveBeenCalled());
   expect(submitted.mock.calls[0][0]).toMatchObject({ workOrderId: "wo-1" });
+});
+
+it("shows plain purpose labels, item summary and work order number in the request list", async () => {
+  setup();
+  expect(await screen.findByText("V1 · Valve × 2")).toBeInTheDocument();
+  expect(screen.getAllByText("Customer work order").length).toBeGreaterThan(0);
+  expect(screen.getByText("WO-2026-00001")).toBeInTheDocument();
+  expect(screen.queryByText("CUSTOMER_WORK_ORDER")).toBeNull();
+});
+
+it("submits several quantity lines in one material request", async () => {
+  const submitted = vi.fn();
+  setup(submitted);
+  const user = userEvent.setup();
+  await user.click(await screen.findByLabelText("Issue from store"));
+  await user.click(await screen.findByRole("button", { name: "WH · Main" }));
+  await user.click(screen.getByLabelText("Item"));
+  await user.click(await screen.findByRole("button", { name: "V1 · Valve" }));
+  await user.type(screen.getByLabelText("Quantity"), "1");
+  await user.click(screen.getByRole("button", { name: "Add quantity line" }));
+  await user.click(screen.getByLabelText("Item 2"));
+  await user.click(await screen.findByRole("button", { name: "G1 · Gasket" }));
+  await user.type(screen.getByLabelText("Quantity 2"), "3");
+  await user.click(screen.getByRole("button", { name: "Submit request" }));
+  await waitFor(() => expect(submitted).toHaveBeenCalled());
+  expect(submitted.mock.calls[0][0].lines).toEqual([
+    { inventoryItemId: "part", requestedQuantity: 1 },
+    { inventoryItemId: "gasket", requestedQuantity: 3 },
+  ]);
 });

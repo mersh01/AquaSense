@@ -16,6 +16,8 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrderEntity, UUID
 
     Optional<WorkOrderEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
+    List<WorkOrderEntity> findByTenantIdAndIdIn(UUID tenantId, java.util.Collection<UUID> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<WorkOrderEntity> findLockedByTenantIdAndId(UUID tenantId, UUID id);
 

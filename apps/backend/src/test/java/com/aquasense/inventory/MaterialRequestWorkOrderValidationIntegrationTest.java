@@ -118,7 +118,21 @@ class MaterialRequestWorkOrderValidationIntegrationTest extends PostgresIntegrat
     @Test
     void acceptsOpenWorkOrderAssignedToRecipient() throws Exception {
         UUID workOrderId = createAssignedWorkOrder(orgUnitId, recipientUserId);
-        submit("CUSTOMER_WORK_ORDER", workOrderId, orgUnitId).andExpect(status().isCreated());
+        MvcResult created = submit("CUSTOMER_WORK_ORDER", workOrderId, orgUnitId)
+                .andExpect(status().isCreated())
+                .andReturn();
+        var body = objectMapper.readTree(created.getResponse().getContentAsString());
+        assertThat(body.get("request").get("itemSummary").asText()).contains("PART-WOM").contains("Gasket");
+        assertThat(body.get("request").get("workOrderNumber").asText()).matches("WO-\\d{4}-\\d{5}");
+
+        MvcResult listed = mockMvc.perform(get("/api/v1/inventory/material-requests")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "wom-recipient"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        var rows = objectMapper.readTree(listed.getResponse().getContentAsString()).get("content");
+        assertThat(rows.get(0).get("itemSummary").asText()).contains("PART-WOM · Gasket");
+        assertThat(rows.get(0).get("workOrderNumber").asText()).matches("WO-\\d{4}-\\d{5}");
     }
 
     @Test

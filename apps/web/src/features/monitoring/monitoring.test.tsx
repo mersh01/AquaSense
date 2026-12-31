@@ -103,6 +103,9 @@ describe("operator workspace", () => {
 
   it("requests later audit pages from the API and resets pagination when filtering", async () => {
     const request = show(<Audit />, [Permission.auditLogRead], (path) => {
+      if (path.includes("filter-options")) {
+        return Response.json({ actions: ["EVENT_0", "X"], resourceTypes: ["TEST"] });
+      }
       const page = path.includes("page=1") ? 1 : 0;
       return Response.json({ totalElements: 21, totalPages: 2, page, size: 20,
         content: [{ id: "id", action: `EVENT_${page}`, resourceType: "TEST", newValues: { enabled: true } }] });
@@ -112,8 +115,26 @@ describe("operator workspace", () => {
     await user.click(await screen.findByText("EVENT_1"));
     expect(screen.getByRole("dialog")).toHaveTextContent("enabled");
     await user.click(screen.getByLabelText("Close drawer"));
-    await user.type(screen.getByLabelText("Action"), "X");
-    await waitFor(() => expect(request.mock.calls.at(-1)?.[0]).toMatch(/page=0.*action=X/));
+    await user.click(screen.getByLabelText("Action"));
+    await user.click(await screen.findByRole("button", { name: "X" }));
+    await waitFor(() => expect(request.mock.calls.some(([path]) => String(path).includes("page=0") && String(path).includes("action=X"))).toBe(true));
     expect(await screen.findByText("EVENT_0")).toBeInTheDocument();
+  });
+
+  it("generates an alert dedupe key instead of asking for one", async () => {
+    const request = show(<Alerts />, [Permission.alertRead, Permission.alertCreate], () =>
+      Response.json({ content: [], totalElements: 0, totalPages: 0, id: "a1" }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Raise Alert" }));
+    expect(screen.queryByLabelText("Dedupe Key (optional)")).toBeNull();
+    await user.type(screen.getByLabelText("Title"), "North leak");
+    await user.click(screen.getAllByRole("button", { name: "Raise Alert" }).at(-1)!);
+    await waitFor(() => expect(request.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+    const posted = request.mock.calls.find(([, init]) => init?.method === "POST")![1];
+    expect(JSON.parse(String(posted.body))).toMatchObject({
+      alertType: "POTENTIAL_LEAK",
+      title: "North leak",
+      dedupeKey: "potential_leak:north-leak",
+    });
   });
 });
