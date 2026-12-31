@@ -53,7 +53,7 @@ export async function listConnections(
   tenantId: string,
   page = 0,
   size = 20,
-  options?: { status?: string; customerId?: string; organizationUnitId?: string },
+  options?: { status?: string; customerId?: string; organizationUnitId?: string; q?: string },
 ): Promise<PagedConnections> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   if (options?.status) {
@@ -64,6 +64,9 @@ export async function listConnections(
   }
   if (options?.organizationUnitId) {
     params.set("organizationUnitId", options.organizationUnitId);
+  }
+  if (options?.q?.trim()) {
+    params.set("q", options.q.trim());
   }
   const response = await tenantFetch(tenantId, `service-connections?${params.toString()}`);
   if (!response.ok) {

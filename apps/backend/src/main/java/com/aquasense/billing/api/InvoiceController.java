@@ -93,11 +93,13 @@ public class InvoiceController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) UUID billingPeriodId,
-            @RequestParam(required = false) UUID customerId) {
+            @RequestParam(required = false) UUID customerId,
+            @RequestParam(required = false) String q) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<BillingInvoiceQueryService.InvoiceListSummary> result = queryService.list(
                 billingPeriodId,
                 customerId,
+                q,
                 PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
         return PagedInvoiceResponse.from(result);
     }

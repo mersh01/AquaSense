@@ -65,9 +65,11 @@ function setup(onSubmit?: (body: unknown) => void) {
 it("requires a work order when purpose is customer work order", async () => {
   setup();
   const user = userEvent.setup();
-  await user.selectOptions(await screen.findByLabelText("Issue from store"), "store");
+  await user.click(await screen.findByLabelText("Issue from store"));
+  await user.click(await screen.findByRole("button", { name: "WH · Main" }));
   await user.selectOptions(screen.getByLabelText("Purpose"), "CUSTOMER_WORK_ORDER");
-  await user.selectOptions(screen.getByLabelText("Item"), "part");
+  await user.click(screen.getByLabelText("Item"));
+  await user.click(await screen.findByRole("button", { name: "V1 · Valve" }));
   await user.type(screen.getByLabelText("Quantity"), "1");
   await user.click(screen.getByRole("button", { name: "Submit request" }));
   expect(await screen.findByText("Choose a work order.")).toBeInTheDocument();
@@ -77,11 +79,13 @@ it("submits the selected open work order id", async () => {
   const submitted = vi.fn();
   setup(submitted);
   const user = userEvent.setup();
-  await user.selectOptions(await screen.findByLabelText("Issue from store"), "store");
+  await user.click(await screen.findByLabelText("Issue from store"));
+  await user.click(await screen.findByRole("button", { name: "WH · Main" }));
   await user.selectOptions(screen.getByLabelText("Purpose"), "CUSTOMER_WORK_ORDER");
   await user.click(await screen.findByLabelText("Work order"));
   await user.click(await screen.findByRole("button", { name: "WO-2026-00001 · LEAK · 12 West St ASSIGNED" }));
-  await user.selectOptions(screen.getByLabelText("Item"), "part");
+  await user.click(screen.getByLabelText("Item"));
+  await user.click(await screen.findByRole("button", { name: "V1 · Valve" }));
   await user.type(screen.getByLabelText("Quantity"), "1");
   await user.click(screen.getByRole("button", { name: "Submit request" }));
   await waitFor(() => expect(submitted).toHaveBeenCalled());

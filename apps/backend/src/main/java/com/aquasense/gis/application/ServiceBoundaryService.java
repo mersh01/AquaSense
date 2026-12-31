@@ -42,12 +42,17 @@ public class ServiceBoundaryService {
 
     @Transactional(readOnly = true)
     public Page<ServiceBoundaryEntity> search(UUID organizationUnitId, Pageable pageable) {
+        return search(organizationUnitId, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ServiceBoundaryEntity> search(UUID organizationUnitId, String q, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
         UUID userId = gisAccessContext.requireUserId(tenantId);
         if (organizationUnitId != null) {
             assertOrgReadable(userId, tenantId, organizationUnitId);
         }
-        return serviceBoundaryRepository.search(tenantId, organizationUnitId, pageable);
+        return serviceBoundaryRepository.search(tenantId, organizationUnitId, q, pageable);
     }
 
     @Transactional(readOnly = true)

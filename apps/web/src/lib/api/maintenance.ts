@@ -123,8 +123,12 @@ export async function listWorkOrders(
   tenantId: string,
   page = 0,
   size = 20,
+  q?: string,
 ): Promise<Paged<WorkOrder>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (q?.trim()) {
+    params.set("q", q.trim());
+  }
   const response = await tenantFetch(tenantId, `maintenance/work-orders?${params.toString()}`);
   if (!response.ok) {
     throw new Error(`Failed to load work orders (${response.status})`);

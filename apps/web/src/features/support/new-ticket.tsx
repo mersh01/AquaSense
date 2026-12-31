@@ -24,8 +24,11 @@ export function NewTicket({ tenantId, onCreated, onClose }: {
   const { can } = useTenantPermissions(tenantId);
   const client = useQueryClient();
   const [search, setSearch] = useState("");
+  const [connectionSearch, setConnectionSearch] = useState("");
   const [customer, setCustomer] = useState<string | null>(null);
+  const [customerOption, setCustomerOption] = useState<{ value: string; label: string } | null>(null);
   const [connection, setConnection] = useState<string | null>(null);
+  const [connectionOption, setConnectionOption] = useState<{ value: string; label: string; description?: string } | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
   const customers = useQuery({
     queryKey: ["support-customers", tenantId, search],
@@ -33,8 +36,8 @@ export function NewTicket({ tenantId, onCreated, onClose }: {
     enabled: can(Permission.customerRead),
   });
   const connections = useQuery({
-    queryKey: ["support-connections", tenantId, customer],
-    queryFn: () => listConnections(tenantId, 0, 50, { customerId: customer! }),
+    queryKey: ["support-connections", tenantId, customer, connectionSearch],
+    queryFn: () => listConnections(tenantId, 0, 50, { customerId: customer!, q: connectionSearch }),
     enabled: Boolean(customer) && can(Permission.connectionRead),
   });
   const units = useQuery({
@@ -44,8 +47,13 @@ export function NewTicket({ tenantId, onCreated, onClose }: {
   });
   function changeCustomer(id: string | null) {
     setCustomer(id);
+    setCustomerOption(id ? (customers.data?.content ?? [])
+      .filter((c) => c.id === id)
+      .map((c) => ({ value: c.id, label: `${c.customerNumber} · ${c.fullName}` }))[0] ?? customerOption : null);
     setConnection(null);
+    setConnectionOption(null);
     setUnit(null);
+    setConnectionSearch("");
   }
   const create = useMutation({
     mutationFn: (values: z.infer<typeof ticketSchema>) => {
@@ -63,21 +71,25 @@ export function NewTicket({ tenantId, onCreated, onClose }: {
   const canSelect = can(Permission.customerRead) && (can(Permission.connectionRead) || can(Permission.organizationRead));
   const form = (
     <div className="space-y-4">
-      <ErrorAlert message={customers.error?.message} />
-      <input type="search" aria-label="Find customers" placeholder="Find customers by name or number"
-        className="control w-full" value={search} disabled={create.isPending}
-        onChange={(e) => { changeCustomer(null); setSearch(e.target.value); }} />
       <SearchableSelect value={customer} onChange={changeCustomer} disabled={create.isPending}
-        placeholder={customers.isLoading ? "Loading customers…" : "Choose customer"}
+        placeholder="Choose customer" searchPlaceholder="Find customers by name or number"
+        onSearch={setSearch} loading={customers.isFetching} error={customers.error?.message}
+        selectedOption={customerOption} emptyMessage="No customers match"
         options={(customers.data?.content ?? []).map((c) => ({ value: c.id, label: `${c.customerNumber} · ${c.fullName}` }))} />
       {customer && can(Permission.connectionRead) && (
-        <>
-          <ErrorAlert message={connections.error?.message} />
-          <SearchableSelect value={connection} disabled={create.isPending} placeholder="Choose connection"
-            onChange={(id) => { setConnection(id); setUnit(null); }}
-            options={(connections.data?.content ?? []).filter((c) => c.customerId === customer)
-              .map((c) => ({ value: c.id, label: c.connectionNumber, description: c.serviceAddress ?? undefined }))} />
-        </>
+        <SearchableSelect value={connection} disabled={create.isPending} placeholder="Choose connection"
+          searchPlaceholder="Search connections"
+          onSearch={setConnectionSearch} loading={connections.isFetching} error={connections.error?.message}
+          selectedOption={connectionOption} emptyMessage="No connections match"
+          onChange={(id) => {
+            setConnection(id);
+            setConnectionOption(id ? (connections.data?.content ?? [])
+              .filter((c) => c.id === id)
+              .map((c) => ({ value: c.id, label: c.connectionNumber, description: c.serviceAddress ?? undefined }))[0] ?? connectionOption : null);
+            setUnit(null);
+          }}
+          options={(connections.data?.content ?? []).filter((c) => c.customerId === customer)
+            .map((c) => ({ value: c.id, label: c.connectionNumber, description: c.serviceAddress ?? undefined }))} />
       )}
       {customer && !connection && can(Permission.organizationRead) && (
         <>

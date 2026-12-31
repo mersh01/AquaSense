@@ -17,6 +17,20 @@ public interface DeviceRepository extends JpaRepository<DeviceEntity, UUID> {
 
     Page<DeviceEntity> findByTenantId(UUID tenantId, Pageable pageable);
 
+    @Query(
+            """
+            SELECT d FROM DeviceEntity d
+            WHERE d.tenantId = :tenantId
+            AND (
+              :q IS NULL OR :q = ''
+              OR LOWER(d.serialNumber) LIKE LOWER(CONCAT('%', :q, '%'))
+              OR LOWER(d.externalDeviceId) LIKE LOWER(CONCAT('%', :q, '%'))
+              OR LOWER(d.status) LIKE LOWER(CONCAT('%', :q, '%'))
+            )
+            """)
+    Page<DeviceEntity> search(
+            @Param("tenantId") UUID tenantId, @Param("q") String q, Pageable pageable);
+
     Optional<DeviceEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -3,7 +3,7 @@ import {
 } from "@/components/shared";
 import {
   approveStockCountLine, createStockCountSession, currentReviewerId, getStockCountSession, invalidateInventoryQueries,
-  listStockCountSessions, rejectStockCountLine, submitStockCountSession, upsertStockCountLine, type StockCountSession,
+  listInventoryItems, listStockCountSessions, listStockLocations, rejectStockCountLine, submitStockCountSession, upsertStockCountLine, type StockCountSession,
 } from "@/lib/api/inventory";
 import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +25,13 @@ export function StockCounts(props: CountProps) {
   const client = useQueryClient();
   const [page, setPage] = useState(0);
   const [session, setSession] = useState("");
+  const [locationSearch, setLocationSearch] = useState("");
+  const locationQuery = useQuery({
+    queryKey: ["inventory-options", tenantId, "count-locations", locationSearch],
+    queryFn: () => listStockLocations(tenantId, 0, 50, locationSearch),
+    enabled: manage,
+  });
+  const locationRows = locationQuery.data?.content.filter((location) => location.status === "ACTIVE") ?? locations;
   const sessions = useQuery({
     queryKey: ["inventory", tenantId, "counts", page],
     queryFn: () => listStockCountSessions(tenantId, page),
@@ -49,11 +56,13 @@ export function StockCounts(props: CountProps) {
         <CountSession key={session} {...props} id={session} close={() => setSession("")} />
       ) : (
         <>
-          {manage && locations.length > 0 && (
+          {manage && (locationRows.length > 0 || locationSearch) && (
             <DynamicForm schema={startSchema} busy={start.isPending} error={start.error?.message} submitLabel="Start count session"
               onSubmit={({ countLocation }) => start.mutate(countLocation)} fields={[
-                { name: "countLocation", type: "select", label: "Count location",
-                  options: locations.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })) },
+                { name: "countLocation", type: "searchable-select", label: "Count location",
+                  placeholder: "Choose a location", onSearch: setLocationSearch, loading: locationQuery.isFetching,
+                  emptyMessage: "No locations match",
+                  options: locationRows.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })) },
               ]} />
           )}
           {sessions.error ? <ErrorAlert message={sessions.error.message} onRetry={() => void sessions.refetch()} /> : (
@@ -78,6 +87,13 @@ function CountSession({ tenantId, id, approve, manage, items, filter, close }: C
 }) {
   const client = useQueryClient();
   const [decision, setDecision] = useState<{ line: string; action: "approve" | "reject" } | null>(null);
+  const [itemSearch, setItemSearch] = useState(filter);
+  const itemQuery = useQuery({
+    queryKey: ["inventory-options", tenantId, "count-items", itemSearch],
+    queryFn: () => listInventoryItems(tenantId, 0, 50, itemSearch),
+    enabled: manage,
+  });
+  const itemRows = itemQuery.data?.content.filter((item) => item.status === "ACTIVE") ?? items;
   const detail = useQuery({
     queryKey: ["inventory", tenantId, "count", id],
     queryFn: () => getStockCountSession(tenantId, id),
@@ -115,7 +131,9 @@ function CountSession({ tenantId, id, approve, manage, items, filter, close }: C
               <DynamicForm key={filter} schema={lineSchema} busy={save.isPending} submitLabel="Save line"
                 onSubmit={({ countItem, countedQuantity }) => save.mutate(() => upsertStockCountLine(tenantId, id, countItem, countedQuantity))}
                 fields={[
-                  { name: "countItem", label: "Count item", type: "select", options: items.filter((i) => !i.tracksSerial)
+                  { name: "countItem", label: "Count item", type: "searchable-select", placeholder: "Choose an item",
+                    onSearch: setItemSearch, loading: itemQuery.isFetching, emptyMessage: "No items match",
+                    options: itemRows.filter((i) => !i.tracksSerial)
                     .map((i) => ({ value: i.id, label: `${i.itemCode} · ${i.name}` })) },
                   { name: "countedQuantity", label: "Counted quantity", type: "text" },
                 ]} />

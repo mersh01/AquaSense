@@ -166,6 +166,10 @@ export async function listStockLocations(
   return tenantRequest<Paged<StockLocation>>(tenantId, `inventory/locations?${params.toString()}`);
 }
 
+export async function getStockLocation(tenantId: string, locationId: string): Promise<StockLocation> {
+  return tenantRequest<StockLocation>(tenantId, `inventory/locations/${locationId}`);
+}
+
 export async function updateStockLocation(
   tenantId: string,
   locationId: string,

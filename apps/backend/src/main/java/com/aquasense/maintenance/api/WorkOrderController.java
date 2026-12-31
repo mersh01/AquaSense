@@ -60,10 +60,11 @@ public class WorkOrderController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) UUID assignedTo,
-            @RequestParam(required = false) UUID organizationUnitId) {
+            @RequestParam(required = false) UUID organizationUnitId,
+            @RequestParam(required = false) String q) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<WorkOrderEntity> result = workOrderManagementService.search(
-                status, assignedTo, organizationUnitId, PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
+                status, assignedTo, organizationUnitId, q, PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
         return PagedWorkOrdersResponse.from(workOrderViewService.views(result));
     }
 

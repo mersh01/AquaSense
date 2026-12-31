@@ -24,6 +24,11 @@ export type DynamicFieldConfig<TName extends string = string> = {
   placeholder?: string;
   description?: string;
   options?: SelectOption[];
+  onSearch?: (query: string) => void;
+  loading?: boolean;
+  error?: string | null;
+  emptyMessage?: string;
+  selectedOption?: SelectOption | null;
   step?: string;
   min?: number;
   max?: number;
@@ -157,6 +162,11 @@ export function DynamicForm<TValues extends FieldValues>({
                         onChange={(val) => ctrl.onChange(val ?? "")}
                         placeholder={field.placeholder}
                         disabled={field.disabled || submitting}
+                        onSearch={field.onSearch}
+                        loading={field.loading}
+                        error={field.error}
+                        emptyMessage={field.emptyMessage}
+                        selectedOption={field.selectedOption}
                       />
                     )}
                   />

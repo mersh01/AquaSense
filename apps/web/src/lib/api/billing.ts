@@ -178,10 +178,11 @@ export function getChargePreview(
 
 export function listInvoices(
   tenantId: string,
-  options?: { page?: number; size?: number; billingPeriodId?: string; customerId?: string },
+  options?: { page?: number; size?: number; billingPeriodId?: string; customerId?: string; q?: string },
 ) {
   const params = pageParams(options);
   if (options?.billingPeriodId) params.set("billingPeriodId", options.billingPeriodId);
+  if (options?.q?.trim()) params.set("q", options.q.trim());
   return financialRequest<PagedInvoices>(tenantId, `billing/invoices?${params}`);
 }
 

@@ -29,6 +29,8 @@ function finished(status: string) {
 
 export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRead, canReadTariffs, canReadConnections }: Props) {
   const [connection, setConnection] = useState("");
+  const [connectionSearch, setConnectionSearch] = useState("");
+  const [connectionOption, setConnectionOption] = useState<{ value: string; label: string; description?: string } | null>(null);
   const [tariffId, setTariffId] = useState("");
   const [page, setPage] = useState(0);
   const [showPreview, setShowPreview] = useState(false);
@@ -71,8 +73,8 @@ export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRea
     }
   }, [client, progress.data, tenantId]);
   const connections = useQuery({
-    queryKey: ["connections", tenantId, "issuance-picker"],
-    queryFn: () => listConnections(tenantId, 0, 100, { status: "ACTIVE" }),
+    queryKey: ["connections", tenantId, "issuance-picker", connectionSearch],
+    queryFn: () => listConnections(tenantId, 0, 50, { status: "ACTIVE", q: connectionSearch }),
     enabled: canReadConnections,
   });
   const current = progress.data ?? job;
@@ -80,6 +82,11 @@ export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRea
   const description = `${period.name} · ${plan?.code ?? tariffPlanId}`;
   const setConnectionId = (id: string) => {
     setConnection(id);
+    setConnectionOption(id ? (connections.data?.content ?? [])
+      .filter((item) => item.id === id)
+      .map((item) => ({
+        value: item.id, label: item.connectionNumber, description: item.serviceAddress ?? item.status,
+      }))[0] ?? connectionOption : null);
     setShowPreview(false);
     setIssuedId("");
   };
@@ -105,6 +112,9 @@ export function Issuance({ tenantId, period, plans, canPreview, canIssue, canRea
           <span>Service connection</span>
           {canReadConnections ? (
             <SearchableSelect value={serviceConnectionId || null} placeholder="Select a connection"
+              searchPlaceholder="Search connections"
+              onSearch={setConnectionSearch} loading={connections.isFetching} error={connections.error?.message}
+              selectedOption={connectionOption} emptyMessage="No connections match"
               options={(connections.data?.content ?? []).map((item) => ({
                 value: item.id, label: item.connectionNumber, description: item.serviceAddress ?? item.status,
               }))}

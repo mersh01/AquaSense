@@ -48,7 +48,7 @@ public class ServiceConnectionQueryService implements ServiceConnectionQueryApi 
     @Transactional(readOnly = true)
     public Page<ServiceConnectionRef> listConnections(UUID tenantId, Pageable pageable, String status) {
         return connectionRepository
-                .search(tenantId, status, null, null, pageable)
+                .search(tenantId, status, null, null, null, pageable)
                 .map(e -> new ServiceConnectionRef(
                         e.getId(),
                         e.getCustomerId(),
@@ -61,7 +61,7 @@ public class ServiceConnectionQueryService implements ServiceConnectionQueryApi 
     @Transactional(readOnly = true)
     public List<CustomerConnectionRef> listConnectionsForCustomer(UUID tenantId, UUID customerId) {
         return connectionRepository
-                .search(tenantId, null, customerId, null, PageRequest.of(0, 200, Sort.by("createdAt").ascending()))
+                .search(tenantId, null, customerId, null, null, PageRequest.of(0, 200, Sort.by("createdAt").ascending()))
                 .getContent()
                 .stream()
                 .map(e -> new CustomerConnectionRef(

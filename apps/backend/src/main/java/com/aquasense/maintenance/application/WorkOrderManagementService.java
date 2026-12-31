@@ -73,6 +73,12 @@ public class WorkOrderManagementService {
     @Transactional(readOnly = true)
     public Page<WorkOrderEntity> search(
             String status, UUID assignedTo, UUID organizationUnitId, Pageable pageable) {
+        return search(status, assignedTo, organizationUnitId, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<WorkOrderEntity> search(
+            String status, UUID assignedTo, UUID organizationUnitId, String q, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
         if (organizationUnitId != null) {
             assertOrgReadable(tenantId, organizationUnitId);
@@ -89,10 +95,10 @@ public class WorkOrderManagementService {
             if (units.isEmpty()) {
                 return Page.empty(pageable);
             }
-            return workOrderRepository.assignedOrders(tenantId, userId, units, status, pageable)
+            return workOrderRepository.assignedOrdersMatching(tenantId, userId, units, status, q, pageable)
                     .map(WorkOrderRepository.Assignment::getWorkOrder);
         }
-        return workOrderRepository.search(tenantId, status, assignedTo, organizationUnitId, pageable);
+        return workOrderRepository.search(tenantId, status, assignedTo, organizationUnitId, q, pageable);
     }
 
     @Transactional(readOnly = true)

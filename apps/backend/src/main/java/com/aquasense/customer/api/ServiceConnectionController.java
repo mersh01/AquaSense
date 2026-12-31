@@ -59,12 +59,14 @@ public class ServiceConnectionController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) UUID customerId,
-            @RequestParam(required = false) UUID organizationUnitId) {
+            @RequestParam(required = false) UUID organizationUnitId,
+            @RequestParam(required = false) String q) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<ServiceConnectionEntity> result = connectionManagementService.list(
                 status,
                 customerId,
                 organizationUnitId,
+                q,
                 PageRequest.of(page, safeSize, Sort.by("connectionNumber").ascending()));
         return PagedServiceConnectionResponse.from(result);
     }

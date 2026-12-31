@@ -20,10 +20,15 @@ public interface ServiceBoundaryRepository extends JpaRepository<ServiceBoundary
             SELECT b FROM ServiceBoundaryEntity b
             WHERE b.tenantId = :tenantId
               AND (:organizationUnitId IS NULL OR b.organizationUnitId = :organizationUnitId)
+              AND (
+                :q IS NULL OR :q = ''
+                OR LOWER(b.name) LIKE LOWER(CONCAT('%', :q, '%'))
+              )
             """)
     Page<ServiceBoundaryEntity> search(
             @Param("tenantId") UUID tenantId,
             @Param("organizationUnitId") UUID organizationUnitId,
+            @Param("q") String q,
             Pageable pageable);
 
     @Query(

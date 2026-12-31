@@ -21,7 +21,10 @@ import {
   receiveMaterialRequest,
   rejectMaterialRequest,
   returnMaterialRequest,
+  listInventoryItems,
   listSerialUnits,
+  getStockLocation,
+  listStockLocations,
   submitMaterialRequest,
   currentReviewerId,
   type InventoryItem,
@@ -38,7 +41,7 @@ import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMemo, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { stockQuantity } from "./stock-quantity";
 
@@ -142,7 +145,36 @@ function MaterialRequestSubmitForm({
   const purpose = useWatch({ control, name: "purpose" });
   const workOrderId = useWatch({ control, name: "workOrderId" });
   const serialItemId = useWatch({ control, name: "serialInventoryItemId" });
-  const organizationUnitId = locations.find((location) => location.id === storeId)?.organizationUnitId;
+  const [storeSearch, setStoreSearch] = useState("");
+  const [itemSearch, setItemSearch] = useState("");
+  const [serialItemSearch, setSerialItemSearch] = useState("");
+  const [serialSearch, setSerialSearch] = useState("");
+  const [selectedStore, setSelectedStore] = useState<StockLocation | null>(null);
+  const stores = useQuery({
+    queryKey: ["inventory", tenantId, "request-stores", storeSearch],
+    queryFn: () => listStockLocations(tenantId, 0, 50, storeSearch),
+  });
+  const qtyItems = useQuery({
+    queryKey: ["inventory", tenantId, "request-qty-items", itemSearch],
+    queryFn: () => listInventoryItems(tenantId, 0, 50, itemSearch),
+  });
+  const serialItems = useQuery({
+    queryKey: ["inventory", tenantId, "request-serial-items", serialItemSearch],
+    queryFn: () => listInventoryItems(tenantId, 0, 50, serialItemSearch),
+  });
+  const searchedStores = (stores.data?.content ?? []).filter((location) => location.status === "ACTIVE");
+  const storeChoices = searchedStores.length || storeSearch
+    ? searchedStores.map((location) => ({ value: location.id, label: `${location.code} · ${location.name}` }))
+    : siteOptions;
+  const qtyChoices = (qtyItems.data?.content ?? [])
+    .filter((item) => item.status === "ACTIVE" && !item.tracksSerial)
+    .map((item) => ({ value: item.id, label: `${item.itemCode} · ${item.name}` }));
+  const serialItemChoices = (serialItems.data?.content ?? [])
+    .filter((item) => item.status === "ACTIVE" && item.tracksSerial)
+    .map((item) => ({ value: item.id, label: `${item.itemCode} · ${item.name}` }));
+  const organizationUnitId = selectedStore?.organizationUnitId
+    ?? locations.find((location) => location.id === storeId)?.organizationUnitId
+    ?? searchedStores.find((location) => location.id === storeId)?.organizationUnitId;
   const openWorkOrders = useQuery({
     queryKey: ["inventory", tenantId, "open-work-orders", organizationUnitId],
     queryFn: () => listOpenAssignedWorkOrders(tenantId, organizationUnitId),
@@ -154,9 +186,10 @@ function MaterialRequestSubmitForm({
     description: order.status,
   }));
   const serials = useQuery({
-    queryKey: ["inventory", tenantId, "serials-at-store", storeId, serialItemId],
+    queryKey: ["inventory", tenantId, "serials-at-store", storeId, serialItemId, serialSearch],
     queryFn: () =>
       listSerialUnits(tenantId, 0, 50, {
+        q: serialSearch,
         stockLocationId: storeId,
         inventoryItemId: serialItemId,
         status: "IN_STOCK",
@@ -180,14 +213,30 @@ function MaterialRequestSubmitForm({
       </p>
       <label className="sm:col-span-2">
         <span className={labelClass}>Issue from store</span>
-        <select className={fieldClass} {...register("sourceStockLocationId")}>
-          <option value="">Select…</option>
-          {siteOptions.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+        <Controller
+          control={control}
+          name="sourceStockLocationId"
+          render={({ field }) => (
+            <SearchableSelect
+              id="sourceStockLocationId"
+              options={storeChoices}
+              value={field.value || null}
+              onChange={(value) => {
+                field.onChange(value ?? "");
+                const match = searchedStores.find((location) => location.id === value)
+                  ?? locations.find((location) => location.id === value)
+                  ?? null;
+                setSelectedStore(match);
+              }}
+              placeholder="Select a store"
+              searchPlaceholder="Search stores"
+              onSearch={setStoreSearch}
+              loading={stores.isFetching && storeChoices.length === 0}
+              error={stores.isError && storeChoices.length === 0 ? stores.error.message : null}
+              emptyMessage="No stores match"
+            />
+          )}
+        />
         {errors.sourceStockLocationId ? (
           <p className="text-sm text-red-700">{errors.sourceStockLocationId.message}</p>
         ) : null}
@@ -227,14 +276,24 @@ function MaterialRequestSubmitForm({
       <p className="sm:col-span-2 text-sm font-medium text-slate-800">Quantity line (optional)</p>
       <label>
         <span className={labelClass}>Item</span>
-        <select className={fieldClass} {...register("inventoryItemId")}>
-          <option value="">None</option>
-          {qtyItemOptions.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+        <Controller
+          control={control}
+          name="inventoryItemId"
+          render={({ field }) => (
+            <SearchableSelect
+              id="inventoryItemId"
+              options={qtyChoices.length || itemSearch ? qtyChoices : qtyItemOptions}
+              value={field.value || null}
+              onChange={(value) => field.onChange(value ?? "")}
+              placeholder="None"
+              searchPlaceholder="Search items"
+              onSearch={setItemSearch}
+              loading={qtyItems.isFetching && (qtyChoices.length === 0 && qtyItemOptions.length === 0)}
+              error={qtyItems.isError && qtyItemOptions.length === 0 ? qtyItems.error.message : null}
+              emptyMessage="No items match"
+            />
+          )}
+        />
         {errors.inventoryItemId ? (
           <p className="text-sm text-red-700">{errors.inventoryItemId.message}</p>
         ) : null}
@@ -249,28 +308,52 @@ function MaterialRequestSubmitForm({
       <p className="sm:col-span-2 text-sm font-medium text-slate-800">Serial meter line (optional)</p>
       <label>
         <span className={labelClass}>Serial-tracked item</span>
-        <select className={fieldClass} {...register("serialInventoryItemId")}>
-          <option value="">None</option>
-          {serialItemOptions.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+        <Controller
+          control={control}
+          name="serialInventoryItemId"
+          render={({ field }) => (
+            <SearchableSelect
+              id="serialInventoryItemId"
+              options={serialItemChoices.length || serialItemSearch ? serialItemChoices : serialItemOptions}
+              value={field.value || null}
+              onChange={(value) => {
+                field.onChange(value ?? "");
+                setValue("serialUnitId", "");
+              }}
+              placeholder="None"
+              searchPlaceholder="Search serial items"
+              onSearch={setSerialItemSearch}
+              loading={serialItems.isFetching && serialItemOptions.length === 0}
+              error={serialItems.isError && serialItemOptions.length === 0 ? serialItems.error.message : null}
+              emptyMessage="No serial items match"
+            />
+          )}
+        />
         {errors.serialInventoryItemId ? (
           <p className="text-sm text-red-700">{errors.serialInventoryItemId.message}</p>
         ) : null}
       </label>
       <label>
         <span className={labelClass}>Serial unit at store</span>
-        <select className={fieldClass} disabled={!serialItemId || !storeId} {...register("serialUnitId")}>
-          <option value="">Select…</option>
-          {serialOptions.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+        <Controller
+          control={control}
+          name="serialUnitId"
+          render={({ field }) => (
+            <SearchableSelect
+              id="serialUnitId"
+              options={serialOptions}
+              value={field.value || null}
+              onChange={(value) => field.onChange(value ?? "")}
+              placeholder="Select a serial unit"
+              searchPlaceholder="Search serials"
+              disabled={!serialItemId || !storeId}
+              onSearch={setSerialSearch}
+              loading={serials.isFetching}
+              error={serials.error?.message}
+              emptyMessage="No serials match"
+            />
+          )}
+        />
         {serials.isFetching ? <p className="text-xs text-slate-500">Loading serials…</p> : null}
         {errors.serialUnitId ? <p className="text-sm text-red-700">{errors.serialUnitId.message}</p> : null}
       </label>
@@ -689,7 +772,8 @@ export function MaterialRequests({
 
   const submit = useMutation({
     mutationFn: async (values: SubmitValues) => {
-      const location = locations.find((loc) => loc.id === values.sourceStockLocationId);
+      const location = locations.find((loc) => loc.id === values.sourceStockLocationId)
+        ?? await getStockLocation(tenantId, values.sourceStockLocationId);
       if (!location) throw new Error("Unknown store location.");
       if (!currentUser.data) throw new Error("Your user profile is not loaded yet.");
       const workOrderId = values.workOrderId?.trim();

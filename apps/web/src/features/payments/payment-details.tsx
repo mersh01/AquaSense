@@ -8,7 +8,8 @@ import { getCustomer } from "@/lib/api/customers";
 import { allocatePayment, getPayment, reconcilePayment, type PaymentDetail } from "@/lib/api/payments";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { Refunds } from "./refunds";
@@ -74,16 +75,15 @@ type Props = { tenantId: string; payment: PaymentDetail };
 
 function Allocate({ tenantId, payment, canReadInvoices }: Props & { canReadInvoices: boolean }) {
   const action = useFinancialAction(tenantId);
-  const query = useInfiniteQuery({
-    queryKey: ["finance", tenantId, "customer-invoices", payment.customerId],
-    queryFn: ({ pageParam }) => listInvoices(tenantId, { customerId: payment.customerId, page: pageParam, size: 50 }),
-    initialPageParam: 0,
-    getNextPageParam: ({ page, totalPages }) => page + 1 < totalPages ? page + 1 : undefined,
+  const [invoiceSearch, setInvoiceSearch] = useState("");
+  const query = useQuery({
+    queryKey: ["finance", tenantId, "customer-invoices", payment.customerId, invoiceSearch],
+    queryFn: () => listInvoices(tenantId, { customerId: payment.customerId, page: 0, size: 50, q: invoiceSearch }),
     enabled: canReadInvoices,
   });
-  const invoices = canReadInvoices ? query.data?.pages.flatMap((p) => p.content).filter((invoice) =>
+  const invoices = canReadInvoices ? (query.data?.content ?? []).filter((invoice) =>
     invoice.status === "ISSUED" && isPositive(invoice.balanceDue) && invoice.currencyCode === payment.currencyCode &&
-    !payment.allocations.some((allocation) => allocation.invoiceId === invoice.id)) ?? [] : [];
+    !payment.allocations.some((allocation) => allocation.invoiceId === invoice.id)) : [];
   const schema = z.object({
     invoiceId: z.string().trim().pipe(z.guid()),
     allocatedAmount: amountUpTo(payment.unappliedAmount),
@@ -97,12 +97,12 @@ function Allocate({ tenantId, payment, canReadInvoices }: Props & { canReadInvoi
       {action.feedback}
       <ErrorAlert message={query.error?.message} onRetry={() => void query.refetch()} />
       {query.isLoading && <LoadingState label="Loading customer invoices…" />}
-      {query.hasNextPage && <button className="control" disabled={query.isFetching}
-        onClick={() => void query.fetchNextPage()}>Load more customer invoices</button>}
       <DynamicForm key={action.revision} schema={schema} busy={action.busy || query.isLoading}
         fields={[
-          { name: "invoiceId", label: "Invoice", type: "select",
-            placeholder: !invoices.length ? "No eligible invoices loaded" : undefined,
+          { name: "invoiceId", label: "Invoice", type: "searchable-select",
+            placeholder: !invoices.length ? "No eligible invoices loaded" : "Select an invoice",
+            onSearch: setInvoiceSearch, loading: query.isFetching, error: query.error?.message,
+            emptyMessage: "No eligible invoices match",
             options: invoices.map((invoice) => ({ value: invoice.id, label: `${invoice.invoiceNumber} · ${invoice.balanceDue} ${invoice.currencyCode} due` })) },
           { name: "allocatedAmount", label: "Allocation amount", type: "text", placeholder: payment.unappliedAmount },
         ]} submitLabel="Allocate to invoice" onSubmit={(input) => action.confirm({

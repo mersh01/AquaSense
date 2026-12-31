@@ -91,8 +91,8 @@ export function DeviceRegistry({ tenantId, can }: { tenantId: string; can: (code
         error={provision.error?.message} onCancel={() => setPending(null)} onConfirm={() => provision.mutate(pending.id)} />}
       <div className="grid items-start gap-5 xl:grid-cols-2">
         {can(Permission.deviceCreate) && <Registration tenantId={tenantId} />}
-        {can(Permission.deviceInstall) && can(Permission.connectionRead) && devices.data?.content.length ?
-          <InstallMeter key={page} tenantId={tenantId} devices={devices.data.content} /> : null}
+        {can(Permission.deviceInstall) && can(Permission.connectionRead) ?
+          <InstallMeter tenantId={tenantId} devices={devices.data?.content ?? []} /> : null}
       </div>
     </>
   );

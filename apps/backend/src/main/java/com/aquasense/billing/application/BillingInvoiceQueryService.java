@@ -40,21 +40,19 @@ public class BillingInvoiceQueryService {
 
     @Transactional(readOnly = true)
     public Page<InvoiceListSummary> list(UUID billingPeriodId, UUID customerId, Pageable pageable) {
+        return list(billingPeriodId, customerId, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<InvoiceListSummary> list(UUID billingPeriodId, UUID customerId, String q, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
         if (billingPeriodId != null && customerId != null) {
             throw new IllegalArgumentException("Specify billingPeriodId or customerId, not both");
         }
-        Page<InvoiceEntity> page;
         if (billingPeriodId != null) {
             billingPeriodManagementService.get(billingPeriodId);
-            page = invoiceRepository.findByTenantIdAndBillingPeriodIdOrderByCreatedAtDesc(
-                    tenantId, billingPeriodId, pageable);
-        } else if (customerId != null) {
-            page = invoiceRepository.findByTenantIdAndCustomerIdOrderByCreatedAtDesc(
-                    tenantId, customerId, pageable);
-        } else {
-            page = invoiceRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable);
         }
+        Page<InvoiceEntity> page = invoiceRepository.search(tenantId, billingPeriodId, customerId, q, pageable);
         if (page.isEmpty()) {
             return page.map(invoice -> new InvoiceListSummary(invoice, BigDecimal.ZERO));
         }

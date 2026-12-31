@@ -103,19 +103,17 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
   const needsChoices = operations || canManageCounts || materialAny;
   const hasAsideActions = canManageItem || canManageLocation || operations || counts || materialAny;
   const showAside = can(Permission.inventoryItemRead);
-  const [filter, setFilter] = useState("");
-  const [siteSearch, setSiteSearch] = useState("");
   const [editItem, setEditItem] = useState<InventoryItem | null>(null);
   const [editLocation, setEditLocation] = useState<StockLocation | null>(null);
   const showManageHint = showAside && (!canManageItem || !canManageLocation || !canMoveStock);
   const items = useQuery({
-    queryKey: ["inventory-options", tenantId, "items", filter],
-    queryFn: () => listInventoryItems(tenantId, 0, 100, filter),
+    queryKey: ["inventory-options", tenantId, "items"],
+    queryFn: () => listInventoryItems(tenantId, 0, 100),
     enabled: needsChoices,
   });
   const sites = useQuery({
-    queryKey: ["inventory-options", tenantId, "locations", siteSearch],
-    queryFn: () => listStockLocations(tenantId, 0, 100, siteSearch),
+    queryKey: ["inventory-options", tenantId, "locations"],
+    queryFn: () => listStockLocations(tenantId, 0, 100),
     enabled: needsChoices,
   });
   const options = {
@@ -208,26 +206,16 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
             <>
               <ErrorAlert message={items.error?.message} onRetry={() => void items.refetch()} />
               <ErrorAlert message={sites.error?.message} onRetry={() => void sites.refetch()} />
-              {(filter || (items.data?.totalElements ?? 0) > 100) && (
-                <label className="block text-sm">Find items for stock work (first 100 matches)
-                  <input className="control mt-1 w-full" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} />
-                </label>
-              )}
-              {(siteSearch || (sites.data?.totalElements ?? 0) > 100) && (
-                <label className="block text-sm">Find locations for stock work (first 100 matches)
-                  <input className="control mt-1 w-full" type="search" value={siteSearch} onChange={(e) => setSiteSearch(e.target.value)} />
-                </label>
-              )}
             </>
           )}
           {canManageItem && <ItemRegistration tenantId={tenantId} />}
           {canManageLocation && <LocationRegistration tenantId={tenantId} />}
-          {operations && <StockOperations key={JSON.stringify([filter, siteSearch])} tenantId={tenantId} {...options}
+          {operations && <StockOperations tenantId={tenantId} {...options}
             move={can(Permission.inventoryMovementManage)} serial={can(Permission.inventorySerialManage)} />}
           {counts && (
             <details className="panel space-y-3 open:[&>summary]:mb-2">
               <summary className="cursor-pointer font-semibold">Physical stock counts</summary>
-              <StockCounts tenantId={tenantId} {...options} filter={filter}
+              <StockCounts tenantId={tenantId} {...options} filter=""
                 manage={canManageCounts}
                 approve={can(Permission.inventoryStockCountApprove)} />
             </details>

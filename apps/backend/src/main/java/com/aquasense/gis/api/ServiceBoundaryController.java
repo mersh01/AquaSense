@@ -41,10 +41,11 @@ public class ServiceBoundaryController {
     PagedBoundariesResponse list(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) UUID organizationUnitId) {
+            @RequestParam(required = false) UUID organizationUnitId,
+            @RequestParam(required = false) String q) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<ServiceBoundaryEntity> result = serviceBoundaryService.search(
-                organizationUnitId, PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
+                organizationUnitId, q, PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
         return PagedBoundariesResponse.from(result);
     }
 

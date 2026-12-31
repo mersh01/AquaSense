@@ -39,6 +39,25 @@ public interface InvoiceRepository extends JpaRepository<InvoiceEntity, UUID> {
     Page<InvoiceEntity> findByTenantIdAndCustomerIdAndStatusOrderByCreatedAtDesc(
             UUID tenantId, UUID customerId, String status, Pageable pageable);
 
+    @Query(
+            """
+            SELECT i FROM InvoiceEntity i
+            WHERE i.tenantId = :tenantId
+              AND (:billingPeriodId IS NULL OR i.billingPeriodId = :billingPeriodId)
+              AND (:customerId IS NULL OR i.customerId = :customerId)
+              AND (
+                :q IS NULL OR :q = ''
+                OR LOWER(i.invoiceNumber) LIKE LOWER(CONCAT('%', :q, '%'))
+                OR LOWER(i.status) LIKE LOWER(CONCAT('%', :q, '%'))
+              )
+            """)
+    Page<InvoiceEntity> search(
+            @Param("tenantId") UUID tenantId,
+            @Param("billingPeriodId") UUID billingPeriodId,
+            @Param("customerId") UUID customerId,
+            @Param("q") String q,
+            Pageable pageable);
+
     List<InvoiceEntity> findByTenantIdAndStatus(UUID tenantId, String status);
 
     List<InvoiceEntity> findByTenantIdAndCustomerIdAndStatus(UUID tenantId, UUID customerId, String status);

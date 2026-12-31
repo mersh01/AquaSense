@@ -23,6 +23,12 @@ export type SearchableSelectProps = {
   allowClear?: boolean;
   disabled?: boolean;
   className?: string;
+  onSearch?: (query: string) => void;
+  loading?: boolean;
+  error?: string | null;
+  emptyMessage?: string;
+  selectedOption?: SelectOption | null;
+  debounceMs?: number;
 };
 
 export function SearchableSelect({
@@ -37,12 +43,21 @@ export function SearchableSelect({
   id,
   "aria-invalid": invalid,
   "aria-describedby": describedBy,
+  onSearch,
+  loading = false,
+  error = null,
+  emptyMessage = "No matches",
+  selectedOption = null,
+  debounceMs = 300,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const remembered = useRef<SelectOption | null>(null);
+  const onSearchRef = useRef(onSearch);
   const menuId = useId();
+  onSearchRef.current = onSearch;
 
   function close() {
     setOpen(false);
@@ -62,12 +77,29 @@ export function SearchableSelect({
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, [open]);
 
-  const selected = useMemo(
-    () => options.find((opt) => opt.value === value) ?? null,
-    [options, value],
-  );
+  useEffect(() => {
+    if (!onSearchRef.current) return;
+    const handle = window.setTimeout(() => onSearchRef.current?.(query), query ? debounceMs : 0);
+    return () => window.clearTimeout(handle);
+  }, [query, debounceMs, open]);
+
+  const selected = useMemo(() => {
+    const fromOptions = options.find((opt) => opt.value === value) ?? null;
+    if (fromOptions) {
+      remembered.current = fromOptions;
+      return fromOptions;
+    }
+    if (selectedOption && selectedOption.value === value) {
+      remembered.current = selectedOption;
+      return selectedOption;
+    }
+    if (value && remembered.current?.value === value) return remembered.current;
+    if (value) return { value, label: value };
+    return null;
+  }, [options, selectedOption, value]);
 
   const filtered = useMemo(() => {
+    if (onSearch) return options;
     const q = query.trim().toLowerCase();
     if (!q) return options;
     return options.filter(
@@ -76,7 +108,7 @@ export function SearchableSelect({
         (opt.description?.toLowerCase().includes(q) ?? false) ||
         opt.value.toLowerCase().includes(q),
     );
-  }, [options, query]);
+  }, [onSearch, options, query]);
 
   const canClear = allowClear && selected && !disabled;
   return (
@@ -114,7 +146,7 @@ export function SearchableSelect({
       {canClear && (
         <button type="button" aria-label={`Clear ${selected.label}`}
           className="absolute right-7 top-1 rounded p-2 text-slate-500 hover:bg-slate-100"
-          onClick={() => { onChange(null); close(); }}>
+          onClick={() => { remembered.current = null; onChange(null); close(); }}>
           <X size={14} />
         </button>
       )}
@@ -142,8 +174,12 @@ export function SearchableSelect({
             />
           </div>
           <ul className="max-h-56 overflow-y-auto py-1 text-sm">
-            {filtered.length === 0 ? (
-              <li className="px-3 py-2 text-xs text-slate-500">No matches</li>
+            {error ? (
+              <li className="px-3 py-2 text-xs text-rose-700" role="alert">{error}</li>
+            ) : loading ? (
+              <li className="px-3 py-2 text-xs text-slate-500">Loading…</li>
+            ) : filtered.length === 0 ? (
+              <li className="px-3 py-2 text-xs text-slate-500">{emptyMessage}</li>
             ) : (
               filtered.map((opt) => (
                 <li key={opt.value}>
@@ -151,6 +187,7 @@ export function SearchableSelect({
                     type="button"
                     disabled={opt.disabled}
                     onClick={() => {
+                      remembered.current = opt;
                       onChange(opt.value);
                       close();
                     }}

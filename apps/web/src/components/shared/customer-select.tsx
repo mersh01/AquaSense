@@ -35,19 +35,16 @@ export function CustomerSelect({
   return (
     <div className="space-y-1 text-sm">
       <span>{label}</span>
-      <input
-        className="control w-full"
-        type="search"
-        aria-label={`Search ${label.toLowerCase()}`}
-        placeholder="Name or number"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
       <SearchableSelect
         value={value || null}
-        disabled={disabled || customers.isLoading}
-        placeholder={customers.isLoading ? "Loading customers…" : "Select a customer"}
+        disabled={disabled}
+        placeholder="Select a customer"
+        searchPlaceholder={`Search ${label.toLowerCase()}`}
         options={options}
+        onSearch={setSearch}
+        loading={customers.isFetching}
+        error={customers.error?.message}
+        emptyMessage="No customers match"
         onChange={(id) => onChange(id ?? "")}
       />
     </div>

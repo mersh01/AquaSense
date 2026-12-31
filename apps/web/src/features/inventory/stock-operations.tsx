@@ -1,9 +1,9 @@
 import { DynamicForm, ErrorAlert, SuccessBanner, type DynamicFieldConfig } from "@/components/shared";
 import {
-  invalidateInventoryQueries, receiveSerialUnit, recordStockAdjustment, recordStockIssue, recordStockReceipt,
+  invalidateInventoryQueries, listInventoryItems, listStockLocations, receiveSerialUnit, recordStockAdjustment, recordStockIssue, recordStockReceipt,
   recordStockTransfer, type InventoryItem, type StockLocation,
 } from "@/lib/api/inventory";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
 import { stockQuantity } from "./stock-quantity";
@@ -33,9 +33,21 @@ export function StockOperations({ tenantId, items, locations, move, serial }: St
   const client = useQueryClient();
   const [selected, setSelected] = useState<Operation>("Receipt");
   const [revision, setRevision] = useState(0);
+  const [itemSearch, setItemSearch] = useState("");
+  const [locationSearch, setLocationSearch] = useState("");
+  const itemQuery = useQuery({
+    queryKey: ["inventory-options", tenantId, "stock-items", itemSearch],
+    queryFn: () => listInventoryItems(tenantId, 0, 50, itemSearch),
+  });
+  const locationQuery = useQuery({
+    queryKey: ["inventory-options", tenantId, "stock-locations", locationSearch],
+    queryFn: () => listStockLocations(tenantId, 0, 50, locationSearch),
+  });
+  const itemRows = itemQuery.data?.content.filter((item) => item.status === "ACTIVE") ?? items;
+  const locationRows = locationQuery.data?.content.filter((location) => location.status === "ACTIVE") ?? locations;
   const available = kinds.filter((kind) => kind === "Receive serial"
-    ? serial && items.some((item) => item.tracksSerial)
-    : move && items.some((item) => !item.tracksSerial) && (kind !== "Transfer" || locations.length > 1));
+    ? serial && itemRows.some((item) => item.tracksSerial)
+    : move && itemRows.some((item) => !item.tracksSerial) && (kind !== "Transfer" || locationRows.length > 1));
   const kind = available.includes(selected) ? selected : available[0];
   const save = useMutation({
     mutationFn: async (values: z.infer<typeof serialSchema> | z.infer<typeof quantitySchema>) => {
@@ -61,7 +73,7 @@ export function StockOperations({ tenantId, items, locations, move, serial }: St
       return invalidateInventoryQueries(client, tenantId);
     },
   });
-  if (!locations.length) {
+  if (!locationRows.length && !locationSearch) {
     return (
       <section className="panel space-y-2">
         <h2 className="font-semibold">Stock operations</h2>
@@ -81,18 +93,25 @@ export function StockOperations({ tenantId, items, locations, move, serial }: St
       </section>
     );
   }
-  const issueLocations = locations.filter((location) => location.locationType === "CUSTODY");
-  const operationLocations = kind === "Issue" ? issueLocations : locations.filter((location) => location.locationType !== "CUSTODY");
+  const issueLocations = locationRows.filter((location) => location.locationType === "CUSTODY");
+  const operationLocations = kind === "Issue" ? issueLocations : locationRows.filter((location) => location.locationType !== "CUSTODY");
   const sites = operationLocations.map((location) => ({ label: `${location.code} · ${location.name}`, value: location.id }));
   const base: DynamicFieldConfig<keyof typeof fields>[] = [
     { name: "inventoryItemId", label: "Item", type: "searchable-select", placeholder: "Choose item",
-      options: items.filter((i) => i.tracksSerial === (kind === "Receive serial"))
+      onSearch: setItemSearch, loading: itemQuery.isFetching,
+      emptyMessage: "No items match",
+      options: itemRows.filter((i) => i.tracksSerial === (kind === "Receive serial"))
         .map((item) => ({ label: `${item.itemCode} · ${item.name}`, value: item.id })) },
-    { name: "stockLocationId", label: kind === "Transfer" ? "From location" : "Location", type: "select", options: sites },
+    { name: "stockLocationId", label: kind === "Transfer" ? "From location" : "Location", type: "searchable-select",
+      placeholder: "Choose a stock location", onSearch: setLocationSearch, loading: locationQuery.isFetching,
+      emptyMessage: "No locations match", options: sites },
     { name: "referenceNumber", label: "Reference (optional)", type: "text" },
   ];
   const extra: DynamicFieldConfig<"destination" | "increase">[] = [];
-  if (kind === "Transfer") extra.push({ name: "destination", label: "To location", type: "select", options: sites });
+  if (kind === "Transfer") extra.push({
+    name: "destination", label: "To location", type: "searchable-select", placeholder: "Choose a stock location",
+    onSearch: setLocationSearch, loading: locationQuery.isFetching, emptyMessage: "No locations match", options: sites,
+  });
   if (kind === "Adjustment") extra.push({ name: "increase", label: "Increase on hand (uncheck to decrease)", type: "checkbox" });
   return (
     <section className="panel space-y-4">

@@ -57,7 +57,8 @@ function setup(reviewer: string, movement = false, countMode?: "open" | "legacy"
 it("preserves four decimal places through entry, display and matched submission", async () => {
   const { user, calls } = setup("maker", false, "open");
   await user.click(await screen.findByText("View count"));
-  await user.selectOptions(await screen.findByLabelText("Count item"), "part");
+  await user.click(await screen.findByLabelText("Count item"));
+  await user.click(await screen.findByRole("button", { name: "V1 · Valve" }));
   const input = screen.getByLabelText("Counted quantity");
   await user.type(input, "5.00001");
   await user.click(screen.getByText("Save line"));
@@ -120,7 +121,8 @@ it("validates stock quantities and posts decimals without converting to floating
   const { user, calls } = setup("maker", true);
   await user.click(await screen.findByText("Choose item"));
   await user.click(screen.getByText("V1 · Valve"));
-  await user.selectOptions(screen.getByLabelText("Location"), "site");
+  await user.click(screen.getByLabelText("Location"));
+  await user.click(await screen.findByRole("button", { name: "A · Main" }));
   const input = screen.getByLabelText("Quantity");
   await user.clear(input);
   await user.type(input, "0");
