@@ -127,7 +127,7 @@ Views: by customer, connection, technician, item, serial, work order, store.
 
 | Artifact | Notes |
 |----------|--------|
-| `material_requests` | Requester, recipient, purpose, work order, org unit, status |
+| `material_requests` | Requester, recipient, purpose, work order, org unit, status. `CUSTOMER_WORK_ORDER` requires an open work order in the same tenant and unit assigned to the recipient (`V095` FK). |
 | `material_request_lines` | Item; requested, approved, handed-over, received, returned, used, transferred quantities; current holder |
 | `material_custody_transfers` | Holder-to-holder transfer; pending until recipient accepts |
 | `stock_locations` | Extend: custody type, `holder_user_id` (user custody = location) |

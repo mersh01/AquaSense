@@ -1,6 +1,7 @@
 package com.aquasense.inventory.application;
 
 import com.aquasense.identity.api.TenantMembershipApi;
+import com.aquasense.inventory.api.MaterialRequestWorkOrderApi;
 import com.aquasense.inventory.infrastructure.InventoryItemEntity;
 import com.aquasense.inventory.infrastructure.InventoryItemRepository;
 import com.aquasense.inventory.infrastructure.InventorySerialUnitEntity;
@@ -42,6 +43,7 @@ public class MaterialRequestManagementService {
     private final TenantMembershipApi tenantMembershipApi;
     private final InventoryAccessContext inventoryAccessContext;
     private final MaterialGovernanceAccess materialGovernanceAccess;
+    private final MaterialRequestWorkOrderApi materialRequestWorkOrderApi;
 
     public MaterialRequestManagementService(
             MaterialRequestRepository materialRequestRepository,
@@ -55,7 +57,8 @@ public class MaterialRequestManagementService {
             StockLocationRepository stockLocationRepository,
             TenantMembershipApi tenantMembershipApi,
             InventoryAccessContext inventoryAccessContext,
-            MaterialGovernanceAccess materialGovernanceAccess) {
+            MaterialGovernanceAccess materialGovernanceAccess,
+            MaterialRequestWorkOrderApi materialRequestWorkOrderApi) {
         this.materialRequestRepository = materialRequestRepository;
         this.materialRequestLineRepository = materialRequestLineRepository;
         this.materialEventRepository = materialEventRepository;
@@ -68,6 +71,7 @@ public class MaterialRequestManagementService {
         this.tenantMembershipApi = tenantMembershipApi;
         this.inventoryAccessContext = inventoryAccessContext;
         this.materialGovernanceAccess = materialGovernanceAccess;
+        this.materialRequestWorkOrderApi = materialRequestWorkOrderApi;
     }
 
     public record SubmitLine(UUID inventoryItemId, UUID serialUnitId, BigDecimal requestedQuantity) {}
@@ -142,7 +146,13 @@ public class MaterialRequestManagementService {
             }
         }
         validateSubmit(
-                tenantId, recipientUserId, sourceStockLocationId, organizationUnitId, purpose, lines);
+                tenantId,
+                recipientUserId,
+                sourceStockLocationId,
+                organizationUnitId,
+                purpose,
+                workOrderId,
+                lines);
 
         MaterialRequestEntity request = new MaterialRequestEntity();
         request.setTenantId(tenantId);
@@ -728,6 +738,7 @@ public class MaterialRequestManagementService {
             UUID sourceStockLocationId,
             UUID organizationUnitId,
             String purpose,
+            UUID workOrderId,
             List<SubmitLine> lines) {
         if (lines == null || lines.isEmpty()) {
             throw new InvalidMaterialRequestLineException("At least one line is required");
@@ -744,8 +755,39 @@ public class MaterialRequestManagementService {
             throw new InvalidMaterialRequestStateException("Source location must belong to the request organization unit");
         }
         validatePurpose(purpose);
+        validateWorkOrder(tenantId, recipientUserId, organizationUnitId, purpose, workOrderId);
         for (SubmitLine line : lines) {
             validateSubmitLine(tenantId, sourceStockLocationId, line);
+        }
+    }
+
+    private void validateWorkOrder(
+            UUID tenantId,
+            UUID recipientUserId,
+            UUID organizationUnitId,
+            String purpose,
+            UUID workOrderId) {
+        if ("CUSTOMER_WORK_ORDER".equals(purpose) && workOrderId == null) {
+            throw new InvalidMaterialRequestWorkOrderException(
+                    "A work order is required when purpose is CUSTOMER_WORK_ORDER");
+        }
+        if (workOrderId == null) {
+            return;
+        }
+        MaterialRequestWorkOrderApi.WorkOrderMaterialRef workOrder = materialRequestWorkOrderApi
+                .findWorkOrder(tenantId, workOrderId)
+                .orElseThrow(() -> new InvalidMaterialRequestWorkOrderException(
+                        "Work order was not found in this tenant"));
+        if (!organizationUnitId.equals(workOrder.organizationUnitId())) {
+            throw new InvalidMaterialRequestWorkOrderException(
+                    "Work order must belong to the material request organization unit");
+        }
+        if ("COMPLETED".equals(workOrder.status()) || "CANCELLED".equals(workOrder.status())) {
+            throw new InvalidMaterialRequestWorkOrderException("Work order must be open");
+        }
+        if (workOrder.assignedTo() == null || !recipientUserId.equals(workOrder.assignedTo())) {
+            throw new InvalidMaterialRequestWorkOrderException(
+                    "Work order must be assigned to the material recipient");
         }
     }
 

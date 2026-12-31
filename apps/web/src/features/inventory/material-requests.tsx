@@ -82,6 +82,9 @@ const submitSchema = z
     if (serial && !serialItem) {
       ctx.addIssue({ code: "custom", message: "Choose a serial-tracked item.", path: ["serialInventoryItemId"] });
     }
+    if (values.purpose === "CUSTOMER_WORK_ORDER" && !values.workOrderId?.trim()) {
+      ctx.addIssue({ code: "custom", message: "Enter the work order ID.", path: ["workOrderId"] });
+    }
   });
 
 const rejectSchema = z.object({
@@ -131,6 +134,7 @@ function MaterialRequestSubmitForm({
     },
   });
   const storeId = useWatch({ control, name: "sourceStockLocationId" });
+  const purpose = useWatch({ control, name: "purpose" });
   const serialItemId = useWatch({ control, name: "serialInventoryItemId" });
   const serials = useQuery({
     queryKey: ["inventory", tenantId, "serials-at-store", storeId, serialItemId],
@@ -182,8 +186,13 @@ function MaterialRequestSubmitForm({
         </select>
       </label>
       <label>
-        <span className={labelClass}>Work order ID (optional)</span>
+        <span className={labelClass}>
+          {purpose === "CUSTOMER_WORK_ORDER" ? "Work order ID" : "Work order ID (optional)"}
+        </span>
         <input className={fieldClass} {...register("workOrderId")} />
+        {errors.workOrderId ? (
+          <p className="text-sm text-red-700">{errors.workOrderId.message}</p>
+        ) : null}
       </label>
       <p className="sm:col-span-2 text-sm font-medium text-slate-800">Quantity line (optional)</p>
       <label>
@@ -753,7 +762,7 @@ export function MaterialRequests({
             <HoldingsSummary holdings={holdings.data} itemLabel={itemLabel} locationLabel={locationLabel} />
           )}
         </section>
-        <section className="panel space-y-3">
+        <section id="material-requests" className="panel space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold">Material requests</h2>
             <select

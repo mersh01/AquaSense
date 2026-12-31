@@ -127,10 +127,19 @@ public class WorkOrderEvidenceService {
 
         List<WorkOrderPartUsedEntity> savedParts = new ArrayList<>();
         String reference = "WO-" + workOrderId;
-        if (partsUsed != null) {
+        if (partsUsed != null && !partsUsed.isEmpty()) {
+            if (workOrder.getAssignedTo() == null) {
+                throw new InvalidWorkOrderEvidenceException(
+                        "Parts can be issued only after the work order is assigned to a technician");
+            }
+            if (WorkOrderEntity.STATUS_COMPLETED.equals(workOrder.getStatus())
+                    || WorkOrderEntity.STATUS_CANCELLED.equals(workOrder.getStatus())) {
+                throw new InvalidWorkOrderEvidenceException("Parts cannot be issued on a closed work order");
+            }
             for (PartInput part : partsUsed) {
                 InventoryStockIssueApi.StockIssueResult issue = inventoryStockIssueApi.issueForWorkOrder(
                         workOrderId,
+                        workOrder.getAssignedTo(),
                         part.inventoryItemId(),
                         part.stockLocationId(),
                         part.quantity(),

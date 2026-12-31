@@ -81,7 +81,9 @@ export function StockOperations({ tenantId, items, locations, move, serial }: St
       </section>
     );
   }
-  const sites = locations.map((location) => ({ label: `${location.code} · ${location.name}`, value: location.id }));
+  const issueLocations = locations.filter((location) => location.locationType === "CUSTODY");
+  const operationLocations = kind === "Issue" ? issueLocations : locations.filter((location) => location.locationType !== "CUSTODY");
+  const sites = operationLocations.map((location) => ({ label: `${location.code} · ${location.name}`, value: location.id }));
   const base: DynamicFieldConfig<keyof typeof fields>[] = [
     { name: "inventoryItemId", label: "Item", type: "searchable-select", placeholder: "Choose item",
       options: items.filter((i) => i.tracksSerial === (kind === "Receive serial"))
@@ -103,6 +105,13 @@ export function StockOperations({ tenantId, items, locations, move, serial }: St
       </div>
       <ErrorAlert message={save.error?.message} />
       <SuccessBanner message={save.isSuccess ? "Stock recorded." : null} />
+      {kind === "Issue" && (
+        <p className="text-sm text-slate-600">
+          Warehouse stock is issued through an approved material request and handover.
+          {" "}Use <a className="underline" href="#material-requests">material requests</a> for store issue.
+          Issue here only records quantity leaving a custody holding.
+        </p>
+      )}
       {kind === "Receive serial" && (
         <p className="text-sm text-slate-600">
           Serial items cannot use quantity receipt. Pick the meter/part, warehouse, enter the physical serial number,

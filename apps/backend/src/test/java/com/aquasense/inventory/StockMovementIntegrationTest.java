@@ -48,6 +48,8 @@ class StockMovementIntegrationTest extends PostgresIntegrationTest {
     private ObjectMapper objectMapper;
 
     private UUID tenantId;
+    private UUID adminUserId;
+    private UUID orgUnitId;
     private UUID itemId;
     private UUID locationA;
     private UUID locationB;
@@ -58,12 +60,15 @@ class StockMovementIntegrationTest extends PostgresIntegrationTest {
                 .create("Movement Tenant", "TEN-MOV-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
                 .getId();
         var user = userIdentityService.findOrCreate("mov-admin", "mov@example.com", "Movement Admin");
+        adminUserId = user.getId();
         tenantMembershipService.grantMembership(tenantId, user.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
+        var approver = userIdentityService.findOrCreate("mov-approver", "mov-approver@example.com", "Movement Approver");
+        tenantMembershipService.grantMembership(tenantId, approver.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
 
         UUID levelId = createLevel("Utility", "UTILITY", 1, null);
-        UUID orgUnit = createUnit(levelId, null, "Stores", "STORES");
-        locationA = createLocation(orgUnit, "Store A", "LOC-A");
-        locationB = createLocation(orgUnit, "Store B", "LOC-B");
+        orgUnitId = createUnit(levelId, null, "Stores", "STORES");
+        locationA = createLocation(orgUnitId, "Store A", "LOC-A");
+        locationB = createLocation(orgUnitId, "Store B", "LOC-B");
         itemId = createItem("PART-01", "Gasket", false);
     }
 
@@ -132,6 +137,54 @@ class StockMovementIntegrationTest extends PostgresIntegrationTest {
                 .andReturn();
         JsonNode lowStockPage = objectMapper.readTree(lowStock.getResponse().getContentAsString());
         assertThat(lowStockPage.get("totalElements").asInt()).isZero();
+    }
+
+    @Test
+    void custodyIssueSucceedsForMovementManagersWithoutHolderAcceptance() throws Exception {
+        mockMvc.perform(post("/api/v1/inventory/movements/receipt")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "inventoryItemId": "%s",
+                                  "stockLocationId": "%s",
+                                  "quantity": 5
+                                }
+                                """
+                                        .formatted(itemId, locationA))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
+        UUID custodyLocationId = com.aquasense.support.InventoryCustodyTestSupport.fundCustodyFromWarehouse(
+                mockMvc,
+                objectMapper,
+                tenantId,
+                "mov-admin",
+                "mov-approver",
+                "mov-admin",
+                adminUserId,
+                orgUnitId,
+                locationA,
+                itemId,
+                3,
+                "mov-custody");
+
+        mockMvc.perform(post("/api/v1/inventory/movements/issue")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "inventoryItemId": "%s",
+                                  "stockLocationId": "%s",
+                                  "quantity": 1
+                                }
+                                """
+                                        .formatted(itemId, custodyLocationId))
+                        .with(csrf()))
+                .andExpect(status().isCreated());
     }
 
   @Test

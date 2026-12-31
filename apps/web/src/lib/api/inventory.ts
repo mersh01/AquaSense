@@ -30,6 +30,8 @@ export type StockLocation = {
   name: string;
   code: string;
   status: string;
+  locationType?: string;
+  holderUserId?: string | null;
 };
 
 export type SerialUnit = {

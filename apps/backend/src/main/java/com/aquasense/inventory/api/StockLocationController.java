@@ -90,7 +90,9 @@ public class StockLocationController {
             String code,
             String status,
             Instant createdAt,
-            Instant updatedAt) {
+            Instant updatedAt,
+            String locationType,
+            UUID holderUserId) {
 
         static StockLocationResponse from(StockLocationEntity entity) {
             return new StockLocationResponse(
@@ -100,7 +102,9 @@ public class StockLocationController {
                     entity.getCode(),
                     entity.getStatus(),
                     entity.getCreatedAt(),
-                    entity.getUpdatedAt());
+                    entity.getUpdatedAt(),
+                    entity.getLocationType(),
+                    entity.getHolderUserId());
         }
     }
 

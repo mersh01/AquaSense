@@ -58,9 +58,9 @@ export function WorkOrderDetail({ tenantId, id }: { tenantId: string; id: string
                   }))} />
                 )}
             </section>
-            <FieldEvidence tenantId={tenantId} id={id} manage={manage}
+            <FieldEvidence tenantId={tenantId} id={id} assignedTo={order.assignedTo} manage={manage}
               upload={can(Permission.fileUpload)}
-              issue={can(Permission.inventoryItemRead) && can(Permission.inventoryLocationRead) && can(Permission.inventoryMovementManage)} />
+              issue={can(Permission.inventoryItemRead) && can(Permission.inventoryMaterialRead) && can(Permission.inventoryMovementManage)} />
           </>
         )}
     </div>

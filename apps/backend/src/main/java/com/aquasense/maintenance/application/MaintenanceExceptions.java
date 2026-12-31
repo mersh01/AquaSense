@@ -75,6 +75,13 @@ class EmptyWorkOrderEvidenceException extends RuntimeException {
     }
 }
 
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidWorkOrderEvidenceException extends RuntimeException {
+    InvalidWorkOrderEvidenceException(String message) {
+        super(message);
+    }
+}
+
 @ResponseStatus(HttpStatus.NOT_FOUND)
 class PreventiveMaintenanceScheduleNotFoundException extends RuntimeException {
     PreventiveMaintenanceScheduleNotFoundException(UUID scheduleId) {

@@ -1,13 +1,19 @@
-import { AuditTimeline, ErrorAlert, FileUploader, LoadingState, SuccessBanner } from "@/components/shared";
-import { listInventoryItems, listStockLocations } from "@/lib/api/inventory";
+import { AuditTimeline, ErrorAlert, FileUploader, LoadingState, SearchableSelect, SuccessBanner } from "@/components/shared";
+import { listInventoryItems, listMaterialHoldings } from "@/lib/api/inventory";
 import { listWorkOrderEvidence, recordWorkOrderEvidence } from "@/lib/api/maintenance";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
-type Props = { tenantId: string; id: string; upload: boolean; issue: boolean };
+type Props = {
+  tenantId: string;
+  id: string;
+  assignedTo: string | null;
+  upload: boolean;
+  issue: boolean;
+};
 
 export function FieldEvidence({ manage, ...props }: Props & { manage: boolean }) {
   const { tenantId, id } = props;
@@ -48,22 +54,38 @@ const schema = z.object({
   }
 });
 
-function EvidenceForm({ tenantId, id, issue, upload }: Props) {
+function EvidenceForm({ tenantId, id, assignedTo, issue, upload }: Props) {
   const client = useQueryClient();
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadKey, setUploadKey] = useState(0);
-  const { register, handleSubmit, setValue, reset, formState: { errors } } = useForm<z.infer<typeof schema>>({
-    resolver: zodResolver(schema), defaultValues: { quantity: "1" }, shouldUnregister: true,
+  const { register, control, handleSubmit, setValue, reset, formState: { errors } } = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema), defaultValues: { quantity: "1", item: "", location: "" }, shouldUnregister: true,
   });
+  const selectedItem = useWatch({ control, name: "item" });
   const items = useQuery({
     queryKey: ["inventory-options", tenantId, "items", ""],
     queryFn: () => listInventoryItems(tenantId, 0, 100), enabled: issue,
   });
-  const locations = useQuery({
-    queryKey: ["inventory-options", tenantId, "locations", ""],
-    queryFn: () => listStockLocations(tenantId, 0, 100), enabled: issue,
+  const holdings = useQuery({
+    queryKey: ["inventory", tenantId, "material-holdings", assignedTo],
+    queryFn: () => listMaterialHoldings(tenantId, assignedTo ?? undefined),
+    enabled: issue && Boolean(assignedTo),
   });
+  const heldItems = (holdings.data?.quantityHoldings ?? []).filter((holding) => Number(holding.quantityOnHand) > 0);
+  const itemOptions = heldItems.map((holding) => {
+    const item = items.data?.content.find((row) => row.id === holding.inventoryItemId);
+    return {
+      value: holding.inventoryItemId,
+      label: item ? `${item.itemCode} · ${item.name}` : holding.inventoryItemId,
+    };
+  });
+  const locationOptions = heldItems
+    .filter((holding) => holding.inventoryItemId === selectedItem)
+    .map((holding) => ({
+      value: holding.stockLocationId,
+      label: `Held · ${holding.quantityOnHand} on hand`,
+    }));
   const save = useMutation({
     mutationFn: (v: z.infer<typeof schema>) => recordWorkOrderEvidence(tenantId, id, {
       inspectionNotes: v.inspectionNotes || undefined, installationDetails: v.installationDetails || undefined,
@@ -108,23 +130,47 @@ function EvidenceForm({ tenantId, id, issue, upload }: Props) {
         )}
         {issue && (
           <>
-            <ErrorAlert message={items.error?.message ?? locations.error?.message} />
-            <p className="sm:col-span-2">Saving a part issues stock automatically.</p>
-            <label>Part (optional)
-              <select className="control w-full" {...register("item")}>
-                <option value="">None</option>
-                {items.data?.content.filter((i) => !i.tracksSerial && i.status === "ACTIVE")
-                  .map((i) => <option key={i.id} value={i.id}>{i.itemCode} · {i.name}</option>)}
-              </select>
-            </label>
-            <label>From location
-              <select className="control w-full" {...register("location")}>
-                <option value="">None</option>
-                {locations.data?.content.filter((s) => s.status === "ACTIVE")
-                  .map((s) => <option key={s.id} value={s.id}>{s.code} · {s.name}</option>)}
-              </select>
-            </label>
-            <label>Quantity<input className="control w-full" {...register("quantity")} /></label>
+            <ErrorAlert message={items.error?.message ?? holdings.error?.message} />
+            {!assignedTo ? (
+              <p className="sm:col-span-2">Assign a technician before issuing parts from their holdings.</p>
+            ) : (
+              <>
+                <p className="sm:col-span-2">Saving a part issues stock from the assigned technician&apos;s holdings.</p>
+                <label>Part (optional)
+                  <Controller
+                    control={control}
+                    name="item"
+                    render={({ field }) => (
+                      <SearchableSelect
+                        options={itemOptions}
+                        value={field.value || null}
+                        onChange={(value) => {
+                          field.onChange(value ?? "");
+                          setValue("location", "");
+                        }}
+                        placeholder="Choose a held part"
+                      />
+                    )}
+                  />
+                </label>
+                <label>From holding
+                  <Controller
+                    control={control}
+                    name="location"
+                    render={({ field }) => (
+                      <SearchableSelect
+                        options={locationOptions}
+                        value={field.value || null}
+                        onChange={(value) => field.onChange(value ?? "")}
+                        placeholder="Choose the technician holding"
+                        disabled={!selectedItem}
+                      />
+                    )}
+                  />
+                </label>
+                <label>Quantity<input className="control w-full" {...register("quantity")} /></label>
+              </>
+            )}
           </>
         )}
       </fieldset>

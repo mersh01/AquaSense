@@ -21,6 +21,7 @@
 ## Completed (this iteration)
 
 - **Material custody:** every user, including an administrator, requests material only for themselves. Held stock can be transferred to another member; the recipient must accept before custody moves. `V093`/`V094` add transfer tables and line holder accounting. Current holders can return accepted transferred stock to store.
+- **Phase 1 broken logic:** work order evidence issues parts only from the assigned technician's holdings; warehouse Issue is removed from stock operations; `CUSTOMER_WORK_ORDER` requests require an open work order in the same tenant and unit assigned to the recipient. `V095` adds the material-request work-order foreign key.
 
 ## Completed (this iteration)
 
