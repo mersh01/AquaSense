@@ -27,13 +27,14 @@ export function WorkOrderDetail({ tenantId, id }: { tenantId: string; id: string
   const manage = can(Permission.maintenanceWorkOrderManage);
   return (
     <div className="space-y-6 break-words">
-      <PageHeader title="Work order" description={id} backHref="/admin/maintenance" backLabel="Maintenance"
+      <PageHeader title={order?.number ?? "Work order"} description={id} backHref="/admin/maintenance" backLabel="Maintenance"
         badge={order && <StatusBadge status={order.status} />} />
       {result.error ? <ErrorAlert message={result.error.message} onRetry={() => void result.refetch()} />
         : !order ? <LoadingState /> : (
           <>
             <dl className="panel grid gap-4 text-sm sm:grid-cols-2">
               {Object.entries({
+                Number: order.number, Issue: order.issueType, Address: order.connectionAddress,
                 Request: order.maintenanceRequestId, "Assigned to": order.assignedTo,
                 "Organization unit": order.organizationUnitId, Scheduled: formatDateTime(order.scheduledAt),
                 Notes: order.notes, Site: order.siteLatitude != null ? `${order.siteLatitude}, ${order.siteLongitude}` : null,

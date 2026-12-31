@@ -215,6 +215,7 @@ public record TenantDataExport(
 
     public record WorkOrderExport(
             UUID id,
+            String number,
             UUID maintenanceRequestId,
             UUID organizationUnitId,
             String status,

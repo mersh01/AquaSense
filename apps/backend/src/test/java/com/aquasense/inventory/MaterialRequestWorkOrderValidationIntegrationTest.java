@@ -20,6 +20,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.util.UUID;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -117,6 +119,33 @@ class MaterialRequestWorkOrderValidationIntegrationTest extends PostgresIntegrat
     void acceptsOpenWorkOrderAssignedToRecipient() throws Exception {
         UUID workOrderId = createAssignedWorkOrder(orgUnitId, recipientUserId);
         submit("CUSTOMER_WORK_ORDER", workOrderId, orgUnitId).andExpect(status().isCreated());
+    }
+
+    @Test
+    void listsOnlyTheCallersOpenWorkOrdersForTheSelectedUnit() throws Exception {
+        UUID openId = createAssignedWorkOrder(orgUnitId, recipientUserId);
+        createAssignedWorkOrder(otherUnitId, recipientUserId);
+        createAssignedWorkOrder(orgUnitId, otherUserId);
+        UUID closedId = createAssignedWorkOrder(orgUnitId, recipientUserId);
+        mockMvc.perform(patch("/api/v1/maintenance/work-orders/{id}/status", closedId)
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "wom-approver"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CANCELLED\"}")
+                        .with(csrf()))
+                .andExpect(status().isOk());
+
+        MvcResult listed = mockMvc.perform(get("/api/v1/inventory/material-requests/open-work-orders")
+                        .param("organizationUnitId", orgUnitId.toString())
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "wom-recipient"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        var rows = objectMapper.readTree(listed.getResponse().getContentAsString());
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).get("id").asText()).isEqualTo(openId.toString());
+        assertThat(rows.get(0).get("number").asText()).matches("WO-\\d{4}-\\d{5}");
+        assertThat(rows.get(0).get("issueType").asText()).isEqualTo("REPAIR");
     }
 
     private org.springframework.test.web.servlet.ResultActions submit(

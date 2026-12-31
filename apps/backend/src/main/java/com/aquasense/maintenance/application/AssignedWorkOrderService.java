@@ -1,6 +1,5 @@
 package com.aquasense.maintenance.application;
 
-import com.aquasense.customer.api.ServiceConnectionQueryApi;
 import com.aquasense.maintenance.api.AssignedWorkApi;
 import com.aquasense.maintenance.infrastructure.MaintenanceRequestEntity;
 import com.aquasense.maintenance.infrastructure.MaintenanceRequestRepository;
@@ -47,7 +46,7 @@ public class AssignedWorkOrderService implements AssignedWorkApi {
     private final TechnicianAssignmentService assignments;
     private final WorkOrderRepository orders;
     private final MaintenanceRequestRepository requests;
-    private final ServiceConnectionQueryApi connections;
+    private final WorkOrderConnectionAddressService connectionAddresses;
     private final WorkOrderManagementService management;
     private final WorkOrderEvidenceService evidence;
     private final WorkOrderSiteLocationService locations;
@@ -56,12 +55,12 @@ public class AssignedWorkOrderService implements AssignedWorkApi {
 
     public AssignedWorkOrderService(
             TechnicianAssignmentService assignments, WorkOrderRepository orders, MaintenanceRequestRepository requests,
-            ServiceConnectionQueryApi connections, WorkOrderManagementService management, WorkOrderEvidenceService evidence,
+            WorkOrderConnectionAddressService connectionAddresses, WorkOrderManagementService management, WorkOrderEvidenceService evidence,
             WorkOrderSiteLocationService locations, WorkOrderFieldActionRepository actions, ObjectMapper mapper) {
         this.assignments = assignments;
         this.orders = orders;
         this.requests = requests;
-        this.connections = connections;
+        this.connectionAddresses = connectionAddresses;
         this.management = management;
         this.evidence = evidence;
         this.locations = locations;
@@ -195,26 +194,12 @@ public class AssignedWorkOrderService implements AssignedWorkApi {
     }
 
     private Detail detail(WorkOrderEntity order, MaintenanceRequestEntity request) {
-        return new Detail(order.getId(), order.getStatus(), order.getUpdatedAt(), order.getAssignedTo(),
-                order.getNotes(), order.getSiteLatitude(), order.getSiteLongitude(), order.getScheduledAt(),
-                request.getId(), request.getIssueType(), request.getDescription(), request.getPriority(),
-                request.getServiceConnectionId(), address(order, request.getServiceConnectionId()), order.getAcceptedAt(),
-                order.getOrganizationUnitId(), request.getDeviceId(), order.getCompletedAt());
-    }
-
-    private String address(WorkOrderEntity order, UUID connectionId) {
-        if (connectionId == null) {
-            return null;
-        }
-        UUID tenant = order.getTenantId();
-        return connections.findConnection(tenant, connectionId)
-                .filter(connection -> order.getOrganizationUnitId().equals(connection.organizationUnitId()))
-                .flatMap(connection -> connections.listConnectionsForCustomer(tenant, connection.customerId()).stream()
-                        .filter(row -> connectionId.equals(row.id())
-                                && order.getOrganizationUnitId().equals(row.organizationUnitId()))
-                        .findFirst())
-                .map(ServiceConnectionQueryApi.CustomerConnectionRef::serviceAddress)
-                .orElse(null);
+        return new Detail(order.getId(), order.getWorkOrderNumber(), order.getStatus(), order.getUpdatedAt(),
+                order.getAssignedTo(), order.getNotes(), order.getSiteLatitude(), order.getSiteLongitude(),
+                order.getScheduledAt(), request.getId(), request.getIssueType(), request.getDescription(),
+                request.getPriority(), request.getServiceConnectionId(),
+                connectionAddresses.address(order.getTenantId(), order.getOrganizationUnitId(), request.getServiceConnectionId()),
+                order.getAcceptedAt(), order.getOrganizationUnitId(), request.getDeviceId(), order.getCompletedAt());
     }
 
     private String fingerprint(Command command) {
@@ -275,7 +260,7 @@ public class AssignedWorkOrderService implements AssignedWorkApi {
     public record AssignedPage(List<Detail> content, int page, int size, long totalElements, int totalPages,
                                Map<String, Long> summary) {}
 
-    public record Detail(UUID id, String status, Instant updatedAt, UUID assignedTo, String notes,
+    public record Detail(UUID id, String number, String status, Instant updatedAt, UUID assignedTo, String notes,
                          BigDecimal siteLatitude, BigDecimal siteLongitude, Instant scheduledAt,
                          UUID maintenanceRequestId, String issueType, String description, String priority,
                          UUID serviceConnectionId, String address, Instant acceptedAt, UUID organizationUnitId,

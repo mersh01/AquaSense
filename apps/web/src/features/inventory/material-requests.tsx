@@ -3,6 +3,7 @@ import {
   DetailDrawer,
   DynamicForm,
   ErrorAlert,
+  SearchableSelect,
   StatusBadge,
   SuccessBanner,
 } from "@/components/shared";
@@ -15,6 +16,7 @@ import {
   listMaterialHoldings,
   listMaterialRequestEvents,
   listMaterialRequests,
+  listOpenAssignedWorkOrders,
   MATERIAL_REQUEST_PURPOSES,
   receiveMaterialRequest,
   rejectMaterialRequest,
@@ -83,7 +85,7 @@ const submitSchema = z
       ctx.addIssue({ code: "custom", message: "Choose a serial-tracked item.", path: ["serialInventoryItemId"] });
     }
     if (values.purpose === "CUSTOMER_WORK_ORDER" && !values.workOrderId?.trim()) {
-      ctx.addIssue({ code: "custom", message: "Enter the work order ID.", path: ["workOrderId"] });
+      ctx.addIssue({ code: "custom", message: "Choose a work order.", path: ["workOrderId"] });
     }
   });
 
@@ -102,6 +104,7 @@ function MaterialRequestSubmitForm({
   siteOptions,
   qtyItemOptions,
   serialItemOptions,
+  locations,
   tenantId,
   busy,
   error,
@@ -111,6 +114,7 @@ function MaterialRequestSubmitForm({
   siteOptions: { value: string; label: string }[];
   qtyItemOptions: { value: string; label: string }[];
   serialItemOptions: { value: string; label: string }[];
+  locations: StockLocation[];
   tenantId: string;
   busy: boolean;
   error?: string | null;
@@ -120,6 +124,7 @@ function MaterialRequestSubmitForm({
     register,
     control,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<SubmitValues>({
     resolver: zodResolver(submitSchema),
@@ -135,7 +140,19 @@ function MaterialRequestSubmitForm({
   });
   const storeId = useWatch({ control, name: "sourceStockLocationId" });
   const purpose = useWatch({ control, name: "purpose" });
+  const workOrderId = useWatch({ control, name: "workOrderId" });
   const serialItemId = useWatch({ control, name: "serialInventoryItemId" });
+  const organizationUnitId = locations.find((location) => location.id === storeId)?.organizationUnitId;
+  const openWorkOrders = useQuery({
+    queryKey: ["inventory", tenantId, "open-work-orders", organizationUnitId],
+    queryFn: () => listOpenAssignedWorkOrders(tenantId, organizationUnitId),
+    enabled: Boolean(organizationUnitId),
+  });
+  const workOrderOptions = (openWorkOrders.data ?? []).map((order) => ({
+    value: order.id,
+    label: [order.number, order.issueType, order.connectionAddress].filter(Boolean).join(" · "),
+    description: order.status,
+  }));
   const serials = useQuery({
     queryKey: ["inventory", tenantId, "serials-at-store", storeId, serialItemId],
     queryFn: () =>
@@ -185,11 +202,24 @@ function MaterialRequestSubmitForm({
           ))}
         </select>
       </label>
-      <label>
+      <label className="sm:col-span-2">
         <span className={labelClass}>
-          {purpose === "CUSTOMER_WORK_ORDER" ? "Work order ID" : "Work order ID (optional)"}
+          {purpose === "CUSTOMER_WORK_ORDER" ? "Work order" : "Work order (optional)"}
         </span>
-        <input className={fieldClass} {...register("workOrderId")} />
+        <SearchableSelect
+          id="workOrderId"
+          options={workOrderOptions}
+          value={workOrderId || null}
+          onChange={(value) => setValue("workOrderId", value ?? "", { shouldValidate: true })}
+          placeholder={storeId ? "Select an open work order" : "Choose a store first"}
+          searchPlaceholder="Search work orders"
+          disabled={!storeId || openWorkOrders.isPending}
+          aria-invalid={Boolean(errors.workOrderId)}
+        />
+        {openWorkOrders.isFetching ? <p className="text-xs text-slate-500">Loading work orders…</p> : null}
+        {openWorkOrders.error ? (
+          <p className="text-sm text-red-700">{openWorkOrders.error.message}</p>
+        ) : null}
         {errors.workOrderId ? (
           <p className="text-sm text-red-700">{errors.workOrderId.message}</p>
         ) : null}
@@ -733,6 +763,7 @@ export function MaterialRequests({
               siteOptions={siteOptions}
               qtyItemOptions={qtyItemOptions}
               serialItemOptions={serialItemOptions}
+              locations={locations}
               busy={submit.isPending}
               error={submit.error?.message}
               onSubmit={(values) => submit.mutate(values)}

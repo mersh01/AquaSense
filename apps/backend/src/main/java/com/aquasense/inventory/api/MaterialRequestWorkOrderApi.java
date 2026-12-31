@@ -1,5 +1,6 @@
 package com.aquasense.inventory.api;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -8,5 +9,15 @@ public interface MaterialRequestWorkOrderApi {
 
     Optional<WorkOrderMaterialRef> findWorkOrder(UUID tenantId, UUID workOrderId);
 
+    List<OpenAssignedWorkOrder> listOpenAssignedTo(UUID tenantId, UUID userId, UUID organizationUnitId);
+
     record WorkOrderMaterialRef(UUID id, UUID organizationUnitId, UUID assignedTo, String status) {}
+
+    record OpenAssignedWorkOrder(
+            UUID id,
+            String number,
+            String issueType,
+            String connectionAddress,
+            String status,
+            UUID organizationUnitId) {}
 }

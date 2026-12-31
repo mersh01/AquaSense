@@ -94,4 +94,17 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrderEntity, UUID
               AND w.status NOT IN ('COMPLETED', 'CANCELLED')
             """)
     long countOpenAssignments(@Param("tenantId") UUID tenantId, @Param("userId") UUID userId);
+
+    @Query("""
+            SELECT w FROM WorkOrderEntity w
+            WHERE w.tenantId = :tenantId
+              AND w.assignedTo = :userId
+              AND w.status NOT IN ('COMPLETED', 'CANCELLED')
+              AND (:organizationUnitId IS NULL OR w.organizationUnitId = :organizationUnitId)
+            ORDER BY w.createdAt DESC, w.id ASC
+            """)
+    List<WorkOrderEntity> findOpenAssigned(
+            @Param("tenantId") UUID tenantId,
+            @Param("userId") UUID userId,
+            @Param("organizationUnitId") UUID organizationUnitId);
 }

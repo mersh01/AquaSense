@@ -1,20 +1,34 @@
 package com.aquasense.maintenance.application;
 
 import com.aquasense.inventory.api.MaterialRequestWorkOrderApi;
+import com.aquasense.maintenance.infrastructure.MaintenanceRequestEntity;
+import com.aquasense.maintenance.infrastructure.MaintenanceRequestRepository;
+import com.aquasense.maintenance.infrastructure.WorkOrderEntity;
 import com.aquasense.maintenance.infrastructure.WorkOrderRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class MaterialRequestWorkOrderApiService implements MaterialRequestWorkOrderApi {
 
     private final WorkOrderRepository workOrderRepository;
+    private final MaintenanceRequestRepository maintenanceRequestRepository;
+    private final WorkOrderConnectionAddressService connectionAddressService;
 
-    public MaterialRequestWorkOrderApiService(WorkOrderRepository workOrderRepository) {
+    public MaterialRequestWorkOrderApiService(
+            WorkOrderRepository workOrderRepository,
+            MaintenanceRequestRepository maintenanceRequestRepository,
+            WorkOrderConnectionAddressService connectionAddressService) {
         this.workOrderRepository = workOrderRepository;
+        this.maintenanceRequestRepository = maintenanceRequestRepository;
+        this.connectionAddressService = connectionAddressService;
     }
 
     @Override
@@ -27,5 +41,38 @@ public class MaterialRequestWorkOrderApiService implements MaterialRequestWorkOr
                         workOrder.getOrganizationUnitId(),
                         workOrder.getAssignedTo(),
                         workOrder.getStatus()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OpenAssignedWorkOrder> listOpenAssignedTo(UUID tenantId, UUID userId, UUID organizationUnitId) {
+        List<WorkOrderEntity> orders =
+                workOrderRepository.findOpenAssigned(tenantId, userId, organizationUnitId);
+        if (orders.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, MaintenanceRequestEntity> requests = maintenanceRequestRepository
+                .findByTenantIdAndIdIn(
+                        tenantId,
+                        orders.stream().map(WorkOrderEntity::getMaintenanceRequestId).distinct().toList())
+                .stream()
+                .collect(Collectors.toMap(MaintenanceRequestEntity::getId, Function.identity()));
+        return orders.stream()
+                .map(order -> {
+                    MaintenanceRequestEntity request = requests.get(order.getMaintenanceRequestId());
+                    return new OpenAssignedWorkOrder(
+                            order.getId(),
+                            order.getWorkOrderNumber(),
+                            request == null ? null : request.getIssueType(),
+                            request == null
+                                    ? null
+                                    : connectionAddressService.address(
+                                            tenantId,
+                                            order.getOrganizationUnitId(),
+                                            request.getServiceConnectionId()),
+                            order.getStatus(),
+                            order.getOrganizationUnitId());
+                })
+                .toList();
     }
 }

@@ -171,8 +171,11 @@ class MaintenanceRequestWorkOrderIntegrationTest extends PostgresIntegrationTest
                         .with(csrf()))
                 .andExpect(status().isCreated())
                 .andReturn();
-        UUID workOrderId = UUID.fromString(
-                objectMapper.readTree(workOrder.getResponse().getContentAsString()).get("id").asText());
+        JsonNode created = objectMapper.readTree(workOrder.getResponse().getContentAsString());
+        UUID workOrderId = UUID.fromString(created.get("id").asText());
+        assertThat(created.get("number").asText()).matches("WO-\\d{4}-\\d{5}");
+        assertThat(created.get("issueType").asText()).isEqualTo("LEAK");
+        assertThat(created.get("connectionAddress").asText()).isEqualTo("123 Main");
 
         mockMvc.perform(patch("/api/v1/maintenance/work-orders/{id}/status", workOrderId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))

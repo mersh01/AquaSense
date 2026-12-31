@@ -15,10 +15,13 @@ export type MaintenanceRequest = {
 
 export type WorkOrder = {
   id: string;
+  number?: string | null;
   maintenanceRequestId: string;
   assignedTo: string | null;
   organizationUnitId: string | null;
   status: string;
+  issueType?: string | null;
+  connectionAddress?: string | null;
   scheduledAt: string | null;
   completedAt: string | null;
   notes: string | null;

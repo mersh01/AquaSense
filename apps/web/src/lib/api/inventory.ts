@@ -434,6 +434,30 @@ type PagedMaterialRequests = {
   totalPages: number;
 };
 
+export type OpenAssignedWorkOrder = {
+  id: string;
+  number: string;
+  issueType: string | null;
+  connectionAddress: string | null;
+  status: string;
+  organizationUnitId: string;
+};
+
+export async function listOpenAssignedWorkOrders(
+  tenantId: string,
+  organizationUnitId?: string,
+): Promise<OpenAssignedWorkOrder[]> {
+  const params = new URLSearchParams();
+  if (organizationUnitId) {
+    params.set("organizationUnitId", organizationUnitId);
+  }
+  const query = params.toString();
+  return tenantRequest<OpenAssignedWorkOrder[]>(
+    tenantId,
+    `inventory/material-requests/open-work-orders${query ? `?${query}` : ""}`,
+  );
+}
+
 export async function listMaterialRequests(
   tenantId: string,
   page = 0,

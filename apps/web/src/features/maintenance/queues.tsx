@@ -39,7 +39,7 @@ export function Requests({ tenantId, create, dispatch, manage }: {
     <section className="panel space-y-4">
       <h2 className="font-semibold">Requests</h2>
       {create && <NewVisit tenantId={tenantId} kind="request" />}
-      <SuccessBanner message={order.isSuccess ? `Work order ${order.data.id} created.` : status.isSuccess ? "Request status updated." : null} />
+      <SuccessBanner message={order.isSuccess ? `Work order ${order.data.number ?? order.data.id} created.` : status.isSuccess ? "Request status updated." : null} />
       <ErrorAlert message={status.error?.message} />
       {requests.error ? <ErrorAlert message={requests.error.message} onRetry={() => void requests.refetch()} /> : (
         <DataTable data={requests.data?.content ?? []} loading={requests.isPending}
@@ -104,11 +104,13 @@ export function WorkOrders({ tenantId }: { tenantId: string }) {
           searchPlaceholder="Filter this page of orders" emptyMessage="No matching work orders."
           pageSize={20} serverPage={{ index: page, count: Math.ceil(total / 20), total, onChange: setPage }}
           columns={[
-            { accessorKey: "id", header: "Work order", cell: ({ row }) => (
+            { accessorKey: "number", header: "Work order", cell: ({ row }) => (
               <Link className="font-medium text-sky-800 underline" href={`/admin/maintenance/work-orders/${row.original.id}`}>
-                {row.original.id.slice(0, 8)}…
+                {row.original.number ?? `${row.original.id.slice(0, 8)}…`}
               </Link>
             ) },
+            { accessorKey: "issueType", header: "Issue", cell: ({ row }) => row.original.issueType ?? "—" },
+            { accessorKey: "connectionAddress", header: "Address", cell: ({ row }) => row.original.connectionAddress ?? "—" },
             { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
             { accessorKey: "assignedTo", header: "Assigned", cell: ({ row }) => row.original.assignedTo ?? "Unassigned" },
             { accessorKey: "scheduledAt", header: "Scheduled", cell: ({ row }) => formatDateTime(row.original.scheduledAt) },

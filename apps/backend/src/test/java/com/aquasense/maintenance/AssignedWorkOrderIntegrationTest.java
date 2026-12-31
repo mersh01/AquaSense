@@ -111,6 +111,8 @@ class AssignedWorkOrderIntegrationTest extends PostgresIntegrationTest {
         as(TECH, get(MINE).param("assignedTo", peer.toString())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].number").value(order.get("number").asText()))
+                .andExpect(jsonPath("$.content[0].issueType").value("INSPECTION"))
                 .andExpect(jsonPath("$.content[0].address").value("12 West St"))
                 .andExpect(jsonPath("$.summary.ASSIGNED").value(1));
 

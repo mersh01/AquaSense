@@ -48,6 +48,15 @@ public class MaterialRequestController {
         this.materialRequestManagementService = materialRequestManagementService;
     }
 
+    @GetMapping("/open-work-orders")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"inventory.material.request\")")
+    List<OpenAssignedWorkOrderResponse> listOpenWorkOrders(
+            @RequestParam(required = false) UUID organizationUnitId) {
+        return materialRequestManagementService.listOpenAssignedWorkOrders(organizationUnitId).stream()
+                .map(OpenAssignedWorkOrderResponse::from)
+                .toList();
+    }
+
     @GetMapping
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"inventory.material.read\")")
     PagedMaterialRequestsResponse list(
@@ -149,6 +158,25 @@ public class MaterialRequestController {
                 .map(line -> new ReturnLine(line.lineId(), line.returnedQuantity()))
                 .toList();
         return MaterialRequestDetailResponse.from(materialRequestManagementService.returnToStore(requestId, lines));
+    }
+
+    public record OpenAssignedWorkOrderResponse(
+            UUID id,
+            String number,
+            String issueType,
+            String connectionAddress,
+            String status,
+            UUID organizationUnitId) {
+
+        static OpenAssignedWorkOrderResponse from(MaterialRequestWorkOrderApi.OpenAssignedWorkOrder order) {
+            return new OpenAssignedWorkOrderResponse(
+                    order.id(),
+                    order.number(),
+                    order.issueType(),
+                    order.connectionAddress(),
+                    order.status(),
+                    order.organizationUnitId());
+        }
     }
 
     public record SubmitMaterialRequest(

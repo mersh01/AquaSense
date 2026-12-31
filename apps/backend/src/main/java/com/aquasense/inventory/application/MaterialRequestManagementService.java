@@ -87,6 +87,14 @@ public class MaterialRequestManagementService {
     public record MaterialRequestView(MaterialRequestEntity request, List<MaterialRequestLineEntity> lines) {}
 
     @Transactional(readOnly = true)
+    public List<MaterialRequestWorkOrderApi.OpenAssignedWorkOrder> listOpenAssignedWorkOrders(
+            UUID organizationUnitId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = inventoryAccessContext.requireUserId(tenantId);
+        return materialRequestWorkOrderApi.listOpenAssignedTo(tenantId, userId, organizationUnitId);
+    }
+
+    @Transactional(readOnly = true)
     public Page<MaterialRequestEntity> list(String status, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
         UUID userId = inventoryAccessContext.requireUserId(tenantId);
