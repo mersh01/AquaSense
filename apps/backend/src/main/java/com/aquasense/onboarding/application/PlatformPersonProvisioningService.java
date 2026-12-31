@@ -1,5 +1,6 @@
 package com.aquasense.onboarding.application;
 
+import com.aquasense.identity.api.DuplicateEmailException;
 import com.aquasense.identity.api.OnboardingIdentityApi;
 import com.aquasense.identity.api.TenantMembershipCommandApi;
 import com.aquasense.onboarding.domain.OnboardingRejectedException;
@@ -31,12 +32,16 @@ public class PlatformPersonProvisioningService {
     @Transactional
     public ProvisionedPerson createPlatformOperator(String phone, String email, String fullName, String password) {
         String normalized = requirePerson(phone, email, fullName, password);
+        String normalizedEmail = email.trim();
+        if (identity.isEmailTaken(normalizedEmail)) {
+            throw new DuplicateEmailException();
+        }
         char[] secret = password.toCharArray();
         try {
             KeycloakUserProvisioner.ProvisionResult provisioned =
-                    keycloak.ensureUser(normalized, email.trim(), fullName.trim(), secret);
+                    keycloak.ensureUser(normalized, normalizedEmail, fullName.trim(), secret);
             OnboardingIdentityApi.UserProvisionResult user = identity.provisionPhoneUser(
-                    provisioned.keycloakUserId(), normalized, email.trim(), fullName.trim(), true);
+                    provisioned.keycloakUserId(), normalized, normalizedEmail, fullName.trim(), true);
             keycloak.assignRealmRole(provisioned.keycloakUserId(), PLATFORM_OPERATOR_ROLE);
             return new ProvisionedPerson(user.userId(), normalized, user.created());
         } finally {
@@ -54,12 +59,16 @@ public class PlatformPersonProvisioningService {
             memberships.grantWithInitialRole(tenantId, existing, role);
             return new ProvisionedPerson(existing, normalized, false);
         }
+        String normalizedEmail = email.trim();
+        if (identity.isEmailTaken(normalizedEmail)) {
+            throw new DuplicateEmailException();
+        }
         char[] secret = password.toCharArray();
         try {
             KeycloakUserProvisioner.ProvisionResult provisioned =
-                    keycloak.ensureUser(normalized, email.trim(), fullName.trim(), secret);
+                    keycloak.ensureUser(normalized, normalizedEmail, fullName.trim(), secret);
             OnboardingIdentityApi.UserProvisionResult user = identity.provisionPhoneUser(
-                    provisioned.keycloakUserId(), normalized, email.trim(), fullName.trim(), true);
+                    provisioned.keycloakUserId(), normalized, normalizedEmail, fullName.trim(), true);
             memberships.grantWithInitialRole(tenantId, user.userId(), role);
             return new ProvisionedPerson(user.userId(), normalized, user.created());
         } finally {

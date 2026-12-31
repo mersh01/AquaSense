@@ -16,12 +16,26 @@ public interface MaterialRequestLineRepository extends JpaRepository<MaterialReq
             """
             SELECT l FROM MaterialRequestLineEntity l, MaterialRequestEntity r
             WHERE l.tenantId = :tenantId AND r.tenantId = l.tenantId AND r.id = l.materialRequestId
-              AND l.inventoryItemId = :inventoryItemId AND r.recipientUserId = :holderUserId
-              AND (l.receivedQuantity - l.returnedQuantity - l.usedQuantity) > 0
+              AND l.inventoryItemId = :inventoryItemId
+              AND COALESCE(l.currentHolderUserId, r.recipientUserId) = :holderUserId
+              AND (l.receivedQuantity - l.returnedQuantity - l.usedQuantity - l.transferredQuantity) > 0
             ORDER BY r.submittedAt ASC, l.id ASC
             """)
     List<MaterialRequestLineEntity> findOpenHoldingLines(
             @Param("tenantId") UUID tenantId,
             @Param("holderUserId") UUID holderUserId,
             @Param("inventoryItemId") UUID inventoryItemId);
+
+    @Query(
+            """
+            SELECT l FROM MaterialRequestLineEntity l, MaterialRequestEntity r
+            WHERE l.tenantId = :tenantId AND r.tenantId = l.tenantId AND r.id = l.materialRequestId
+              AND l.serialUnitId = :serialUnitId
+              AND COALESCE(l.currentHolderUserId, r.recipientUserId) = :holderUserId
+              AND (l.receivedQuantity - l.returnedQuantity - l.usedQuantity - l.transferredQuantity) > 0
+            """)
+    List<MaterialRequestLineEntity> findOpenSerialHoldingLines(
+            @Param("tenantId") UUID tenantId,
+            @Param("holderUserId") UUID holderUserId,
+            @Param("serialUnitId") UUID serialUnitId);
 }

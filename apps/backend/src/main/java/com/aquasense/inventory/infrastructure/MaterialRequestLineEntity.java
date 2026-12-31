@@ -46,6 +46,12 @@ public class MaterialRequestLineEntity {
     @Column(name = "used_quantity", nullable = false, precision = 20, scale = 4)
     private BigDecimal usedQuantity = BigDecimal.ZERO;
 
+    @Column(name = "transferred_quantity", nullable = false, precision = 20, scale = 4)
+    private BigDecimal transferredQuantity = BigDecimal.ZERO;
+
+    @Column(name = "current_holder_user_id")
+    private UUID currentHolderUserId;
+
     @PrePersist
     void onCreate() {
         if (id == null) {
@@ -137,7 +143,23 @@ public class MaterialRequestLineEntity {
         this.usedQuantity = usedQuantity;
     }
 
+    public BigDecimal getTransferredQuantity() {
+        return transferredQuantity;
+    }
+
+    public void setTransferredQuantity(BigDecimal transferredQuantity) {
+        this.transferredQuantity = transferredQuantity;
+    }
+
+    public UUID getCurrentHolderUserId() {
+        return currentHolderUserId;
+    }
+
+    public void setCurrentHolderUserId(UUID currentHolderUserId) {
+        this.currentHolderUserId = currentHolderUserId;
+    }
+
     public BigDecimal quantityAvailableToUse() {
-        return receivedQuantity.subtract(returnedQuantity).subtract(usedQuantity);
+        return receivedQuantity.subtract(returnedQuantity).subtract(usedQuantity).subtract(transferredQuantity);
     }
 }

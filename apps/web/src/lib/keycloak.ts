@@ -1,5 +1,33 @@
 import type { JWT } from "next-auth/jwt";
 
+type AccessTokenClaims = {
+  sub?: string;
+  expMs?: number;
+};
+
+function decodeAccessTokenPayload(accessToken: string): Record<string, unknown> | null {
+  try {
+    const payload = accessToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+export function accessTokenClaims(accessToken: string): AccessTokenClaims {
+  const payload = decodeAccessTokenPayload(accessToken);
+  if (!payload) {
+    return {};
+  }
+  const sub = payload.sub;
+  const exp = payload.exp;
+  return {
+    sub: typeof sub === "string" ? sub : undefined,
+    expMs: typeof exp === "number" ? exp * 1000 : undefined,
+  };
+}
+
 export function hasLiveAccess(token: JWT | null): token is JWT & { accessToken: string; accessExpiresAt: number } {
   return Boolean(token?.accessToken && token.accessExpiresAt && token.accessExpiresAt > Date.now());
 }
@@ -7,10 +35,9 @@ export function hasLiveAccess(token: JWT | null): token is JWT & { accessToken: 
 // Navigation hints only. Spring validates the bearer token and authorizes every request.
 export function realmRoles(accessToken: string): string[] {
   try {
-    const payload = accessToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
-    const roles: unknown = JSON.parse(new TextDecoder().decode(bytes))?.realm_access?.roles;
-    return Array.isArray(roles) ? roles.filter((role): role is string => typeof role === "string") : [];
+    const realmAccess = decodeAccessTokenPayload(accessToken)?.realm_access as { roles?: unknown } | undefined;
+    const roleList = realmAccess?.roles;
+    return Array.isArray(roleList) ? roleList.filter((role): role is string => typeof role === "string") : [];
   } catch {
     return [];
   }

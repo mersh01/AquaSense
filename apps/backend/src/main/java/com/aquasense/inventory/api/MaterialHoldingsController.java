@@ -1,12 +1,20 @@
 package com.aquasense.inventory.api;
 
+import com.aquasense.inventory.application.MaterialHoldingsReturnService;
+import com.aquasense.inventory.application.MaterialHoldingsReturnService.ReturnHolding;
 import com.aquasense.inventory.application.MaterialHoldingsService;
 import com.aquasense.inventory.application.MaterialHoldingsService.HoldingsView;
 import com.aquasense.inventory.application.MaterialHoldingsService.PendingReceipt;
 import com.aquasense.inventory.application.MaterialHoldingsService.QuantityHolding;
 import com.aquasense.inventory.application.MaterialHoldingsService.SerialHolding;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,9 +29,13 @@ import java.util.UUID;
 public class MaterialHoldingsController {
 
     private final MaterialHoldingsService materialHoldingsService;
+    private final MaterialHoldingsReturnService materialHoldingsReturnService;
 
-    public MaterialHoldingsController(MaterialHoldingsService materialHoldingsService) {
+    public MaterialHoldingsController(
+            MaterialHoldingsService materialHoldingsService,
+            MaterialHoldingsReturnService materialHoldingsReturnService) {
         this.materialHoldingsService = materialHoldingsService;
+        this.materialHoldingsReturnService = materialHoldingsReturnService;
     }
 
     @GetMapping
@@ -32,6 +44,20 @@ public class MaterialHoldingsController {
         HoldingsView view = materialHoldingsService.listForHolder(holderUserId);
         return MaterialHoldingsResponse.from(view);
     }
+
+    @PostMapping("/return")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"inventory.material.return\")")
+    MaterialHoldingsResponse returnToStore(@Valid @RequestBody ReturnHoldingsRequest request) {
+        HoldingsView view = materialHoldingsReturnService.returnToStore(new ReturnHolding(
+                request.warehouseLocationId(), request.inventoryItemId(), request.serialUnitId(), request.quantity()));
+        return MaterialHoldingsResponse.from(view);
+    }
+
+    public record ReturnHoldingsRequest(
+            @NotNull UUID warehouseLocationId,
+            @NotNull UUID inventoryItemId,
+            UUID serialUnitId,
+            @NotNull @Positive @Digits(integer = 16, fraction = 4) BigDecimal quantity) {}
 
     public record MaterialHoldingsResponse(
             UUID holderUserId,

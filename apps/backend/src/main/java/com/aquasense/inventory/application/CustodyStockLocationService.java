@@ -29,6 +29,12 @@ public class CustodyStockLocationService {
     public StockLocationEntity ensureCustodyLocation(UUID organizationUnitId, UUID holderUserId) {
         UUID tenantId = TenantContext.requireTenantId();
         stockLocationManagementService.assertOrganizationReadable(tenantId, organizationUnitId);
+        return ensureCustodyLocationForMember(organizationUnitId, holderUserId);
+    }
+
+    @Transactional
+    public StockLocationEntity ensureCustodyLocationForMember(UUID organizationUnitId, UUID holderUserId) {
+        UUID tenantId = TenantContext.requireTenantId();
         if (!tenantMembershipApi.hasActiveMembership(holderUserId, tenantId)) {
             throw new IllegalArgumentException("Holder is not an active tenant member");
         }

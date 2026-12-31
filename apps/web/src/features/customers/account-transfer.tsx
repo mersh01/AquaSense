@@ -1,7 +1,7 @@
 "use client";
 
 import { AuditTimeline, ConfirmationDialog, CustomerSelect, ErrorAlert, LoadingState, SuccessBanner } from "@/components/shared";
-import { listAccountOwnershipHistory, transferAccountOwnership, type CustomerAccount } from "@/lib/api/customers";
+import { getCustomer, listAccountOwnershipHistory, transferAccountOwnership, type CustomerAccount } from "@/lib/api/customers";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
@@ -25,6 +25,15 @@ export function AccountTransfer({ tenantId, customerId, accounts }: {
     queryKey: ["ownership", tenantId, account?.id],
     queryFn: () => listAccountOwnershipHistory(tenantId, account.id),
     enabled: Boolean(account),
+  });
+  const historyCustomerIds = [...new Set((history.data ?? []).map((period) => period.customerId))];
+  const historyCustomers = useQuery({
+    queryKey: ["customers", tenantId, "ownership-labels", historyCustomerIds],
+    queryFn: async () => {
+      const rows = await Promise.all(historyCustomerIds.map((id) => getCustomer(tenantId, id).catch(() => null)));
+      return new Map(rows.filter((row) => row != null).map((row) => [row.id, `${row.customerNumber} — ${row.fullName}`]));
+    },
+    enabled: historyCustomerIds.length > 0,
   });
   const transfer = useMutation({
     mutationFn: ({ accountId, effectiveFrom, ...input }: NonNullable<typeof pending>) =>
@@ -84,7 +93,7 @@ export function AccountTransfer({ tenantId, customerId, accounts }: {
         <ErrorAlert message={history.error?.message} onRetry={() => void history.refetch()} />
         {history.isLoading && <LoadingState />}
         {history.data && <AuditTimeline events={history.data.map((period) => ({
-          id: period.id, timestamp: period.effectiveFrom, title: `Customer ${period.customerId}`,
+          id: period.id, timestamp: period.effectiveFrom, title: historyCustomers.data?.get(period.customerId) ?? "Customer",
           detail: [period.effectiveUntil ? `Until ${period.effectiveUntil}` : "Open", period.transferReason].filter(Boolean).join(" · "),
         }))} />}
       </>}

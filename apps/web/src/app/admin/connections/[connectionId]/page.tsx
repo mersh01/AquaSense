@@ -9,6 +9,7 @@ import { LocationEditor } from "@/features/connections/location-editor";
 import { StatusHistory } from "@/features/connections/status";
 import { InstallationHistory } from "@/features/devices/installations";
 import { getConnection, updateConnectionServiceLocation } from "@/lib/api/connections";
+import { listOrganizationUnits } from "@/lib/api/organization";
 import { listConnectionInstallations } from "@/lib/api/devices";
 import { syncServiceConnectionToMap } from "@/lib/api/gis";
 import { getConsumptionTotals } from "@/lib/api/telemetry";
@@ -49,17 +50,22 @@ function ConnectionDetail({ tenantId, connectionId, can }: {
     },
     enabled: detail.isSuccess && Boolean(active) && can(Permission.telemetryRead),
   });
+  const units = useQuery({
+    queryKey: ["organization-units", tenantId],
+    queryFn: () => listOrganizationUnits(tenantId),
+    enabled: can(Permission.organizationRead),
+  });
   const item = detail.data;
+  const unit = units.data?.find((entry) => entry.id === item?.organizationUnitId);
   return (
     <div className="space-y-6">
       <PageHeader title={item ? `Connection ${item.connectionNumber}` : "Service connection"}
-        backHref="/admin/connections" backLabel="Connections" description={connectionId}
+        backHref="/admin/connections" backLabel="Connections" description={item?.serviceAddress ?? item?.connectionNumber}
         badge={item && <StatusBadge status={item.status} />} />
       <ErrorAlert message={detail.error?.message} onRetry={() => void detail.refetch()} />
       {detail.isLoading && <LoadingState />}
       {item && detail.isSuccess && <>
-        <p className="break-words text-sm text-slate-600">Organization unit: {item.organizationUnitId}
-          {item.serviceBoundaryId && ` · Service area: ${item.serviceBoundaryId}`}
+        <p className="break-words text-sm text-slate-600">Organization unit: {unit ? `${unit.code} — ${unit.name}` : "Assigned unit"}
           {item.serviceAddress && ` · ${item.serviceAddress}`}</p>
         <div className="grid gap-4 sm:grid-cols-3">
           <StatisticsCard label="Service type" value={item.serviceType} />

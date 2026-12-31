@@ -3,6 +3,7 @@ package com.aquasense.onboarding.application;
 import com.aquasense.audit.api.AuditRecordingApi;
 import com.aquasense.authorization.api.AuthorizationApi;
 import com.aquasense.authorization.api.RoleAssignmentCommandApi;
+import com.aquasense.identity.api.DuplicateEmailException;
 import com.aquasense.identity.api.OnboardingIdentityApi;
 import com.aquasense.identity.api.TenantMembershipCommandApi;
 import com.aquasense.onboarding.domain.OnboardingRejectedException;
@@ -140,7 +141,7 @@ public class StaffInvitationService {
                 "STAFF_INVITATION",
                 saved.getId(),
                 Map.of(),
-                Map.of("phoneE164", phone, "roleId", roleId.toString()));
+                Map.of("inviteeName", inviteeName, "phoneE164", phone, "roleId", roleId.toString()));
         return new CreatedInvitation(saved.getId(), inviteUrl(tenantId, token.raw()), saved.getExpiresAt());
     }
 
@@ -232,10 +233,19 @@ public class StaffInvitationService {
         char[] secret = password.toCharArray();
         UUID userId;
         try {
+            if (email != null && !email.isBlank()) {
+                UUID emailOwner = identity.findUserIdByEmail(email).orElse(null);
+                UUID phoneOwner = identity.findUserIdByPhoneE164(phone).orElse(null);
+                if (emailOwner != null && (phoneOwner == null || !emailOwner.equals(phoneOwner))) {
+                    throw new OnboardingRejectedException();
+                }
+            }
             var kc = keycloak.ensureUser(phone, email, invite.getInviteeName(), secret);
             userId = identity
                     .provisionPhoneUser(kc.keycloakUserId(), phone, email, invite.getInviteeName(), true)
                     .userId();
+        } catch (DuplicateEmailException ex) {
+            throw new OnboardingRejectedException();
         } finally {
             java.util.Arrays.fill(secret, '\0');
         }

@@ -70,19 +70,19 @@ class MaterialGovernanceAccess {
                     throw new MaterialRequestNotFoundException(request.getId());
                 }
             }
-            case ORGANIZATION -> unitAccessEvaluator.assertCanRead(
-                    userId, tenantId, request.getOrganizationUnitId());
+            case ORGANIZATION -> {
+                if (userId.equals(request.getRequesterUserId()) || userId.equals(request.getRecipientUserId())) {
+                    return;
+                }
+                unitAccessEvaluator.assertCanRead(userId, tenantId, request.getOrganizationUnitId());
+            }
         }
     }
 
     void assertCanSubmit(UUID requesterUserId, UUID recipientUserId, UUID tenantId) {
-        if (hasDevTenantBypass(tenantId)) {
-            return;
-        }
-        if (visibilityScope(requesterUserId, tenantId) == VisibilityScope.PARTICIPANT
-                && !requesterUserId.equals(recipientUserId)) {
+        if (!requesterUserId.equals(recipientUserId)) {
             throw new MaterialRequestSeparationOfDutiesException(
-                    "Tenant members may only submit material requests for themselves as recipient");
+                    "Material can only be requested for yourself. Transfer held material afterwards if another person needs it.");
         }
     }
 

@@ -4,6 +4,7 @@
   "displayName": "AquaSense",
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": false,
   "clients": [
     {

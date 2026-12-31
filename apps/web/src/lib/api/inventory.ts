@@ -415,6 +415,8 @@ export type MaterialRequestLine = {
   receivedQuantity: string | null;
   returnedQuantity: string | null;
   usedQuantity: string | null;
+  transferredQuantity?: string | null;
+  currentHolderUserId?: string | null;
 };
 
 export type MaterialRequestDetail = {
@@ -630,6 +632,109 @@ export async function listMaterialRequestEvents(
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   return tenantRequest(tenantId, `inventory/material-requests/${requestId}/events?${params}`, {
     headers: { Accept: decimalAccept },
+  });
+}
+
+export type MaterialCustodyTransferSummary = {
+  id: string;
+  fromUserId: string;
+  toUserId: string;
+  organizationUnitId: string;
+  status: string;
+  notes: string | null;
+  rejectionReason: string | null;
+  submittedAt: string;
+  decidedAt: string | null;
+  decidedByUserId: string | null;
+};
+
+export type MaterialCustodyTransferDetail = {
+  transfer: MaterialCustodyTransferSummary;
+  lines: { id: string; inventoryItemId: string; serialUnitId: string | null; quantity: string }[];
+};
+
+export async function listMaterialTransfers(
+  tenantId: string,
+  page = 0,
+  size = 20,
+  status?: string,
+): Promise<{ content: MaterialCustodyTransferSummary[]; totalElements: number }> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (status) params.set("status", status);
+  return tenantRequest(tenantId, `inventory/material-transfers?${params}`, {
+    headers: { Accept: decimalAccept },
+  });
+}
+
+export async function submitMaterialTransfer(
+  tenantId: string,
+  body: {
+    toUserId: string;
+    notes?: string;
+    lines: { inventoryItemId: string; serialUnitId?: string; quantity: string }[];
+  },
+): Promise<MaterialCustodyTransferDetail> {
+  return tenantRequest<MaterialCustodyTransferDetail>(tenantId, "inventory/material-transfers", {
+    method: "POST",
+    headers: { Accept: decimalAccept },
+    body: JSON.stringify({
+      ...body,
+      lines: body.lines.map((line) => ({ ...line, quantity: Number(line.quantity) })),
+    }),
+  });
+}
+
+export async function acceptMaterialTransfer(
+  tenantId: string,
+  transferId: string,
+): Promise<MaterialCustodyTransferDetail> {
+  return tenantRequest<MaterialCustodyTransferDetail>(
+    tenantId,
+    `inventory/material-transfers/${transferId}/accept`,
+    { method: "POST", headers: { Accept: decimalAccept } },
+  );
+}
+
+export async function rejectMaterialTransfer(
+  tenantId: string,
+  transferId: string,
+  reason?: string,
+): Promise<MaterialCustodyTransferDetail> {
+  return tenantRequest<MaterialCustodyTransferDetail>(
+    tenantId,
+    `inventory/material-transfers/${transferId}/reject`,
+    {
+      method: "POST",
+      headers: { Accept: decimalAccept },
+      body: JSON.stringify({ reason: reason ?? "" }),
+    },
+  );
+}
+
+export async function cancelMaterialTransfer(
+  tenantId: string,
+  transferId: string,
+): Promise<MaterialCustodyTransferDetail> {
+  return tenantRequest<MaterialCustodyTransferDetail>(
+    tenantId,
+    `inventory/material-transfers/${transferId}/cancel`,
+    { method: "POST", headers: { Accept: decimalAccept } },
+  );
+}
+
+export async function returnMaterialHoldings(
+  tenantId: string,
+  body: {
+    warehouseLocationId: string;
+    inventoryItemId: string;
+    serialUnitId?: string;
+    quantity: string;
+  },
+): Promise<MaterialHoldings> {
+  return tenantRequest<MaterialHoldings>(tenantId, "inventory/material-holdings/return", {
+    method: "POST",
+    headers: { Accept: decimalAccept },
+    body: JSON.stringify({ ...body, quantity: Number(body.quantity) }),
   });
 }
 

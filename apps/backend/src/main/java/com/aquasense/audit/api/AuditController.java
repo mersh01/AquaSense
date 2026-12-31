@@ -1,5 +1,6 @@
 package com.aquasense.audit.api;
 
+import com.aquasense.audit.application.AuditLogQueryService;
 import com.aquasense.audit.application.AuditRecordingService;
 import com.aquasense.audit.infrastructure.AuditLogEntity;
 import org.springframework.data.domain.Page;
@@ -28,9 +29,11 @@ public class AuditController {
     private static final int MAX_PAGE_SIZE = 50;
 
     private final AuditRecordingService auditRecordingService;
+    private final AuditLogQueryService auditLogQueryService;
 
-    public AuditController(AuditRecordingService auditRecordingService) {
+    public AuditController(AuditRecordingService auditRecordingService, AuditLogQueryService auditLogQueryService) {
         this.auditRecordingService = auditRecordingService;
+        this.auditLogQueryService = auditLogQueryService;
     }
 
     @GetMapping
@@ -50,7 +53,7 @@ public class AuditController {
                 to,
                 PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
         return new PagedAuditLogsResponse(
-                result.getContent().stream().map(AuditLogResponse::from).toList(),
+                result.getContent().stream().map(row -> AuditLogResponse.from(row, auditLogQueryService)).toList(),
                 result.getNumber(),
                 result.getSize(),
                 result.getTotalElements(),
@@ -66,7 +69,8 @@ public class AuditController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
         List<AuditLogEntity> rows =
                 auditRecordingService.exportForCurrentTenant(action, resourceType, from, to);
-        StringBuilder csv = new StringBuilder("id,tenantId,actorUserId,action,resourceType,resourceId,createdAt\n");
+        StringBuilder csv = new StringBuilder(
+                "id,tenantId,actorUserId,action,resourceType,resourceId,createdAt,resourceLabel\n");
         for (AuditLogEntity row : rows) {
             csv.append(csvCell(row.getId()))
                     .append(',')
@@ -81,6 +85,8 @@ public class AuditController {
                     .append(csvCell(row.getResourceId()))
                     .append(',')
                     .append(csvCell(row.getCreatedAt()))
+                    .append(',')
+                    .append(csvCell(auditLogQueryService.resourceLabel(row)))
                     .append('\n');
         }
         return ResponseEntity.ok()
@@ -109,8 +115,9 @@ public class AuditController {
             UUID resourceId,
             Map<String, Object> oldValues,
             Map<String, Object> newValues,
-            Instant createdAt) {
-        static AuditLogResponse from(AuditLogEntity e) {
+            Instant createdAt,
+            String resourceLabel) {
+        static AuditLogResponse from(AuditLogEntity e, AuditLogQueryService query) {
             return new AuditLogResponse(
                     e.getId(),
                     e.getTenantId(),
@@ -120,7 +127,8 @@ public class AuditController {
                     e.getResourceId(),
                     e.getOldValues(),
                     e.getNewValues(),
-                    e.getCreatedAt());
+                    e.getCreatedAt(),
+                    query.resourceLabel(e));
         }
     }
 

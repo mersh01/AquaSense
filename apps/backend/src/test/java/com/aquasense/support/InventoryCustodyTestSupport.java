@@ -32,7 +32,7 @@ public final class InventoryCustodyTestSupport {
             String idempotencyKey)
             throws Exception {
         MvcResult submit = mockMvc.perform(post("/api/v1/inventory/material-requests")
-                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, requesterPrincipal))
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, recipientPrincipal))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(

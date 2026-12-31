@@ -5,7 +5,6 @@ import {
   ErrorAlert,
   StatusBadge,
   SuccessBanner,
-  type DynamicFieldConfig,
 } from "@/components/shared";
 import {
   approveMaterialRequest,
@@ -22,12 +21,14 @@ import {
   returnMaterialRequest,
   listSerialUnits,
   submitMaterialRequest,
+  currentReviewerId,
   type InventoryItem,
   type MaterialHoldings,
   type MaterialRequestDetail,
   type MaterialRequestSummary,
   type StockLocation,
 } from "@/lib/api/inventory";
+import { MaterialCustodyTransfers } from "./material-custody-transfers";
 import { listTenantMembers } from "@/lib/api/roles";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
@@ -41,7 +42,6 @@ import { stockQuantity } from "./stock-quantity";
 
 const submitSchema = z
   .object({
-    recipientUserId: z.string().min(1, "Choose a recipient."),
     sourceStockLocationId: z.string().min(1, "Choose a store location."),
     purpose: z.enum(MATERIAL_REQUEST_PURPOSES),
     workOrderId: z.string().trim().optional(),
@@ -96,7 +96,6 @@ type SubmitValues = z.infer<typeof submitSchema>;
 
 function MaterialRequestSubmitForm({
   formKey,
-  memberOptions,
   siteOptions,
   qtyItemOptions,
   serialItemOptions,
@@ -106,7 +105,6 @@ function MaterialRequestSubmitForm({
   onSubmit,
 }: {
   formKey: number;
-  memberOptions: { value: string; label: string }[];
   siteOptions: { value: string; label: string }[];
   qtyItemOptions: { value: string; label: string }[];
   serialItemOptions: { value: string; label: string }[];
@@ -123,7 +121,6 @@ function MaterialRequestSubmitForm({
   } = useForm<SubmitValues>({
     resolver: zodResolver(submitSchema),
     defaultValues: {
-      recipientUserId: "",
       sourceStockLocationId: "",
       purpose: "INTERNAL",
       workOrderId: "",
@@ -157,20 +154,9 @@ function MaterialRequestSubmitForm({
       className="grid gap-3 sm:grid-cols-2"
       onSubmit={(event) => void handleSubmit(onSubmit)(event)}
     >
-      <label className="sm:col-span-2">
-        <span className={labelClass}>Recipient</span>
-        <select className={fieldClass} {...register("recipientUserId")}>
-          <option value="">Select…</option>
-          {memberOptions.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        {errors.recipientUserId ? (
-          <p className="text-sm text-red-700">{errors.recipientUserId.message}</p>
-        ) : null}
-      </label>
+      <p className="sm:col-span-2 text-sm text-slate-600">
+        Request material for yourself. After you receive it, you can transfer held items to another person; they must accept before custody moves.
+      </p>
       <label className="sm:col-span-2">
         <span className={labelClass}>Issue from store</span>
         <select className={fieldClass} {...register("sourceStockLocationId")}>
@@ -267,9 +253,11 @@ function HoldingsSummary({
   locationLabel: (id: string) => string;
 }) {
   if (!holdings) return null;
-  const hasQty = holdings.quantityHoldings.length > 0;
-  const hasSerial = holdings.serialHoldings.length > 0;
-  const pending = holdings.awaitingReceipt;
+  const quantityHoldings = holdings.quantityHoldings ?? [];
+  const serialHoldings = holdings.serialHoldings ?? [];
+  const pending = holdings.awaitingReceipt ?? [];
+  const hasQty = quantityHoldings.length > 0;
+  const hasSerial = serialHoldings.length > 0;
   if (!hasQty && !hasSerial && !pending.length) {
     return <p className="text-sm text-slate-600">Nothing in your custody yet.</p>;
   }
@@ -277,7 +265,7 @@ function HoldingsSummary({
     <div className="space-y-3 text-sm">
       {hasQty ? (
         <ul className="space-y-1">
-          {holdings.quantityHoldings.map((line) => (
+          {quantityHoldings.map((line) => (
             <li key={`${line.inventoryItemId}-${line.stockLocationId}`}>
               {itemLabel(line.inventoryItemId)} · on hand {line.quantityOnHand}
               {line.quantityReserved && line.quantityReserved !== "0" ? ` (${line.quantityReserved} reserved)` : ""}
@@ -287,7 +275,7 @@ function HoldingsSummary({
       ) : null}
       {hasSerial ? (
         <ul className="space-y-1">
-          {holdings.serialHoldings.map((unit) => (
+          {serialHoldings.map((unit) => (
             <li key={unit.serialUnitId}>
               {itemLabel(unit.inventoryItemId)} · {unit.serialNumber} · <StatusBadge status={unit.status} />
             </li>
@@ -363,6 +351,7 @@ function MaterialRequestDrawer({
   itemLabels,
   locationLabel,
   memberLabels,
+  currentUserId,
   onClose,
 }: {
   tenantId: string;
@@ -370,6 +359,7 @@ function MaterialRequestDrawer({
   itemLabels: (id: string) => string;
   locationLabel: (id: string) => string;
   memberLabels: Map<string, string>;
+  currentUserId?: string;
   onClose: () => void;
 }) {
   const client = useQueryClient();
@@ -455,7 +445,8 @@ function MaterialRequestDrawer({
                 <th className="py-1 pr-2">Hand</th>
                 <th className="py-1 pr-2">Rcvd</th>
                 <th className="py-1 pr-2">Ret</th>
-                <th className="py-1">Used</th>
+                <th className="py-1 pr-2">Used</th>
+                <th className="py-1">Xfer</th>
               </tr>
             </thead>
             <tbody>
@@ -467,7 +458,8 @@ function MaterialRequestDrawer({
                   <td className="py-1 pr-2">{line.handedOverQuantity ?? "—"}</td>
                   <td className="py-1 pr-2">{line.receivedQuantity ?? "—"}</td>
                   <td className="py-1 pr-2">{line.returnedQuantity ?? "—"}</td>
-                  <td className="py-1">{line.usedQuantity ?? "—"}</td>
+                  <td className="py-1 pr-2">{line.usedQuantity ?? "—"}</td>
+                  <td className="py-1">{line.transferredQuantity ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -487,7 +479,10 @@ function MaterialRequestDrawer({
           {act.error ? <ErrorAlert message={act.error.message} /> : null}
           {act.isSuccess ? <SuccessBanner message="Request updated." /> : null}
           <div className="space-y-3 border-t pt-3">
-            {status === "SUBMITTED" && can(Permission.inventoryMaterialApprove) ? (
+            {status === "SUBMITTED" &&
+            can(Permission.inventoryMaterialApprove) &&
+            currentUserId &&
+            currentUserId !== data.request.requesterUserId ? (
               <>
                 <button
                   className="control primary"
@@ -508,7 +503,9 @@ function MaterialRequestDrawer({
                 />
               </>
             ) : null}
-            {status === "SUBMITTED" && can(Permission.inventoryMaterialRequest) ? (
+            {(status === "SUBMITTED" || status === "APPROVED") &&
+            can(Permission.inventoryMaterialRequest) &&
+            currentUserId === data.request.requesterUserId ? (
               <button
                 className="control"
                 type="button"
@@ -518,7 +515,9 @@ function MaterialRequestDrawer({
                 Cancel request
               </button>
             ) : null}
-            {status === "APPROVED" && can(Permission.inventoryMaterialHandover) ? (
+            {status === "APPROVED" &&
+            can(Permission.inventoryMaterialHandover) &&
+            currentUserId !== data.request.recipientUserId ? (
               <LineQuantities
                 lines={data.lines}
                 itemLabels={itemLabels}
@@ -537,7 +536,8 @@ function MaterialRequestDrawer({
               />
             ) : null}
             {(status === "HANDED_OVER" || status === "PARTIALLY_RECEIVED") &&
-            can(Permission.inventoryMaterialReceive) ? (
+            can(Permission.inventoryMaterialReceive) &&
+            currentUserId === data.request.recipientUserId ? (
               <LineQuantities
                 lines={data.lines}
                 itemLabels={itemLabels}
@@ -561,7 +561,8 @@ function MaterialRequestDrawer({
               />
             ) : null}
             {(status === "RECEIVED" || status === "PARTIALLY_RECEIVED") &&
-            can(Permission.inventoryMaterialReturn) ? (
+            can(Permission.inventoryMaterialReturn) &&
+            currentUserId === data.request.recipientUserId ? (
               <LineQuantities
                 lines={data.lines}
                 itemLabels={itemLabels}
@@ -569,7 +570,8 @@ function MaterialRequestDrawer({
                   const received = Number(line.receivedQuantity ?? 0);
                   const used = Number(line.usedQuantity ?? 0);
                   const returned = Number(line.returnedQuantity ?? 0);
-                  const maxReturn = Math.max(0, received - used - returned);
+                  const transferred = Number(line.transferredQuantity ?? 0);
+                  const maxReturn = Math.max(0, received - used - returned - transferred);
                   return maxReturn ? String(maxReturn) : "0";
                 }}
                 busy={act.isPending}
@@ -619,6 +621,11 @@ export function MaterialRequests({
     queryFn: () => listTenantMembers(tenantId),
     enabled: canRead || canSubmit,
   });
+  const currentUser = useQuery({
+    queryKey: ["users-me"],
+    queryFn: currentReviewerId,
+    enabled: canRead || canSubmit,
+  });
   const memberLabels = useMemo(
     () =>
       new Map(
@@ -645,6 +652,7 @@ export function MaterialRequests({
     mutationFn: async (values: SubmitValues) => {
       const location = locations.find((loc) => loc.id === values.sourceStockLocationId);
       if (!location) throw new Error("Unknown store location.");
+      if (!currentUser.data) throw new Error("Your user profile is not loaded yet.");
       const workOrderId = values.workOrderId?.trim();
       const lines: {
         inventoryItemId: string;
@@ -665,7 +673,7 @@ export function MaterialRequests({
         });
       }
       await submitMaterialRequest(tenantId, {
-        recipientUserId: values.recipientUserId,
+        recipientUserId: currentUser.data,
         sourceStockLocationId: values.sourceStockLocationId,
         organizationUnitId: location.organizationUnitId,
         purpose: values.purpose,
@@ -685,10 +693,6 @@ export function MaterialRequests({
 
   if (!canRead && !canSubmit) return null;
 
-  const memberOptions = (members.data ?? []).map((m) => ({
-    value: m.id,
-    label: m.fullName?.trim() || m.email?.trim() || m.id,
-  }));
   const siteOptions = locations.map((loc) => ({
     value: loc.id,
     label: `${loc.code} · ${loc.name}`,
@@ -708,10 +712,8 @@ export function MaterialRequests({
       {canSubmit ? (
         <section className="panel space-y-3">
           <h2 className="font-semibold">New material request</h2>
-          <ErrorAlert message={members.error?.message} onRetry={() => void members.refetch()} />
-          {!members.data?.length && members.isSuccess ? (
-            <p className="text-sm text-slate-600">Add tenant members before submitting requests.</p>
-          ) : !locations.length ? (
+          <ErrorAlert message={currentUser.error?.message} onRetry={() => void currentUser.refetch()} />
+          {!locations.length ? (
             <p className="text-sm text-slate-600">Create a stock location first.</p>
           ) : !canBuildRequest ? (
             <p className="text-sm text-slate-600">Add inventory items before submitting requests.</p>
@@ -719,7 +721,6 @@ export function MaterialRequests({
             <MaterialRequestSubmitForm
               formKey={formRevision}
               tenantId={tenantId}
-              memberOptions={memberOptions}
               siteOptions={siteOptions}
               qtyItemOptions={qtyItemOptions}
               serialItemOptions={serialItemOptions}
@@ -733,6 +734,15 @@ export function MaterialRequests({
       ) : null}
       {canRead ? (
         <>
+        <MaterialCustodyTransfers
+          tenantId={tenantId}
+          holdings={holdings.data}
+          members={members.data ?? []}
+          locations={locations}
+          currentUserId={currentUser.data}
+          itemLabel={itemLabel}
+          locationLabel={locationLabel}
+        />
         <section className="panel space-y-3">
           <h2 className="font-semibold">My material holdings</h2>
           {holdings.error ? (
@@ -834,6 +844,7 @@ export function MaterialRequests({
           itemLabels={itemLabel}
           locationLabel={locationLabel}
           memberLabels={memberLabels}
+          currentUserId={currentUser.data}
           onClose={() => setSelectedId(null)}
         />
       ) : null}

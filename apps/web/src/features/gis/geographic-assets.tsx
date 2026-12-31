@@ -97,7 +97,7 @@ function AssetMap({ tenantId, unit, manage }: { tenantId: string; unit?: string;
     <>
       <section className="panel space-y-4">
         <div className="flex flex-wrap items-center gap-4 text-sm">
-          <h2 className="text-base font-semibold">Map preview</h2>
+          <h2 className="text-base font-semibold">Street map</h2>
           <label><input type="checkbox" checked={cluster} onChange={(e) => setCluster(e.target.checked)} /> Cluster nearby points</label>
           {unit && <label><input type="checkbox" checked={subtree} onChange={(e) => setSubtree(e.target.checked)} /> Include descendants on map</label>}
         </div>
@@ -115,7 +115,7 @@ function AssetMap({ tenantId, unit, manage }: { tenantId: string; unit?: string;
         {assets.isPending || map.isLoading ? <LoadingState label="Loading map…" />
           : map.error ? <ErrorAlert message={map.error.message} onRetry={() => void map.refetch()} />
           : map.data ? <MapViewer {...map.data} />
-          : <EmptyState title="No points to preview" description="Enter a bounding box or select a page with point assets." />}
+          : <EmptyState title="No points to show" description="Enter a bounding box or select a page with point assets." />}
       </section>
       <section className="panel space-y-3">
         <h2 className="font-semibold">{filter ? "Points in the bounding box" : "Point & vector assets"}</h2>

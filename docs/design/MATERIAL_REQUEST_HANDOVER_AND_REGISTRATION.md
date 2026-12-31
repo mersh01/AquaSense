@@ -30,27 +30,29 @@ Existing building blocks to extend (do not replace blindly):
 
 | Role | Responsibility |
 |------|----------------|
-| Requester | Technician, admin, or other permitted user who asks for material |
+| Requester | Technician, admin, or other permitted user who asks for material **for themselves** |
 | Approver | Supervisor who accepts, reduces, or rejects the request |
 | Storekeeper | Prepares and hands over material |
-| Recipient | Confirms receipt; responsible until use or return |
+| Recipient | Confirms receipt; responsible until use, return, or accepted custody transfer |
 | Customer | Approves or rejects work at their connection (customer-purpose jobs) |
 | Manager | Finalizes work; resolves disputes; may override unavailable customer |
 
-**Separation of duties:** every request approved; nobody approves own request; storekeeper ≠ recipient.
+**Separation of duties:** every request approved; nobody approves own request; storekeeper ≠ recipient; nobody, including an administrator, may request material for another person. After receipt, a holder may transfer custody to another member; stock stays reserved with the sender until the recipient accepts.
 
 ## Flow (eight steps)
 
 | Step | Who | What happens | Stock effect |
 |------|-----|----------------|--------------|
-| 1. Request | Requester | Items, quantities, purpose, recipient | None |
+| 1. Request | Requester | Items, quantities, purpose; recipient is always the requester | None |
 | 2. Approve | Approver | Approve all, part, or reject with reason | **Quantity reserved** |
 | 3. Hand over | Storekeeper | Pick and scan serials | None until confirmed; stays reserved |
 | 4. Receive | Recipient | Confirm what arrived (app) | **Store → recipient custody** |
 | 5. Use | Technician | Record use on work order | Marked **pending use** (not yet customer-registered) |
 | 6. Accept | Customer or supervisor | Approve or reject work | None yet |
 | 7. Finalize | Manager | Process approved work | Leaves holder; **registered to destination** |
-| 8. Return | Recipient + storekeeper | Unused items returned | **Holder → store** |
+| 8. Return | Current holder | Unused items returned | **Holder → store** |
+| 9. Transfer | Current holder | Send held items to another member | Reserved with sender until accept |
+| 10. Accept transfer | Designated recipient | Accept or reject | **Sender custody → recipient custody** on accept |
 
 **Dispute at receive:** only confirmed quantity moves; difference stays reserved until storekeeper resolves.
 
@@ -126,7 +128,8 @@ Views: by customer, connection, technician, item, serial, work order, store.
 | Artifact | Notes |
 |----------|--------|
 | `material_requests` | Requester, recipient, purpose, work order, org unit, status |
-| `material_request_lines` | Item; requested, approved, handed-over, received quantities |
+| `material_request_lines` | Item; requested, approved, handed-over, received, returned, used, transferred quantities; current holder |
+| `material_custody_transfers` | Holder-to-holder transfer; pending until recipient accepts |
 | `stock_locations` | Extend: custody type, `holder_user_id` (user custody = location) |
 | `stock_movements` | Extend: request, work order, recipient references |
 | `customer_materials` | Final registration; customer, connection, source movement |
@@ -136,7 +139,7 @@ All tenant-scoped with RLS; **new Flyway migrations only** (never edit applied m
 
 ## Backend (inventory module + integrations)
 
-- APIs: request, approve, reject, hand over, receive, return, write-off
+- APIs: request, approve, reject, hand over, receive, return, custody transfer (submit/accept/reject/cancel), holdings return, write-off
 - Permissions: request, approve, issue, view holdings (tenant-configurable roles)
 - Serial unit **transfers** between custody and store locations
 - Change **parts-used** and **meter finalize** to consume **holder** balance (no double issue from store)
@@ -163,6 +166,8 @@ All tenant-scoped with RLS; **new Flyway migrations only** (never edit applied m
 
 ## Acceptance tests (must pass)
 
+- Nobody, including an administrator, can request material for another person.
+- A holder can transfer received material only after it is in their custody; the recipient must accept before stock moves.
 - Technician cannot use more than held.
 - Two handovers cannot claim the same serial/last unit.
 - Duplicate submission never moves stock twice.

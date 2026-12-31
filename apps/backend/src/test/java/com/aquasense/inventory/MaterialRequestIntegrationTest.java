@@ -66,12 +66,9 @@ class MaterialRequestIntegrationTest extends PostgresIntegrationTest {
         approverUserId = userIdentityService
                 .findOrCreate("mat-approver", "mat-approver@example.com", "Material Approver")
                 .getId();
-        recipientUserId = userIdentityService
-                .findOrCreate("mat-recipient", "mat-recipient@example.com", "Material Recipient")
-                .getId();
+        recipientUserId = requesterUserId;
         tenantMembershipService.grantMembership(tenantId, requesterUserId, AuthorizationService.ROLE_TENANT_ADMIN);
         tenantMembershipService.grantMembership(tenantId, approverUserId, AuthorizationService.ROLE_TENANT_ADMIN);
-        tenantMembershipService.grantMembership(tenantId, recipientUserId, AuthorizationService.ROLE_TENANT_ADMIN);
 
         UUID levelId = createLevel("Utility", "UTILITY", 1, null);
         orgUnitId = createUnit(levelId, null, "Stores", "STORES");
@@ -148,7 +145,7 @@ class MaterialRequestIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/v1/inventory/material-requests/{id}/receive", requestId)
-                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "mat-recipient"))
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "mat-requester"))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
@@ -162,7 +159,7 @@ class MaterialRequestIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk());
 
         MvcResult holdings = mockMvc.perform(get("/api/v1/inventory/material-holdings")
-                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "mat-recipient"))
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "mat-requester"))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
                 .andExpect(status().isOk())
                 .andReturn();

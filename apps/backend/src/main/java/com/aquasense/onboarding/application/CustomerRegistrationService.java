@@ -3,6 +3,7 @@ package com.aquasense.onboarding.application;
 import com.aquasense.audit.api.AuditRecordingApi;
 import com.aquasense.customer.api.CustomerOnboardingApi;
 import com.aquasense.customer.api.CustomerUserLinkCommandApi;
+import com.aquasense.identity.api.DuplicateEmailException;
 import com.aquasense.identity.api.OnboardingIdentityApi;
 import com.aquasense.identity.api.TenantMembershipCommandApi;
 import com.aquasense.onboarding.domain.OnboardingRejectedException;
@@ -107,12 +108,17 @@ public class CustomerRegistrationService {
         char[] secret = password.toCharArray();
         UUID userId;
         try {
+            if (email != null && !email.isBlank() && identity.isEmailTaken(email)) {
+                throw new OnboardingRejectedException();
+            }
             var kc = keycloak.ensureUser(challenge.getPhoneE164(), email, fullName, secret);
             userId = identity
                     .provisionPhoneUser(kc.keycloakUserId(), challenge.getPhoneE164(), email, fullName, true)
                     .userId();
             challenge.setBindingJson(mergeBinding(challenge.getBindingJson(), Map.of("userId", userId.toString(), "passwordSet", true)));
             challenges.save(challenge);
+        } catch (DuplicateEmailException ex) {
+            throw new OnboardingRejectedException();
         } finally {
             java.util.Arrays.fill(secret, '\0');
         }

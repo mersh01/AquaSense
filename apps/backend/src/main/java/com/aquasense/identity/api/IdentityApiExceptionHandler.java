@@ -31,6 +31,12 @@ public class IdentityApiExceptionHandler {
         return problem(HttpStatus.CONFLICT, "identity.duplicate-subject", ex.getMessage(), request);
     }
 
+    @ExceptionHandler(DuplicateEmailException.class)
+    ResponseEntity<ProblemDetail> handleDuplicateEmail(
+            DuplicateEmailException ex, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "identity.duplicate-email", ex.getMessage(), request);
+    }
+
     @ExceptionHandler(MembershipAlreadyExistsException.class)
     ResponseEntity<ProblemDetail> handleDuplicateMembership(
             MembershipAlreadyExistsException ex, HttpServletRequest request) {

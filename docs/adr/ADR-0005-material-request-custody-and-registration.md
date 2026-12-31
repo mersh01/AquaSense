@@ -13,8 +13,8 @@ Utility operations require traceability from storeroom to customer connection: w
 
 Adopt the end-to-end design in `docs/design/MATERIAL_REQUEST_HANDOVER_AND_REGISTRATION.md`:
 
-1. **Material requests** with mandatory approval and separation of duties (requester ≠ approver, storekeeper ≠ recipient).
-2. **Custody stock locations** per holder (`holder_user_id`), moving stock store → holder → destination or return.
+1. **Material requests** with mandatory approval and separation of duties (requester ≠ approver, storekeeper ≠ recipient). Every person, including an administrator, requests material only for themselves.
+2. **Custody stock locations** per holder (`holder_user_id`), moving stock store → holder → destination or return. A holder may transfer held stock to another member; the recipient must accept before custody moves.
 3. **Reservations** on approval; handover/receive with partial receive and dispute handling.
 4. **Work consumption** from holder balances; meter install/replace selects only held serials.
 5. **`customer_materials`** registration only after customer acceptance (or documented manager override) and manager finalize.
@@ -40,7 +40,8 @@ Implement in five phases per the design doc; extend the existing `inventory`, `m
 ## Security implications
 
 - Holdings and requests enforce tenant + organizational scope like other modules.
-- Approver/recipient/storekeeper checks on every transition; no self-approval.
+- Approver/recipient/storekeeper checks on every transition; no self-approval; no request-for-another.
+- Custody transfers stay pending until the designated recipient accepts or rejects.
 - Write-offs and manager overrides audited in `material_events`.
 
 ## Related requirements

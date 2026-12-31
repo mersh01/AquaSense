@@ -1,5 +1,6 @@
 package com.aquasense.onboarding.api;
 
+import com.aquasense.identity.api.DuplicateEmailException;
 import com.aquasense.onboarding.application.ConnectionRegistrationReviewService;
 import com.aquasense.onboarding.application.StaffInvitationService;
 import com.aquasense.onboarding.domain.OnboardingRejectedException;
@@ -54,5 +55,10 @@ public class OnboardingApiExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail invalid(IllegalArgumentException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    @ExceptionHandler(DuplicateEmailException.class)
+    ProblemDetail duplicateEmail() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Email already registered");
     }
 }

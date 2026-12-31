@@ -80,6 +80,34 @@ class StaffInvitationIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void inviteTenantMemberFailsWhenAdminLacksMemberMaterialPermissions() throws Exception {
+        jdbc.update(
+                """
+                DELETE FROM role_permissions rp
+                USING roles r, permissions p
+                WHERE rp.role_id = r.id
+                  AND rp.permission_id = p.id
+                  AND r.tenant_id = ?
+                  AND r.code = 'TENANT_ADMIN'
+                  AND p.code IN ('inventory.material.request', 'inventory.material.return')
+                """,
+                tenantId);
+
+        mockMvc.perform(post("/api/v1/staff-invitations")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "staff-admin"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of(
+                                "inviteeName", "New Staff",
+                                "phone", "+251911000078",
+                                "organizationUnitId", orgUnitId,
+                                "roleId", memberRoleId,
+                                "accessScope", "SUBTREE"))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void inviteAndAcceptHappyPath() throws Exception {
         String inviteResponse = mockMvc.perform(post("/api/v1/staff-invitations")
                         .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "staff-admin"))

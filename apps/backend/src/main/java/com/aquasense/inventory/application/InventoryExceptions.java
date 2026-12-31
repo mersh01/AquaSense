@@ -142,6 +142,13 @@ class MaterialRequestNotFoundException extends RuntimeException {
     }
 }
 
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class MaterialCustodyTransferNotFoundException extends RuntimeException {
+    MaterialCustodyTransferNotFoundException(UUID transferId) {
+        super("Material custody transfer not found: " + transferId);
+    }
+}
+
 @ResponseStatus(HttpStatus.BAD_REQUEST)
 class InvalidMaterialRequestStateException extends RuntimeException {
     InvalidMaterialRequestStateException(String message) {

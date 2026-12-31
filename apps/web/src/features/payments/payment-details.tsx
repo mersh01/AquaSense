@@ -4,6 +4,7 @@ import { DataTable, DynamicForm, ErrorAlert, LoadingState, PageHeader, Statistic
 import { amountUpTo, isPositive } from "@/features/billing/decimal";
 import { useFinancialAction } from "@/features/billing/financial-action";
 import { listInvoices } from "@/lib/api/billing";
+import { getCustomer } from "@/lib/api/customers";
 import { allocatePayment, getPayment, reconcilePayment, type PaymentDetail } from "@/lib/api/payments";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
@@ -19,10 +20,21 @@ export function PaymentDetails({ tenantId, paymentId }: { tenantId: string; paym
     queryFn: () => getPayment(tenantId, paymentId),
   });
   const payment = query.data;
+  const canReadInvoices = can(Permission.billingInvoiceRead);
+  const customer = useQuery({
+    queryKey: ["customers", tenantId, payment?.customerId],
+    queryFn: () => getCustomer(tenantId, payment!.customerId),
+    enabled: Boolean(payment?.customerId) && can(Permission.customerRead),
+  });
+  const invoices = useQuery({
+    queryKey: ["finance", tenantId, "customer-invoices", payment?.customerId, "labels"],
+    queryFn: () => listInvoices(tenantId, { customerId: payment!.customerId, page: 0, size: 50 }),
+    enabled: Boolean(payment?.customerId) && canReadInvoices,
+  });
   if (query.error) return <ErrorAlert message={query.error.message} onRetry={() => void query.refetch()} />;
   if (!payment) return <LoadingState label="Loading payment…" />;
   const currency = payment.currencyCode;
-  const canReadInvoices = can(Permission.billingInvoiceRead);
+  const invoiceLabels = new Map((invoices.data?.content ?? []).map((invoice) => [invoice.id, invoice.invoiceNumber]));
   const refundable = ["VERIFIED", "PARTIALLY_REFUNDED"].includes(payment.status);
   return (
     <div className="space-y-5">
@@ -34,7 +46,7 @@ export function PaymentDetails({ tenantId, paymentId }: { tenantId: string; paym
         <StatisticsCard label="Refunded" value={`${payment.refundedAmount} ${currency}`} />
       </div>
       <section className="panel space-y-2 break-words text-sm">
-        <p>Customer: {payment.customerId}</p>
+        <p>Customer: {customer.data ? `${customer.data.customerNumber} — ${customer.data.fullName}` : "Customer"}</p>
         <p>Received: {payment.receivedAt}</p>
         <p>Verified: {payment.verifiedAt ?? "—"}</p>
       </section>
@@ -42,8 +54,8 @@ export function PaymentDetails({ tenantId, paymentId }: { tenantId: string; paym
         <h2 className="font-semibold">Allocations</h2>
         <DataTable data={payment.allocations} searchable={false} emptyMessage="No invoice allocations yet." columns={[
           { accessorKey: "invoiceId", header: "Invoice", cell: ({ row }) => canReadInvoices ?
-            <Link className="text-sky-800 underline" href={`/admin/billing/invoices/${row.original.invoiceId}`}>{row.original.invoiceId}</Link> :
-            row.original.invoiceId },
+            <Link className="text-sky-800 underline" href={`/admin/billing/invoices/${row.original.invoiceId}`}>{invoiceLabels.get(row.original.invoiceId) ?? "Invoice"}</Link> :
+            invoiceLabels.get(row.original.invoiceId) ?? "Invoice" },
           { accessorKey: "allocatedAmount", header: `Original allocation (${currency})`, enableSorting: false },
           { accessorKey: "createdAt", header: "Created" },
         ]} />

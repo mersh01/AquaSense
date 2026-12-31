@@ -1,5 +1,6 @@
 package com.aquasense.identity.application;
 
+import com.aquasense.identity.api.DuplicateEmailException;
 import com.aquasense.identity.api.OnboardingIdentityApi;
 import com.aquasense.identity.infrastructure.UserEntity;
 import com.aquasense.identity.infrastructure.UserRepository;
@@ -27,20 +28,39 @@ public class OnboardingIdentityService implements OnboardingIdentityApi {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<UUID> findUserIdByEmail(String email) {
+        String normalized = EmailAddresses.normalize(email);
+        if (normalized == null) {
+            return Optional.empty();
+        }
+        return userRepository.findByEmailIgnoreCase(normalized).map(UserEntity::getId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean isPhoneTaken(String phoneE164) {
         return userRepository.findByPhoneE164(phoneE164).isPresent();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isEmailTaken(String email) {
+        String normalized = EmailAddresses.normalize(email);
+        return normalized != null && userRepository.existsByEmailIgnoreCase(normalized);
     }
 
     @Override
     @Transactional
     public UserProvisionResult provisionPhoneUser(
             String keycloakSubject, String phoneE164, String email, String fullName, boolean phoneVerified) {
+        String normalizedEmail = EmailAddresses.normalize(email);
         Optional<UserEntity> existingSubject = userRepository.findByIdentityProviderId(keycloakSubject);
         if (existingSubject.isPresent()) {
             UserEntity user = existingSubject.get();
             applyPhone(user, phoneE164, phoneVerified);
-            if (email != null && !email.isBlank()) {
-                user.setEmail(email);
+            if (normalizedEmail != null) {
+                assertEmailAvailable(normalizedEmail, user.getId());
+                user.setEmail(normalizedEmail);
             }
             if (fullName != null && !fullName.isBlank()) {
                 user.setFullName(fullName);
@@ -51,9 +71,10 @@ public class OnboardingIdentityService implements OnboardingIdentityApi {
         userRepository.findByPhoneE164(phoneE164).ifPresent(u -> {
             throw new DuplicatePhoneException(phoneE164);
         });
+        assertEmailAvailable(normalizedEmail, null);
         UserEntity user = new UserEntity();
         user.setIdentityProviderId(keycloakSubject);
-        user.setEmail(email);
+        user.setEmail(normalizedEmail);
         user.setFullName(fullName);
         user.setStatus("ACTIVE");
         applyPhone(user, phoneE164, phoneVerified);
@@ -75,6 +96,17 @@ public class OnboardingIdentityService implements OnboardingIdentityApi {
         UserEntity user = userRepository.findById(userId).orElseThrow(() -> new UserNotFoundByIdException(userId));
         user.setPhoneVerificationRequired(required);
         userRepository.save(user);
+    }
+
+    private void assertEmailAvailable(String email, UUID ownerUserId) {
+        if (email == null) {
+            return;
+        }
+        userRepository.findByEmailIgnoreCase(email).ifPresent(existing -> {
+            if (ownerUserId == null || !existing.getId().equals(ownerUserId)) {
+                throw new DuplicateEmailException();
+            }
+        });
     }
 
     private static void applyPhone(UserEntity user, String phoneE164, boolean verified) {

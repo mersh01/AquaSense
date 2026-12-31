@@ -10,6 +10,7 @@ export type AuditLogEntry = {
   oldValues: Record<string, unknown>;
   newValues: Record<string, unknown>;
   createdAt: string;
+  resourceLabel?: string | null;
 };
 
 export type PagedAuditLogs = {

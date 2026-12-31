@@ -5,6 +5,7 @@ import com.aquasense.inventory.infrastructure.InventoryItemRepository;
 import com.aquasense.inventory.infrastructure.StockBalanceEntity;
 import com.aquasense.inventory.infrastructure.StockBalanceRepository;
 import com.aquasense.inventory.infrastructure.StockLocationEntity;
+import com.aquasense.inventory.infrastructure.StockLocationRepository;
 import com.aquasense.inventory.infrastructure.StockMovementEntity;
 import com.aquasense.inventory.infrastructure.StockMovementRepository;
 import com.aquasense.shared.tenant.TenantContext;
@@ -23,6 +24,7 @@ public class StockMovementService {
     private final StockBalanceRepository stockBalanceRepository;
     private final InventoryItemRepository inventoryItemRepository;
     private final StockLocationManagementService stockLocationManagementService;
+    private final StockLocationRepository stockLocationRepository;
     private final InventoryAccessContext inventoryAccessContext;
 
     public StockMovementService(
@@ -30,11 +32,13 @@ public class StockMovementService {
             StockBalanceRepository stockBalanceRepository,
             InventoryItemRepository inventoryItemRepository,
             StockLocationManagementService stockLocationManagementService,
+            StockLocationRepository stockLocationRepository,
             InventoryAccessContext inventoryAccessContext) {
         this.stockMovementRepository = stockMovementRepository;
         this.stockBalanceRepository = stockBalanceRepository;
         this.inventoryItemRepository = inventoryItemRepository;
         this.stockLocationManagementService = stockLocationManagementService;
+        this.stockLocationRepository = stockLocationRepository;
         this.inventoryAccessContext = inventoryAccessContext;
     }
 
@@ -223,6 +227,26 @@ public class StockMovementService {
     }
 
     @Transactional
+    public void reserveCustody(UUID itemId, UUID custodyLocationId, UUID holderUserId, BigDecimal quantity) {
+        validateQuantity(quantity);
+        UUID tenantId = TenantContext.requireTenantId();
+        requireActiveItem(itemId);
+        StockLocationEntity location = assertActiveCustodyLocation(custodyLocationId);
+        if (!holderUserId.equals(location.getHolderUserId())) {
+            throw new MaterialRequestSeparationOfDutiesException("Only the custody holder can reserve held material");
+        }
+        StockBalanceEntity balance = stockBalanceRepository
+                .findForUpdate(tenantId, itemId, custodyLocationId)
+                .orElseThrow(() -> new InsufficientStockException(itemId, custodyLocationId, quantity, BigDecimal.ZERO));
+        BigDecimal available = availableQuantity(balance);
+        if (available.compareTo(quantity) < 0) {
+            throw new InsufficientStockException(itemId, custodyLocationId, quantity, available);
+        }
+        balance.setQuantityReserved(balance.getQuantityReserved().add(quantity));
+        stockBalanceRepository.save(balance);
+    }
+
+    @Transactional
     public void reserveAtLocation(UUID itemId, UUID locationId, BigDecimal quantity) {
         validateQuantity(quantity);
         UUID tenantId = TenantContext.requireTenantId();
@@ -380,6 +404,112 @@ public class StockMovementService {
                 notes,
                 outMovement.getId(),
                 materialRequestId,
+                recipientUserId);
+        outMovement.setRelatedMovementId(inMovement.getId());
+        stockMovementRepository.save(outMovement);
+        return new TransferMovements(outMovement, inMovement);
+    }
+
+    @Transactional
+    public TransferMovements fulfillCustodyReservationTransfer(
+            UUID inventoryItemId,
+            UUID fromCustodyLocationId,
+            UUID toCustodyLocationId,
+            BigDecimal quantity,
+            UUID recipientUserId,
+            String referenceNumber,
+            String notes) {
+        validateQuantity(quantity);
+        if (fromCustodyLocationId.equals(toCustodyLocationId)) {
+            throw new IllegalArgumentException("Transfer source and destination must differ");
+        }
+        requireActiveQuantityItem(inventoryItemId);
+        assertActiveCustodyLocation(fromCustodyLocationId);
+        assertActiveCustodyLocation(toCustodyLocationId);
+        UUID tenantId = TenantContext.requireTenantId();
+        StockBalanceEntity fromBalance = stockBalanceRepository
+                .findForUpdate(tenantId, inventoryItemId, fromCustodyLocationId)
+                .orElseThrow(() -> new InsufficientStockException(
+                        inventoryItemId, fromCustodyLocationId, quantity, BigDecimal.ZERO));
+        if (fromBalance.getQuantityOnHand().compareTo(quantity) < 0
+                || fromBalance.getQuantityReserved().compareTo(quantity) < 0) {
+            throw new InsufficientStockException(
+                    inventoryItemId, fromCustodyLocationId, quantity, availableQuantity(fromBalance));
+        }
+        fromBalance.setQuantityOnHand(fromBalance.getQuantityOnHand().subtract(quantity));
+        fromBalance.setQuantityReserved(fromBalance.getQuantityReserved().subtract(quantity));
+        stockBalanceRepository.save(fromBalance);
+        StockMovementEntity outMovement = saveMovement(
+                inventoryItemId,
+                fromCustodyLocationId,
+                StockMovementEntity.TYPE_TRANSFER_OUT,
+                quantity,
+                referenceNumber,
+                notes,
+                null,
+                null,
+                recipientUserId);
+        increaseBalance(inventoryItemId, toCustodyLocationId, quantity);
+        StockMovementEntity inMovement = saveMovement(
+                inventoryItemId,
+                toCustodyLocationId,
+                StockMovementEntity.TYPE_TRANSFER_IN,
+                quantity,
+                referenceNumber,
+                notes,
+                outMovement.getId(),
+                null,
+                recipientUserId);
+        outMovement.setRelatedMovementId(inMovement.getId());
+        stockMovementRepository.save(outMovement);
+        return new TransferMovements(outMovement, inMovement);
+    }
+
+    @Transactional
+    public TransferMovements fulfillSerialCustodyReservationTransfer(
+            UUID inventoryItemId,
+            UUID fromCustodyLocationId,
+            UUID toCustodyLocationId,
+            UUID recipientUserId,
+            String referenceNumber,
+            String notes) {
+        requireActiveSerialItem(inventoryItemId);
+        assertActiveCustodyLocation(fromCustodyLocationId);
+        assertActiveCustodyLocation(toCustodyLocationId);
+        UUID tenantId = TenantContext.requireTenantId();
+        BigDecimal one = BigDecimal.ONE;
+        StockBalanceEntity fromBalance = stockBalanceRepository
+                .findForUpdate(tenantId, inventoryItemId, fromCustodyLocationId)
+                .orElseThrow(() -> new InsufficientStockException(
+                        inventoryItemId, fromCustodyLocationId, one, BigDecimal.ZERO));
+        if (fromBalance.getQuantityOnHand().compareTo(one) < 0
+                || fromBalance.getQuantityReserved().compareTo(one) < 0) {
+            throw new InsufficientStockException(
+                    inventoryItemId, fromCustodyLocationId, one, BigDecimal.ZERO);
+        }
+        fromBalance.setQuantityOnHand(fromBalance.getQuantityOnHand().subtract(one));
+        fromBalance.setQuantityReserved(fromBalance.getQuantityReserved().subtract(one));
+        stockBalanceRepository.save(fromBalance);
+        StockMovementEntity outMovement = saveMovement(
+                inventoryItemId,
+                fromCustodyLocationId,
+                StockMovementEntity.TYPE_TRANSFER_OUT,
+                one,
+                referenceNumber,
+                notes,
+                null,
+                null,
+                recipientUserId);
+        increaseBalance(inventoryItemId, toCustodyLocationId, one);
+        StockMovementEntity inMovement = saveMovement(
+                inventoryItemId,
+                toCustodyLocationId,
+                StockMovementEntity.TYPE_TRANSFER_IN,
+                one,
+                referenceNumber,
+                notes,
+                outMovement.getId(),
+                null,
                 recipientUserId);
         outMovement.setRelatedMovementId(inMovement.getId());
         stockMovementRepository.save(outMovement);
@@ -615,6 +745,18 @@ public class StockMovementService {
         movement.setRecipientUserId(recipientUserId);
         movement.setWorkOrderId(workOrderId);
         return stockMovementRepository.save(movement);
+    }
+
+    private StockLocationEntity assertActiveCustodyLocation(UUID locationId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        StockLocationEntity location = stockLocationRepository
+                .findByTenantIdAndId(tenantId, locationId)
+                .orElseThrow(() -> new StockLocationNotFoundException(locationId));
+        if (!StockLocationEntity.STATUS_ACTIVE.equals(location.getStatus())
+                || !StockLocationEntity.TYPE_CUSTODY.equals(location.getLocationType())) {
+            throw new InactiveInventoryResourceException("Custody location is not active: " + locationId);
+        }
+        return location;
     }
 
     private StockLocationEntity assertActiveReadableLocation(UUID locationId) {

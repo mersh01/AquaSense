@@ -92,9 +92,10 @@ public class MaterialRequestManagementService {
             case ORGANIZATION -> {
                 List<UUID> units = materialGovernanceAccess.readableOrganizationUnits(userId, tenantId);
                 if (units.isEmpty()) {
-                    yield Page.empty(pageable);
+                    yield materialRequestRepository.searchForParticipant(tenantId, userId, status, pageable);
                 }
-                yield materialRequestRepository.searchForOrganizationUnits(tenantId, units, status, pageable);
+                yield materialRequestRepository.searchForOrganizationApprover(
+                        tenantId, userId, units, status, pageable);
             }
         };
     }
@@ -571,6 +572,7 @@ public class MaterialRequestManagementService {
                     "Material request receipt");
         }
         line.setReceivedQuantity(line.getReceivedQuantity().add(receivedQuantity));
+        line.setCurrentHolderUserId(request.getRecipientUserId());
     }
 
     private void applyReturn(
@@ -583,8 +585,12 @@ public class MaterialRequestManagementService {
         if (returnedQuantity == null || returnedQuantity.compareTo(BigDecimal.ZERO) <= 0) {
             throw new InvalidMaterialRequestLineException("Returned quantity must be positive");
         }
-        BigDecimal inCustody = line.getReceivedQuantity()
-                .subtract(line.getReturnedQuantity());
+        if (line.getCurrentHolderUserId() != null
+                && !line.getCurrentHolderUserId().equals(request.getRecipientUserId())) {
+            throw new InvalidMaterialRequestLineException(
+                    "This material was transferred; the current holder must return it from their holdings");
+        }
+        BigDecimal inCustody = line.quantityAvailableToUse();
         if (returnedQuantity.compareTo(inCustody) > 0) {
             throw new InvalidMaterialRequestLineException("Returned quantity exceeds quantity held from this request");
         }
@@ -608,6 +614,10 @@ public class MaterialRequestManagementService {
             InventorySerialUnitEntity unit = serialUnitRepository
                     .findForUpdate(tenantId, serialUnitId)
                     .orElseThrow(() -> new InventorySerialUnitNotFoundException(serialUnitId));
+            if (!InventorySerialUnitEntity.STATUS_IN_STOCK.equals(unit.getStatus())
+                    || !custodyLocation.getId().equals(unit.getStockLocationId())) {
+                throw new InvalidMaterialRequestLineException("Serial unit is not available in custody to return");
+            }
             unit.setStockLocationId(warehouseId);
             unit.setStatus(InventorySerialUnitEntity.STATUS_IN_STOCK);
             serialUnitRepository.save(unit);

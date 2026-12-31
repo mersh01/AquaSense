@@ -40,7 +40,7 @@ Production requires a real `SmsSender` implementation. **Provider not selected y
 
 ## Staff invitations
 
-Permissions: `identity.staff.invite`, `identity.staff.manage` (granted to `TENANT_ADMIN`).
+Permissions: `identity.staff.invite`, `identity.staff.manage` (granted to `TENANT_ADMIN`). The inviter must already hold every permission on the selected role. Existing tenants receive the default material-request permissions for `TENANT_ADMIN` and `TENANT_MEMBER` through Flyway `V090`.
 
 **Tenant APIs** (`X-Tenant-ID` + auth):
 
@@ -52,5 +52,7 @@ Permissions: `identity.staff.invite`, `identity.staff.manage` (granted to `TENAN
 **Public accept** (`/api/v1/public/onboarding/staff-invite/*` and web `/invite`): preview → SMS OTP → password → tenant membership + role assignment.
 
 Platform operators create additional operators with `POST /api/v1/platform/operators` and tenant administrators with `POST /api/v1/platform/tenants/{tenantId}/administrators`. Both accept phone, email, full name and password and provision the Keycloak user through the Admin API.
+
+User email is unique across AquaSense accounts when present. Comparison is case-insensitive. Platform create APIs return `409` when the email is already registered. Public registration and staff-invite acceptance keep the generic rejection response.
 
 Config: `aquasense.onboarding.staff-invite.link-base-url` / `AQUASENSE_STAFF_INVITE_LINK_BASE_URL`.

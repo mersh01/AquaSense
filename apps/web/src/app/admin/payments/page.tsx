@@ -6,6 +6,7 @@ import { serverPage } from "@/features/billing/financial-action";
 import { Ledger, Receivables } from "@/features/payments/financial-reports";
 import { ManualPayment } from "@/features/payments/manual-payment";
 import { Statements } from "@/features/payments/statements";
+import { getCustomer } from "@/lib/api/customers";
 import { listPayments, type PaymentSummary } from "@/lib/api/payments";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
@@ -31,6 +32,15 @@ function Payments({ tenantId }: { tenantId: string }) {
     queryKey: ["finance", tenantId, "payments", page],
     queryFn: () => listPayments(tenantId, { page }),
   });
+  const customerIds = [...new Set((payments.data?.content ?? []).map((payment) => payment.customerId))];
+  const customers = useQuery({
+    queryKey: ["customers", tenantId, "payment-labels", customerIds],
+    queryFn: async () => {
+      const rows = await Promise.all(customerIds.map((id) => getCustomer(tenantId, id).catch(() => null)));
+      return new Map(rows.filter((row) => row != null).map((row) => [row.id, `${row.customerNumber} — ${row.fullName}`]));
+    },
+    enabled: can(Permission.customerRead) && customerIds.length > 0,
+  });
   return (
     <>
       <section className="panel space-y-3">
@@ -47,8 +57,11 @@ function Payments({ tenantId }: { tenantId: string }) {
               { accessorKey: "amount", header: "Amount", cell: ({ row }) => `${row.original.amount} ${row.original.currencyCode}` },
               { accessorKey: "unappliedAmount", header: "Unapplied", cell: ({ row }) => `${row.original.unappliedAmount} ${row.original.currencyCode}` },
               { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
-              { accessorKey: "customerId", header: "Customer", cell: ({ row }) => can(Permission.customerRead) ?
-                <Link className="text-sky-800 hover:underline" href={`/admin/customers/${row.original.customerId}`}>{row.original.customerId}</Link> : row.original.customerId },
+              { accessorKey: "customerId", header: "Customer", cell: ({ row }) => {
+                const label = customers.data?.get(row.original.customerId) ?? "Customer";
+                return can(Permission.customerRead) ?
+                  <Link className="text-sky-800 hover:underline" href={`/admin/customers/${row.original.customerId}`}>{label}</Link> : label;
+              } },
               { accessorKey: "receivedAt", header: "Received" },
             ]} />}
       </section>

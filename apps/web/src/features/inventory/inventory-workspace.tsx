@@ -3,6 +3,7 @@ import {
   listInventoryItems, listLowStockBalances, listSerialUnits, listStockBalances, listStockLocations, listStockMovements,
   type InventoryItem, type StockLocation,
 } from "@/lib/api/inventory";
+import { listOrganizationUnits } from "@/lib/api/organization";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils";
@@ -41,7 +42,8 @@ function InventoryTable<T>({ tenantId, title, resource, load, columns, search }:
       </div>
       {result.error ? <ErrorAlert message={result.error.message} onRetry={() => void result.refetch()} /> : (
         <DataTable data={result.data?.content ?? []} columns={columns} loading={result.isPending}
-          pageSize={20} searchable={false} serverPage={{ index: page, count: Math.ceil(total / 20), total, onChange: setPage }} />
+          pageSize={20} searchable={false}
+          serverPage={{ index: page, count: Math.max(1, Math.ceil(total / 20)), total, onChange: setPage }} />
       )}
     </section>
   );
@@ -83,6 +85,17 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
   const materialAny = materialRead || materialSubmit;
   const operations = locations && canAny(Permission.inventoryMovementManage, Permission.inventorySerialManage);
   const labels = useInventoryLabelMaps(tenantId, movementRead || serialRead || materialAny);
+  const units = useQuery({
+    queryKey: ["organization-units", tenantId],
+    queryFn: () => listOrganizationUnits(tenantId),
+    enabled: locations && can(Permission.organizationRead),
+  });
+  const unitLabel = (id: string | null | undefined) => {
+    if (!id) return "—";
+    const rows = Array.isArray(units.data) ? units.data : [];
+    const unit = rows.find((entry) => entry.id === id);
+    return unit ? `${unit.code} — ${unit.name}` : "Organization unit";
+  };
   const canManageItem = can(Permission.inventoryItemManage);
   const canManageLocation = locations && can(Permission.inventoryLocationManage);
   const canManageCounts = locations && counts && can(Permission.inventoryStockCountManage);
@@ -141,7 +154,7 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
       ]} />
       {locations && <InventoryTable tenantId={tenantId} title="Locations" resource="locations" load={listStockLocations} search columns={[
         { accessorKey: "code", header: "Code" }, { accessorKey: "name", header: "Name" },
-        { accessorKey: "organizationUnitId", header: "Organization unit" },
+        { accessorKey: "organizationUnitId", header: "Organization unit", cell: ({ row }) => unitLabel(row.original.organizationUnitId) },
         { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
         ...(canManageLocation ? [{
           id: "edit", header: "", cell: ({ row }: { row: { original: StockLocation } }) => (

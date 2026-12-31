@@ -7,7 +7,11 @@ public interface OnboardingIdentityApi {
 
     Optional<UUID> findUserIdByPhoneE164(String phoneE164);
 
+    Optional<UUID> findUserIdByEmail(String email);
+
     boolean isPhoneTaken(String phoneE164);
+
+    boolean isEmailTaken(String email);
 
     UserProvisionResult provisionPhoneUser(
             String keycloakSubject, String phoneE164, String email, String fullName, boolean phoneVerified);

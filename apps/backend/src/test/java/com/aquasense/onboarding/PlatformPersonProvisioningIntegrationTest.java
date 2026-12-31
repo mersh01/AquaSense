@@ -78,6 +78,43 @@ class PlatformPersonProvisioningIntegrationTest extends PostgresIntegrationTest 
     }
 
     @Test
+    @WithMockUser(roles = "PLATFORM_OPERATOR")
+    void rejectsDuplicateAdministratorEmail() throws Exception {
+        UUID tenantId = tenantManagementService
+                .create("Dup Email Tenant", "TEN-D-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
+                .getId();
+        String email = "dup-admin-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
+        String firstPhone = "+25191100" + String.format("%04d", Math.abs(UUID.randomUUID().hashCode() % 10000));
+        String secondPhone = "+25192200" + String.format("%04d", Math.abs(UUID.randomUUID().hashCode() % 10000));
+
+        mockMvc.perform(post("/api/v1/platform/tenants/{tenantId}/administrators", tenantId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "phone": "%s",
+                                  "email": "%s",
+                                  "fullName": "Utility Admin",
+                                  "password": "ChangeMe1"
+                                }
+                                """.formatted(firstPhone, email)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/platform/tenants/{tenantId}/administrators", tenantId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "phone": "%s",
+                                  "email": "%s",
+                                  "fullName": "Second Admin",
+                                  "password": "ChangeMe1"
+                                }
+                                """.formatted(secondPhone, email.toUpperCase())))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     @WithMockUser(roles = "TENANT_MEMBER")
     void rejectsNonOperators() throws Exception {
         mockMvc.perform(post("/api/v1/platform/operators")

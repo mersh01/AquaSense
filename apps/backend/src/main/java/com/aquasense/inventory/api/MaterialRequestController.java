@@ -227,7 +227,9 @@ public class MaterialRequestController {
             BigDecimal handedOverQuantity,
             BigDecimal receivedQuantity,
             BigDecimal returnedQuantity,
-            BigDecimal usedQuantity) {
+            BigDecimal usedQuantity,
+            BigDecimal transferredQuantity,
+            UUID currentHolderUserId) {
 
         static MaterialRequestLineResponse from(MaterialRequestLineEntity entity) {
             return new MaterialRequestLineResponse(
@@ -239,7 +241,9 @@ public class MaterialRequestController {
                     entity.getHandedOverQuantity(),
                     entity.getReceivedQuantity(),
                     entity.getReturnedQuantity(),
-                    entity.getUsedQuantity());
+                    entity.getUsedQuantity(),
+                    entity.getTransferredQuantity(),
+                    entity.getCurrentHolderUserId());
         }
     }
 

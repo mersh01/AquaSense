@@ -118,6 +118,24 @@ class MaterialRequestGovernanceIntegrationTest extends PostgresIntegrationTest {
                                         .formatted(peerUserId, locationId, orgUnitId, itemId))
                         .with(csrf()))
                 .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/api/v1/inventory/material-requests")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, "gov-supervisor"))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "recipientUserId": "%s",
+                                  "sourceStockLocationId": "%s",
+                                  "organizationUnitId": "%s",
+                                  "purpose": "INTERNAL",
+                                  "lines": [ { "inventoryItemId": "%s", "requestedQuantity": 1 } ]
+                                }
+                                """
+                                        .formatted(techUserId, locationId, orgUnitId, itemId))
+                        .with(csrf()))
+                .andExpect(status().isConflict());
     }
 
     @Test
@@ -183,6 +201,7 @@ class MaterialRequestGovernanceIntegrationTest extends PostgresIntegrationTest {
     }
 
     private UUID submitAs(String requesterPrincipal, UUID recipientUserId, String key) throws Exception {
+        // Requests are always for the requester; recipientUserId is kept for call-site compatibility.
         MvcResult result = mockMvc.perform(post("/api/v1/inventory/material-requests")
                         .with(TenantTestAuthentication.memberOfTenantAs(tenantId, requesterPrincipal))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))

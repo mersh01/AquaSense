@@ -61,6 +61,24 @@ public interface MaterialRequestRepository extends JpaRepository<MaterialRequest
             """
             SELECT r FROM MaterialRequestEntity r
             WHERE r.tenantId = :tenantId
+              AND (:status IS NULL OR r.status = :status)
+              AND (
+                r.requesterUserId = :userId
+                OR r.recipientUserId = :userId
+                OR r.organizationUnitId IN :organizationUnitIds
+              )
+            """)
+    Page<MaterialRequestEntity> searchForOrganizationApprover(
+            @Param("tenantId") UUID tenantId,
+            @Param("userId") UUID userId,
+            @Param("organizationUnitIds") Collection<UUID> organizationUnitIds,
+            @Param("status") String status,
+            Pageable pageable);
+
+    @Query(
+            """
+            SELECT r FROM MaterialRequestEntity r
+            WHERE r.tenantId = :tenantId
               AND r.recipientUserId = :recipientUserId
               AND r.status IN :statuses
             ORDER BY r.submittedAt DESC

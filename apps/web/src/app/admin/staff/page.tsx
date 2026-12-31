@@ -57,6 +57,7 @@ function StaffInvitations({ tenantId }: { tenantId: string }) {
   });
   const invite = useMutation({
     mutationFn: (values: z.infer<typeof inviteSchema>) => createStaffInvitation(tenantId, values),
+    onMutate: () => setInviteUrl(""),
     onSuccess: (created) => {
       setInviteUrl(created.inviteUrl);
       return client.invalidateQueries({ queryKey: ["staff-invitations", tenantId] });
@@ -64,6 +65,7 @@ function StaffInvitations({ tenantId }: { tenantId: string }) {
   });
   const resend = useMutation({
     mutationFn: (id: string) => resendStaffInvitation(tenantId, id),
+    onMutate: () => setInviteUrl(""),
     onSuccess: (created) => {
       setInviteUrl(created.inviteUrl);
       return client.invalidateQueries({ queryKey: ["staff-invitations", tenantId] });
@@ -71,7 +73,10 @@ function StaffInvitations({ tenantId }: { tenantId: string }) {
   });
   const revoke = useMutation({
     mutationFn: (id: string) => revokeStaffInvitation(tenantId, id),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["staff-invitations", tenantId] }),
+    onSuccess: () => {
+      setInviteUrl("");
+      return client.invalidateQueries({ queryKey: ["staff-invitations", tenantId] });
+    },
   });
   const fields: DynamicFieldConfig<keyof z.infer<typeof inviteSchema>>[] = [
     { name: "inviteeName", label: "Full name", type: "text" },
@@ -100,7 +105,7 @@ function StaffInvitations({ tenantId }: { tenantId: string }) {
   return (
     <>
       <SuccessBanner message={inviteUrl ? `Invitation sent. Setup link: ${inviteUrl}` : null} />
-      <ErrorAlert message={(invitations.error ?? invite.error ?? resend.error ?? revoke.error)?.message} />
+      <ErrorAlert message={staffActionError(invitations.error ?? invite.error ?? resend.error ?? revoke.error)} />
       <section className="panel space-y-3">
         <h2 className="font-semibold">Invite staff</h2>
         <DynamicForm schema={inviteSchema} fields={fields} defaultValues={{ accessScope: "TENANT" }}
@@ -129,4 +134,12 @@ function StaffInvitations({ tenantId }: { tenantId: string }) {
       />
     </>
   );
+}
+
+function staffActionError(error: Error | null | undefined) {
+  if (!error) return undefined;
+  if (error.message.includes("beyond your authorized scope")) {
+    return "You cannot invite someone with this role because it includes permissions your account does not have.";
+  }
+  return error.message;
 }

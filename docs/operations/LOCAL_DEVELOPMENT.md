@@ -127,3 +127,4 @@ cd apps/web && npm run lint && npm run typecheck && npm run build
 | Flyway validation errors | Ensure Postgres is running and credentials match `.env` |
 | JDK version error | Install JDK 21 and set `JAVA_HOME` |
 | Web cannot reach API | Set `NEXT_PUBLIC_API_BASE_URL` and check CORS origins in backend `application.yml` |
+| GIS street map is blank | Allow the browser to load map tiles. Default tiles come from OpenStreetMap. Override with `NEXT_PUBLIC_MAP_TILE_URL` and `NEXT_PUBLIC_MAP_TILE_ATTRIBUTION` if you host your own tiles |
