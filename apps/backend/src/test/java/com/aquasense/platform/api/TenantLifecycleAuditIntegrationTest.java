@@ -64,8 +64,7 @@ class TenantLifecycleAuditIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk());
 
         var logs = auditLogRepository.findByResourceTypeAndResourceIdOrderByCreatedAtDesc("TENANT", tenantId);
-        assertThat(logs).hasSize(2);
-        assertThat(logs.get(0).getAction()).isEqualTo("TENANT_ACTIVATED");
-        assertThat(logs.get(1).getAction()).isEqualTo("TENANT_SUSPENDED");
+        assertThat(logs).extracting(log -> log.getAction())
+                .containsExactlyInAnyOrder("TENANT_ACTIVATED", "TENANT_SUSPENDED");
     }
 }

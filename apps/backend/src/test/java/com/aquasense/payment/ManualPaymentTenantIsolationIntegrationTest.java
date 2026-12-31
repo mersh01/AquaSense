@@ -47,7 +47,7 @@ class ManualPaymentTenantIsolationIntegrationTest extends PostgresIntegrationTes
                 .create("Pay B", "TEN-PB-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
                 .getId();
 
-        var adminA = userIdentityService.findOrCreate("pay-iso-a", "pa@example.com", "Admin A");
+        var adminA = userIdentityService.findOrCreate("pay-iso-a", "pay-iso-a@example.com", "Admin A");
         tenantMembershipService.grantMembership(tenantA, adminA.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
 
         UUID foreignPaymentId = UUID.randomUUID();

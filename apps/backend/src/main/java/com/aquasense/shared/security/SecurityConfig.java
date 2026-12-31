@@ -63,6 +63,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/v1/platform/info",
                                 "/api/v1/public/onboarding/**",
+                                "/api/v1/public/translations",
                                 "/api/v1/openapi/**",
                                 "/api/v1/swagger-ui.html",
                                 "/api/v1/swagger-ui/**",

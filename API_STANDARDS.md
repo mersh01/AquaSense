@@ -1299,6 +1299,12 @@ Unicode support.
 Tenant-aware date and currency presentation.
 Separation of translated labels from stable identifiers.
 Do not translate enum values, permission codes, or resource identifiers.
+
+Published catalogs:
+- `GET /api/v1/translations?language=am` requires authentication and `X-Tenant-ID`. Lookup order is tenant translation, platform pack, then English. Responses include a version and ETag.
+- `GET /api/v1/translations/languages` lists the tenant languages.
+- `GET /api/v1/public/translations?language=en` is unauthenticated, rate-limited, and returns only `public.*` keys for login and registration.
+- `translation.manage` is granted to `TENANT_ADMIN`. Platform packs are shared and read-only to tenants.
 37. Shared Frontend API Integration
 All web applications should use a centralized API client.
 Proposed structure:
