@@ -13,6 +13,8 @@ public interface StockLocationRepository extends JpaRepository<StockLocationEnti
 
     Optional<StockLocationEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
+    java.util.List<StockLocationEntity> findByTenantIdAndIdIn(UUID tenantId, java.util.Collection<UUID> ids);
+
     boolean existsByTenantIdAndCode(UUID tenantId, String code);
 
     Optional<StockLocationEntity> findByTenantIdAndLocationTypeAndHolderUserId(

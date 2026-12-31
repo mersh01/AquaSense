@@ -34,6 +34,13 @@ class InvalidFieldActionException extends RuntimeException {
 }
 
 @ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidMaintenanceIssueTypeException extends RuntimeException {
+    InvalidMaintenanceIssueTypeException(String issueType) {
+        super("Invalid maintenance issue type: " + issueType);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
 class MaintenanceTargetRequiredException extends RuntimeException {
     MaintenanceTargetRequiredException() {
         super("Maintenance request requires a device or service connection");
@@ -72,6 +79,13 @@ class UnauthorizedTechnicianAssignmentException extends RuntimeException {
 class EmptyWorkOrderEvidenceException extends RuntimeException {
     EmptyWorkOrderEvidenceException() {
         super("Work order evidence requires inspection notes, installation details, photos, or parts used");
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidWorkOrderEvidenceException extends RuntimeException {
+    InvalidWorkOrderEvidenceException(String message) {
+        super(message);
     }
 }
 

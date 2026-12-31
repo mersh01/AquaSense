@@ -21,6 +21,7 @@ export type ServiceBoundary = {
   name: string;
   boundaryGeojson: Record<string, unknown>;
   createdAt: string;
+  organizationUnitName?: string | null;
 };
 
 type Paged<T> = {
@@ -220,12 +221,13 @@ export async function createServiceBoundary(
 
 export async function listServiceBoundaries(
   tenantId: string,
-  params?: { organizationUnitId?: string; page?: number; size?: number },
+  params?: { organizationUnitId?: string; page?: number; size?: number; q?: string },
 ): Promise<Paged<ServiceBoundary>> {
   const q = new URLSearchParams();
   q.set("page", String(params?.page ?? 0));
   q.set("size", String(params?.size ?? 50));
   if (params?.organizationUnitId) q.set("organizationUnitId", params.organizationUnitId);
+  if (params?.q?.trim()) q.set("q", params.q.trim());
   const res = await tenantFetch(tenantId, `gis/service-boundaries?${q}`);
   if (!res.ok) throw new Error(`Failed to load service boundaries (${res.status})`);
   return res.json();

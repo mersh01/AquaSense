@@ -64,10 +64,12 @@ public class DeviceController {
     @GetMapping("/devices")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('device.read')")
     PagedDeviceResponse listDevices(
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String q) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<DeviceEntity> result = deviceRegistryService.listDevices(
-                PageRequest.of(page, safeSize, Sort.by("serialNumber").ascending()));
+                q, PageRequest.of(page, safeSize, Sort.by("serialNumber").ascending()));
         return PagedDeviceResponse.from(result);
     }
 

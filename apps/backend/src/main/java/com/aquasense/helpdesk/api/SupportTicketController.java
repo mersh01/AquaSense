@@ -6,6 +6,7 @@ import com.aquasense.helpdesk.application.SupportTicketManagementService;
 import com.aquasense.helpdesk.application.TicketConversationService;
 import com.aquasense.helpdesk.infrastructure.SupportTicketEntity;
 import com.aquasense.helpdesk.infrastructure.SupportTicketStatusHistoryEntity;
+import com.aquasense.identity.api.IdentityUserQueryApi;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -33,8 +34,11 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/support/tickets")
@@ -45,14 +49,17 @@ public class SupportTicketController {
     private final SupportTicketManagementService supportTicketManagementService;
     private final SupportTicketLinkService supportTicketLinkService;
     private final TicketConversationService conversation;
+    private final IdentityUserQueryApi identityUserQueryApi;
 
     public SupportTicketController(
             SupportTicketManagementService supportTicketManagementService,
             SupportTicketLinkService supportTicketLinkService,
-            TicketConversationService conversation) {
+            TicketConversationService conversation,
+            IdentityUserQueryApi identityUserQueryApi) {
         this.supportTicketManagementService = supportTicketManagementService;
         this.supportTicketLinkService = supportTicketLinkService;
         this.conversation = conversation;
+        this.identityUserQueryApi = identityUserQueryApi;
     }
 
     @GetMapping
@@ -69,29 +76,29 @@ public class SupportTicketController {
                 customerId,
                 organizationUnitId,
                 PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
-        return PagedSupportTicketsResponse.from(result);
+        return labeledPage(result);
     }
 
     @GetMapping("/sla/overdue")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.read\")")
     List<SupportTicketResponse> listSlaOverdue(
             @RequestParam(required = false) UUID organizationUnitId) {
-        return supportTicketManagementService.listSlaOverdue(organizationUnitId).stream()
-                .map(SupportTicketResponse::from)
-                .toList();
+        List<SupportTicketEntity> tickets = supportTicketManagementService.listSlaOverdue(organizationUnitId);
+        Map<UUID, String> names = assigneeNames(tickets);
+        return tickets.stream().map(ticket -> SupportTicketResponse.from(ticket, names)).toList();
     }
 
     @GetMapping("/{ticketId}")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.read\")")
     SupportTicketResponse get(@PathVariable UUID ticketId) {
-        return SupportTicketResponse.from(supportTicketManagementService.get(ticketId));
+        return labeled(supportTicketManagementService.get(ticketId));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.create\")")
     SupportTicketResponse create(@Valid @RequestBody CreateSupportTicketRequest request) {
-        return SupportTicketResponse.from(supportTicketManagementService.create(
+        return labeled(supportTicketManagementService.create(
                 request.customerId(),
                 request.serviceConnectionId(),
                 request.organizationUnitId(),
@@ -147,15 +154,14 @@ public class SupportTicketController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.manage\")")
     SupportTicketResponse assign(
             @PathVariable UUID ticketId, @Valid @RequestBody AssignSupportTicketRequest request) {
-        return SupportTicketResponse.from(
-                supportTicketManagementService.assign(ticketId, request.assignedTo()));
+        return labeled(supportTicketManagementService.assign(ticketId, request.assignedTo()));
     }
 
     @PatchMapping("/{ticketId}/status")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.manage\")")
     SupportTicketResponse updateStatus(
             @PathVariable UUID ticketId, @Valid @RequestBody UpdateSupportTicketStatusRequest request) {
-        return SupportTicketResponse.from(supportTicketManagementService.updateStatus(
+        return labeled(supportTicketManagementService.updateStatus(
                 ticketId, request.status(), request.notes()));
     }
 
@@ -163,8 +169,38 @@ public class SupportTicketController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"support.ticket.manage\")")
     SupportTicketResponse escalatePriority(
             @PathVariable UUID ticketId, @Valid @RequestBody EscalateSupportTicketPriorityRequest request) {
-        return SupportTicketResponse.from(supportTicketManagementService.escalatePriority(
+        return labeled(supportTicketManagementService.escalatePriority(
                 ticketId, request.priority(), request.notes()));
+    }
+
+    private SupportTicketResponse labeled(SupportTicketEntity ticket) {
+        return SupportTicketResponse.from(ticket, assigneeNames(List.of(ticket)));
+    }
+
+    private PagedSupportTicketsResponse labeledPage(Page<SupportTicketEntity> page) {
+        Map<UUID, String> names = assigneeNames(page.getContent());
+        return new PagedSupportTicketsResponse(
+                page.getContent().stream().map(ticket -> SupportTicketResponse.from(ticket, names)).toList(),
+                page.getNumber(),
+                page.getSize(),
+                page.getTotalElements(),
+                page.getTotalPages());
+    }
+
+    private Map<UUID, String> assigneeNames(Collection<SupportTicketEntity> tickets) {
+        List<UUID> ids = tickets.stream()
+                .map(SupportTicketEntity::getAssignedTo)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return identityUserQueryApi.summarizeUsers(ids).stream()
+                .collect(Collectors.toMap(
+                        IdentityUserQueryApi.UserSummary::id,
+                        user -> user.fullName() == null || user.fullName().isBlank() ? user.email() : user.fullName(),
+                        (a, b) -> a));
     }
 
     @GetMapping("/{ticketId}/links")
@@ -261,6 +297,7 @@ public class SupportTicketController {
             String status,
             UUID reportedBy,
             UUID assignedTo,
+            String assignedToName,
             Instant resolvedAt,
             Instant closedAt,
             Instant firstRespondedAt,
@@ -270,6 +307,10 @@ public class SupportTicketController {
             Instant updatedAt) {
 
         static SupportTicketResponse from(SupportTicketEntity entity) {
+            return from(entity, Map.of());
+        }
+
+        static SupportTicketResponse from(SupportTicketEntity entity, Map<UUID, String> assigneeNames) {
             return new SupportTicketResponse(
                     entity.getId(),
                     entity.getTicketNumber(),
@@ -283,6 +324,7 @@ public class SupportTicketController {
                     entity.getStatus(),
                     entity.getReportedBy(),
                     entity.getAssignedTo(),
+                    entity.getAssignedTo() == null ? null : assigneeNames.get(entity.getAssignedTo()),
                     entity.getResolvedAt(),
                     entity.getClosedAt(),
                     entity.getFirstRespondedAt(),

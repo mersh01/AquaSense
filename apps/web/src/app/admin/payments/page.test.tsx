@@ -14,9 +14,9 @@ vi.mock("next/navigation", () => ({ useParams: () => ({ invoiceId: "invoice", pa
 const payment = {
   id: "payment", customerId: "customer", providerReference: "receipt", amount: "200.00", status: "VERIFIED",
   currencyCode: "ETB", allocatedAmount: "100.00", unappliedAmount: "100.00", refundedAmount: "0.00",
-  allocations: [{ invoiceId: "invoice", allocatedAmount: "100.00" }],
+  allocations: [{ invoiceId: "invoice", invoiceNumber: "INV-1", allocatedAmount: "100.00" }],
   refunds: [{ id: "refund", amount: "20.00", reason: "Duplicate", status: "PENDING",
-    allocations: [{ invoiceId: "invoice", reversedAmount: "20.00" }] }],
+    allocations: [{ invoiceId: "invoice", invoiceNumber: "INV-1", reversedAmount: "20.00" }] }],
 };
 const invoice = {
   id: "invoice", customerId: "customer", invoiceNumber: "INV-1", currencyCode: "ETB", status: "ISSUED",
@@ -94,6 +94,7 @@ it("records exact invoice allocations only after confirmation and retains the id
 
 it("requires rejection notes for a pending refund and skips invoice reads for an approver", async () => {
   const { user, writes, reads } = setup(<PaymentDetailPage />, [Permission.paymentRead, Permission.paymentRefundApprove]);
+  expect(await screen.findAllByText("INV-1")).not.toHaveLength(0);
   await user.click(await screen.findByText("Reject"));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByText("Reject")).toBeDisabled();

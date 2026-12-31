@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -47,20 +48,24 @@ public class MaintenanceRequestController {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<MaintenanceRequestEntity> result = maintenanceRequestManagementService.search(
                 status, serviceConnectionId, deviceId, PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
-        return PagedMaintenanceRequestsResponse.from(result);
+        return PagedMaintenanceRequestsResponse.from(
+                result,
+                maintenanceRequestManagementService.connectionNumbers(result.getContent()),
+                maintenanceRequestManagementService.deviceSerials(result.getContent()));
     }
 
     @GetMapping("/{requestId}")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"maintenance.request.read\")")
     MaintenanceRequestResponse get(@PathVariable UUID requestId) {
-        return MaintenanceRequestResponse.from(maintenanceRequestManagementService.get(requestId));
+        MaintenanceRequestEntity entity = maintenanceRequestManagementService.get(requestId);
+        return labeled(entity);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"maintenance.request.create\")")
     MaintenanceRequestResponse create(@Valid @RequestBody CreateMaintenanceRequest request) {
-        return MaintenanceRequestResponse.from(maintenanceRequestManagementService.create(
+        return labeled(maintenanceRequestManagementService.create(
                 request.deviceId(),
                 request.serviceConnectionId(),
                 request.organizationUnitId(),
@@ -73,8 +78,14 @@ public class MaintenanceRequestController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"maintenance.request.manage\")")
     MaintenanceRequestResponse updateStatus(
             @PathVariable UUID requestId, @Valid @RequestBody UpdateMaintenanceRequestStatusRequest request) {
+        return labeled(maintenanceRequestManagementService.updateStatus(requestId, request.status()));
+    }
+
+    private MaintenanceRequestResponse labeled(MaintenanceRequestEntity entity) {
         return MaintenanceRequestResponse.from(
-                maintenanceRequestManagementService.updateStatus(requestId, request.status()));
+                entity,
+                maintenanceRequestManagementService.connectionNumbers(java.util.List.of(entity)),
+                maintenanceRequestManagementService.deviceSerials(java.util.List.of(entity)));
     }
 
     public record CreateMaintenanceRequest(
@@ -92,6 +103,8 @@ public class MaintenanceRequestController {
             UUID id,
             UUID deviceId,
             UUID serviceConnectionId,
+            String connectionNumber,
+            String deviceSerial,
             UUID reportedBy,
             String issueType,
             String description,
@@ -101,10 +114,20 @@ public class MaintenanceRequestController {
             Instant updatedAt) {
 
         static MaintenanceRequestResponse from(MaintenanceRequestEntity entity) {
+            return from(entity, Map.of(), Map.of());
+        }
+
+        static MaintenanceRequestResponse from(
+                MaintenanceRequestEntity entity, Map<UUID, String> connectionNumbers, Map<UUID, String> deviceSerials) {
+            String serial = entity.getDeviceId() == null ? null : deviceSerials.get(entity.getDeviceId());
             return new MaintenanceRequestResponse(
                     entity.getId(),
                     entity.getDeviceId(),
                     entity.getServiceConnectionId(),
+                    entity.getServiceConnectionId() == null
+                            ? null
+                            : connectionNumbers.get(entity.getServiceConnectionId()),
+                    serial == null || serial.isBlank() ? null : serial,
                     entity.getReportedBy(),
                     entity.getIssueType(),
                     entity.getDescription(),
@@ -118,9 +141,14 @@ public class MaintenanceRequestController {
     public record PagedMaintenanceRequestsResponse(
             java.util.List<MaintenanceRequestResponse> content, int page, int size, long totalElements, int totalPages) {
 
-        static PagedMaintenanceRequestsResponse from(Page<MaintenanceRequestEntity> page) {
+        static PagedMaintenanceRequestsResponse from(
+                Page<MaintenanceRequestEntity> page,
+                Map<UUID, String> connectionNumbers,
+                Map<UUID, String> deviceSerials) {
             return new PagedMaintenanceRequestsResponse(
-                    page.getContent().stream().map(MaintenanceRequestResponse::from).toList(),
+                    page.getContent().stream()
+                            .map(entity -> MaintenanceRequestResponse.from(entity, connectionNumbers, deviceSerials))
+                            .toList(),
                     page.getNumber(),
                     page.getSize(),
                     page.getTotalElements(),

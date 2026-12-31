@@ -20,7 +20,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -68,6 +70,16 @@ public class InventorySerialUnitService implements FieldStockApi {
         return serialUnitRepository
                 .findByTenantIdAndId(tenantId, unitId)
                 .orElseThrow(() -> new InventorySerialUnitNotFoundException(unitId));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, String> serialNumbers(Collection<UUID> serialUnitIds) {
+        if (serialUnitIds == null || serialUnitIds.isEmpty()) {
+            return Map.of();
+        }
+        UUID tenantId = TenantContext.requireTenantId();
+        return serialUnitRepository.findByTenantIdAndIdIn(tenantId, serialUnitIds).stream()
+                .collect(Collectors.toMap(InventorySerialUnitEntity::getId, InventorySerialUnitEntity::getSerialNumber));
     }
 
     @Transactional

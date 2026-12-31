@@ -15,7 +15,7 @@ Local HTTP Basic users require `SPRING_PROFILES_ACTIVE=dev`. Production uses `pr
 
 ## Translations
 
-`V095` adds tenant languages, tenant translations, and read-only platform packs. Published text is resolved as tenant translation, then platform pack, then English.
+`V097` adds tenant languages, tenant translations, and read-only platform packs. Published text is resolved as tenant translation, then platform pack, then English.
 
 - Authenticated: `GET /api/v1/translations?language=en` and `GET /api/v1/translations/languages`
 - Public login and registration text: `GET /api/v1/public/translations?language=en`

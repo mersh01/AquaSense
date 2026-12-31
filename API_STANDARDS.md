@@ -505,6 +505,7 @@ Use a consistent search parameter.
 GET /api/v1/customers?search=example
 GET /api/v1/devices?search=METER-001
 Searchable fields must be documented per endpoint.
+Current v1 list endpoints accept the additive query parameter `q` for text search, including customers, service connections, devices, invoices, work orders, inventory items, stock locations, serial units and service boundaries. Existing callers that omit `q` keep the previous unfiltered page.
 13.4 Date Range Filtering
 GET /api/v1/meter-readings?from=2027-01-01T00:00:00Z&to=2027-02-01T00:00:00Z
 Use inclusive start and exclusive end boundaries for time ranges.

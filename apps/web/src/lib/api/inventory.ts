@@ -30,6 +30,8 @@ export type StockLocation = {
   name: string;
   code: string;
   status: string;
+  locationType?: string;
+  holderUserId?: string | null;
 };
 
 export type SerialUnit = {
@@ -39,6 +41,7 @@ export type SerialUnit = {
   stockLocationId: string | null;
   status: string;
   deviceId: string | null;
+  deviceSerial?: string | null;
 };
 
 type Paged<T> = {
@@ -139,7 +142,7 @@ export async function listLowStockBalances(
   tenantId: string,
   page = 0,
   size = 20,
-): Promise<Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string }>> {
+): Promise<Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string; itemCode?: string | null; itemName?: string | null; locationName?: string | null }>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   return financialRequest(tenantId, `inventory/balances/low-stock?${params}`);
 }
@@ -148,7 +151,7 @@ export async function listStockBalances(
   tenantId: string,
   page = 0,
   size = 20,
-): Promise<Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string; quantityReserved?: string }>> {
+): Promise<Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string; quantityReserved?: string; itemCode?: string | null; itemName?: string | null; locationName?: string | null }>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   return financialRequest(tenantId, `inventory/balances?${params}`);
 }
@@ -162,6 +165,10 @@ export async function listStockLocations(
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   if (q?.trim()) params.set("q", q.trim());
   return tenantRequest<Paged<StockLocation>>(tenantId, `inventory/locations?${params.toString()}`);
+}
+
+export async function getStockLocation(tenantId: string, locationId: string): Promise<StockLocation> {
+  return tenantRequest<StockLocation>(tenantId, `inventory/locations/${locationId}`);
 }
 
 export async function updateStockLocation(
@@ -189,6 +196,9 @@ export type StockMovement = {
   id: string;
   inventoryItemId: string;
   stockLocationId: string;
+  itemCode?: string | null;
+  itemName?: string | null;
+  locationName?: string | null;
   movementType: string;
   quantity: string;
   referenceNumber: string | null;
@@ -284,6 +294,7 @@ export type StockCountSession = {
   createdBy: string;
   submittedAt: string | null;
   createdAt: string;
+  stockLocationName?: string | null;
 };
 
 export type StockCountLine = {
@@ -294,6 +305,8 @@ export type StockCountLine = {
   varianceQuantity: string;
   lineStatus: string;
   adjustmentMovementId: string | null;
+  itemCode?: string | null;
+  itemName?: string | null;
 };
 
 export async function listStockCountSessions(
@@ -403,6 +416,8 @@ export type MaterialRequestSummary = {
   submittedAt: string;
   decidedAt: string | null;
   decidedByUserId: string | null;
+  workOrderNumber?: string | null;
+  itemSummary?: string | null;
 };
 
 export type MaterialRequestLine = {
@@ -431,6 +446,30 @@ type PagedMaterialRequests = {
   totalElements: number;
   totalPages: number;
 };
+
+export type OpenAssignedWorkOrder = {
+  id: string;
+  number: string;
+  issueType: string | null;
+  connectionAddress: string | null;
+  status: string;
+  organizationUnitId: string;
+};
+
+export async function listOpenAssignedWorkOrders(
+  tenantId: string,
+  organizationUnitId?: string,
+): Promise<OpenAssignedWorkOrder[]> {
+  const params = new URLSearchParams();
+  if (organizationUnitId) {
+    params.set("organizationUnitId", organizationUnitId);
+  }
+  const query = params.toString();
+  return tenantRequest<OpenAssignedWorkOrder[]>(
+    tenantId,
+    `inventory/material-requests/open-work-orders${query ? `?${query}` : ""}`,
+  );
+}
 
 export async function listMaterialRequests(
   tenantId: string,
@@ -585,6 +624,10 @@ export type CustomerMaterial = {
   registrationSource: string;
   registeredAt: string;
   registeredByUserId: string;
+  itemCode?: string | null;
+  itemName?: string | null;
+  serialNumber?: string | null;
+  connectionNumber?: string | null;
 };
 
 export async function listCustomerMaterials(

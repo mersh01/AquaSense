@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -109,6 +110,16 @@ public class BillingInvoiceQueryApiService implements BillingInvoiceQueryApi {
                             invoice.getCreatedAt(),
                             items);
                 });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, String> invoiceNumbers(UUID tenantId, Collection<UUID> invoiceIds) {
+        if (invoiceIds == null || invoiceIds.isEmpty()) {
+            return Map.of();
+        }
+        return invoiceRepository.findByTenantIdAndIdIn(tenantId, invoiceIds).stream()
+                .collect(Collectors.toMap(InvoiceEntity::getId, InvoiceEntity::getInvoiceNumber));
     }
 
     private static InvoiceLinkRef toRef(InvoiceEntity invoice) {

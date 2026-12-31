@@ -78,6 +78,16 @@ public class AuditRecordingService implements AuditRecordingApi {
     }
 
     @Transactional(readOnly = true)
+    public List<String> distinctActionsForCurrentTenant() {
+        return auditLogRepository.distinctActions(TenantContext.requireTenantId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> distinctResourceTypesForCurrentTenant() {
+        return auditLogRepository.distinctResourceTypes(TenantContext.requireTenantId());
+    }
+
+    @Transactional(readOnly = true)
     public Page<AuditLogEntity> searchForCurrentTenant(
             String action, String resourceType, Instant from, Instant to, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();

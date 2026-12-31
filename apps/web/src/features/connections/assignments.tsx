@@ -8,6 +8,7 @@ import {
 import { listServiceBoundaries } from "@/lib/api/gis";
 import { listOrganizationUnits } from "@/lib/api/organization";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { z } from "zod";
 
 const organizationSchema = z.object({
@@ -31,9 +32,10 @@ export function Assignments({ tenantId, connection, readUnits, readBoundaries }:
     queryFn: () => listOrganizationUnits(tenantId),
     enabled: readUnits,
   });
+  const [boundarySearch, setBoundarySearch] = useState("");
   const boundaries = useQuery({
-    queryKey: ["connection-boundaries", tenantId, organizationUnitId],
-    queryFn: () => listServiceBoundaries(tenantId, { organizationUnitId, size: 100 }),
+    queryKey: ["connection-boundaries", tenantId, organizationUnitId, boundarySearch],
+    queryFn: () => listServiceBoundaries(tenantId, { organizationUnitId, size: 50, q: boundarySearch }),
     enabled: readBoundaries,
   });
   const orgHistory = useQuery({
@@ -76,16 +78,19 @@ export function Assignments({ tenantId, connection, readUnits, readBoundaries }:
           <ErrorAlert message={orgHistory.error?.message} onRetry={() => void orgHistory.refetch()} />
           {orgHistory.isLoading && <LoadingState />}
           {orgHistory.data && <AuditTimeline events={orgHistory.data.map((period) => ({
-            id: period.id, timestamp: period.effectiveFrom, title: period.organizationUnitId,
+            id: period.id, timestamp: period.effectiveFrom, title: period.organizationUnitName ?? period.organizationUnitId,
             detail: [period.effectiveUntil ? `Until ${period.effectiveUntil}` : "Open", period.assignmentReason].filter(Boolean).join(" · "),
           }))} />}
         </div>
         <div className="space-y-3">
           <ErrorAlert message={boundaries.error?.message} onRetry={() => void boundaries.refetch()} />
-          {readBoundaries && boundaries.data && (boundaries.data.content.length ?
+          {readBoundaries && boundaries.data && (boundaries.data.content.length || boundarySearch ?
             <DynamicForm schema={boundarySchema} busy={change.isPending} submitLabel="Assign service area"
               onSubmit={(values) => change.mutate(values)} fields={[
-                { name: "serviceBoundaryId", label: "Service boundary", type: "select", colSpan: 2,
+                { name: "serviceBoundaryId", label: "Service boundary", type: "searchable-select", colSpan: 2,
+                  placeholder: "Select a service boundary",
+                  onSearch: setBoundarySearch, loading: boundaries.isFetching, error: boundaries.error?.message,
+                  emptyMessage: "No service boundaries match",
                   options: boundaries.data.content.map((area) => ({ value: area.id, label: area.name })) },
                 { name: "assignmentDate", label: "Assignment date (UTC)", type: "date" },
                 { name: "assignmentReason", label: "Assignment reason", type: "text" },
@@ -95,7 +100,7 @@ export function Assignments({ tenantId, connection, readUnits, readBoundaries }:
           <ErrorAlert message={areaHistory.error?.message} onRetry={() => void areaHistory.refetch()} />
           {areaHistory.isLoading && <LoadingState />}
           {areaHistory.data && <AuditTimeline events={areaHistory.data.map((period) => ({
-            id: period.id, timestamp: period.effectiveFrom, title: period.serviceBoundaryId ?? "None",
+            id: period.id, timestamp: period.effectiveFrom, title: period.serviceBoundaryName ?? period.serviceBoundaryId ?? "None",
             detail: [period.effectiveUntil ? `Until ${period.effectiveUntil}` : "Open", period.assignmentReason].filter(Boolean).join(" · "),
           }))} />}
         </div>

@@ -47,13 +47,13 @@ export function InvoiceDetails({ tenantId, invoiceId }: { tenantId: string; invo
       </div>
       <section className="panel space-y-2 break-words text-sm">
         <h2 className="font-semibold">{invoice.tariffName} · {invoice.tariffCode}</h2>
-        <p>Period: {invoice.billingPeriodId}</p>
+        <p>Period: {invoice.billingPeriodName ?? invoice.billingPeriodId}</p>
         <p>Connection: {can(Permission.connectionRead) ?
-          <Link className="text-sky-800 underline" href={`/admin/connections/${invoice.serviceConnectionId}`}>{invoice.serviceConnectionId}</Link> :
-          invoice.serviceConnectionId}</p>
+          <Link className="text-sky-800 underline" href={`/admin/connections/${invoice.serviceConnectionId}`}>{invoice.connectionNumber ?? invoice.serviceConnectionId}</Link> :
+          invoice.connectionNumber ?? invoice.serviceConnectionId}</p>
         <p>Billable consumption: {invoice.billableConsumption} {invoice.consumptionUnit} · {invoice.measuredFrom} – {invoice.measuredTo}</p>
         {invoice.replacesInvoiceId && <Link className="text-sky-800 underline" href={`/admin/billing/invoices/${invoice.replacesInvoiceId}`}>
-          Replaces invoice {invoice.replacesInvoiceId}
+          Replaces invoice {invoice.replacesInvoiceNumber ?? invoice.replacesInvoiceId}
         </Link>}
         {invoice.cancellationReason && <p>Cancellation: {invoice.cancellationReason}</p>}
       </section>

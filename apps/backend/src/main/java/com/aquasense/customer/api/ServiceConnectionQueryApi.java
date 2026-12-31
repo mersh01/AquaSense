@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +27,8 @@ public interface ServiceConnectionQueryApi {
     Set<UUID> findConnectionIdsInOrganizationUnits(UUID tenantId, Collection<UUID> organizationUnitIds);
 
     Set<UUID> findCustomerIdsInOrganizationUnits(UUID tenantId, Collection<UUID> organizationUnitIds);
+
+    Map<UUID, String> connectionNumbers(UUID tenantId, Collection<UUID> connectionIds);
 
     record ServiceConnectionRef(
             UUID id,

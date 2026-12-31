@@ -12,5 +12,7 @@ public interface OrganizationUnitRepository extends JpaRepository<OrganizationUn
 
     Optional<OrganizationUnitEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
+    List<OrganizationUnitEntity> findByTenantIdAndIdIn(UUID tenantId, java.util.Collection<UUID> ids);
+
     boolean existsByTenantIdAndCode(UUID tenantId, String code);
 }

@@ -130,6 +130,16 @@ class ServiceConnectionStatusChangeApprovalIntegrationTest extends PostgresInteg
         JsonNode patchBody = objectMapper.readTree(patch.getResponse().getContentAsString());
         assertThat(patchBody.get("connection").get("status").asText()).isEqualTo("ACTIVE");
         assertThat(patchBody.get("pendingStatusChangeRequest").get("status").asText()).isEqualTo("PENDING");
+        assertThat(patchBody.get("pendingStatusChangeRequest").get("connectionNumber").asText()).isEqualTo("SC-STA-1");
+
+        JsonNode pending = objectMapper.readTree(mockMvc.perform(get("/api/v1/service-connections/status-change-requests")
+                        .with(TenantTestAuthentication.memberOfTenantAs(tenantId, checkerPrincipal))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        assertThat(pending.get(0).get("connectionNumber").asText()).isEqualTo("SC-STA-1");
 
         UUID requestId = UUID.fromString(patchBody
                 .get("pendingStatusChangeRequest")

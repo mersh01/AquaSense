@@ -26,9 +26,14 @@ function setup(detail = false, allowed = true, extras: string[] = []) {
     if (url.endsWith("/evidence")) return Response.json([]);
     if (url.endsWith("/files")) return Response.json({ storageUri: "aquasense-file://north/pic", originalFilename: "pic.png" });
     if (url.includes("/inventory/items?")) return Response.json({ content: [{ id: "p", itemCode: "P", name: "Part", status: "ACTIVE", tracksSerial: false }] });
-    if (url.includes("/inventory/locations?")) return Response.json({ content: [{ id: "s", code: "S", name: "Store", status: "ACTIVE" }] });
+    if (url.includes("/inventory/material-holdings")) return Response.json({
+      holderUserId: "t", custodyStockLocationId: "s",
+      quantityHoldings: [{ inventoryItemId: "p", stockLocationId: "s", quantityOnHand: "5", quantityReserved: "0" }],
+      serialHoldings: [], awaitingReceipt: [],
+    });
+    if (url.includes("/inventory/locations?")) return Response.json({ content: [{ id: "s", code: "S", name: "Store", status: "ACTIVE", locationType: "WAREHOUSE" }] });
     if (url.includes("/assignable-technicians?")) return Response.json([{ userId: "t", fullName: "Pat", openWorkOrderCount: 2 }]);
-    return Response.json({ id: "wo", organizationUnitId: "org", status: "SCHEDULED" });
+    return Response.json({ id: "wo", organizationUnitId: "org", status: "ASSIGNED", assignedTo: "t" });
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30000 } } });
   render(<QueryClientProvider client={client}>{detail ? <WorkOrder /> : <Maintenance />}</QueryClientProvider>);
@@ -65,17 +70,21 @@ it("assigns from org-scoped candidates and blocks empty evidence without grantin
 
 it("includes uploaded photo and stock issue only after completing the part selection", async () => {
   const { calls, user } = setup(true, true, [
-    Permission.fileUpload, Permission.inventoryItemRead, Permission.inventoryLocationRead, Permission.inventoryMovementManage,
+    Permission.fileUpload, Permission.inventoryItemRead, Permission.inventoryMaterialRead, Permission.inventoryMovementManage,
   ]);
   const upload = await screen.findByLabelText("Upload photo");
   await user.upload(upload, new File(["image"], "pic.png", { type: "image/png" }));
-  await screen.findByDisplayValue("aquasense-file://north/pic");
+  expect((await screen.findAllByText("pic.png")).length).toBeGreaterThan(0);
+  expect(screen.queryByLabelText("Photo storage URI (optional)")).toBeNull();
   expect(calls).toHaveBeenCalledWith("/api/backend/files", "north", expect.any(FormData));
-  await user.selectOptions(screen.getByLabelText("Part (optional)"), "p");
+  await user.click(await screen.findByText("Choose a held part"));
+  await user.click(screen.getByText("P · Part"));
   await user.click(screen.getByText("Save evidence"));
   await screen.findByText(/Choose a part, location/);
   expect(calls.mock.calls.some(([path, , body]) => path.endsWith("/evidence") && body)).toBe(false);
-  await user.selectOptions(screen.getByLabelText("From location"), "s");
+  expect(screen.queryByText("S · Store")).toBeNull();
+  await user.click(screen.getByText("Choose the technician holding"));
+  await user.click(screen.getByText("Held · 5 on hand"));
   await user.click(screen.getByText("Save evidence"));
   await waitFor(() => expect(calls).toHaveBeenCalledWith("/api/backend/maintenance/work-orders/wo/evidence", "north", {
     photos: [{ storageUri: "aquasense-file://north/pic", caption: "Field photo" }],

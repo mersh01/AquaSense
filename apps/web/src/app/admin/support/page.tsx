@@ -8,7 +8,7 @@ import { Permission } from "@/lib/permissions";
 export default function SupportAdminPage() {
   return (
     <div className="space-y-6">
-      <PageHeader title="Support" description="Track service targets and manage customer tickets." />
+      <PageHeader title="Support" />
       <TenantAccess permission={Permission.supportTicketRead}>
         {(tenantId) => <TicketQueues tenantId={tenantId} />}
       </TenantAccess>

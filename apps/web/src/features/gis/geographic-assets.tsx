@@ -151,7 +151,8 @@ function Boundaries({ tenantId, unit, manage }: { tenantId: string; unit?: strin
           columns={[
             { accessorKey: "name", header: "Boundary" },
             { header: "Geometry", accessorFn: (b) => String(b.boundaryGeojson.type ?? "Polygon") },
-            { accessorKey: "organizationUnitId", header: "Organization unit" },
+            { accessorKey: "organizationUnitId", header: "Organization unit", cell: ({ row }) =>
+              row.original.organizationUnitName ?? row.original.organizationUnitId },
           ]} />
       )}
     </section>

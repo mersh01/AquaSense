@@ -157,5 +157,23 @@ class AuditImmutabilityAndRedactionIntegrationTest extends PostgresIntegrationTe
         assertThat(csvBody).contains("id,tenantId,actorUserId,action,resourceType,resourceId,createdAt,resourceLabel");
         assertThat(csvBody).contains("SETTINGS_UPDATED,TENANT_SETTINGS");
         assertThat(csvBody).contains("Main Utility");
+
+        MvcResult options = mockMvc.perform(get("/api/v1/audit-logs/filter-options")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode filterOptions = objectMapper.readTree(options.getResponse().getContentAsString());
+        assertThat(filterOptions.get("actions").toString()).contains("SETTINGS_UPDATED");
+        assertThat(filterOptions.get("resourceTypes").toString()).contains("TENANT_SETTINGS");
+
+        MvcResult otherOptions = mockMvc.perform(get("/api/v1/audit-logs/filter-options")
+                        .with(TenantTestAuthentication.memberOfTenant(otherTenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(otherTenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode otherFilters = objectMapper.readTree(otherOptions.getResponse().getContentAsString());
+        assertThat(otherFilters.get("actions")).isEmpty();
+        assertThat(otherFilters.get("resourceTypes")).isEmpty();
     }
 }

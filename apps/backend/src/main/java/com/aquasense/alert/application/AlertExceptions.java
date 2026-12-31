@@ -24,6 +24,13 @@ public final class AlertExceptions {
     }
 
     @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public static class InvalidAlertTargetException extends RuntimeException {
+        public InvalidAlertTargetException(String message) {
+            super(message);
+        }
+    }
+
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
     public static class InvalidAlertAssigneeException extends RuntimeException {
         public InvalidAlertAssigneeException(UUID userId) {
             super("User is not an active member of this tenant: " + userId);

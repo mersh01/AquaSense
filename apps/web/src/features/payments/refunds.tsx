@@ -19,8 +19,16 @@ export function Refunds({ tenantId, payment, canRefund, canApprove }: Props) {
       .flatMap((refund) => refund.allocations)
       .filter((allocation) => allocation.invoiceId === row.invoiceId)
       .reduce((sum, allocation) => sum + cents(allocation.reversedAmount), BigInt(0));
-    return { invoiceId: row.invoiceId, remaining: cents(row.allocatedAmount) - reversed };
+    return {
+      invoiceId: row.invoiceId,
+      invoiceNumber: row.invoiceNumber,
+      remaining: cents(row.allocatedAmount) - reversed,
+    };
   }).filter((row) => row.remaining > 0);
+  const invoiceLabel = (invoiceId: string, invoiceNumber?: string | null) =>
+    invoiceNumber
+      ?? payment.allocations.find((row) => row.invoiceId === invoiceId)?.invoiceNumber
+      ?? invoiceId;
   const unapplied = isPositive(payment.unappliedAmount);
   const allocation = sources.find((row) => row.invoiceId === source) ?? (unapplied ? undefined : sources[0]);
   const schema = z.object({
@@ -61,7 +69,7 @@ export function Refunds({ tenantId, payment, canRefund, canApprove }: Props) {
         { accessorKey: "amount", header: `Amount (${payment.currencyCode})`, enableSorting: false },
         { accessorKey: "reason", header: "Reason" },
         { id: "reversals", header: "Reversals", cell: ({ row }) => row.original.allocations.map((item) =>
-          <p key={item.invoiceId}>{item.reversedAmount} · {item.invoiceId}</p>) },
+          <p key={item.invoiceId}>{item.reversedAmount} · {invoiceLabel(item.invoiceId, item.invoiceNumber)}</p>) },
         { accessorKey: "status", header: "Status", cell: ({ row }) =>
           <><StatusBadge status={row.original.status} /> {row.original.rejectionReason}</> },
         { id: "actions", header: "", cell: ({ row }) => canApprove && row.original.status === "PENDING" &&
@@ -74,7 +82,7 @@ export function Refunds({ tenantId, payment, canRefund, canApprove }: Props) {
         <label className="block text-sm">Refund source
           <select className="control mt-1 w-full" value={allocation?.invoiceId ?? ""} onChange={(event) => setSource(event.target.value)}>
             {unapplied && <option value="">Unapplied balance only · {payment.unappliedAmount} {payment.currencyCode}</option>}
-            {sources.map((row) => <option key={row.invoiceId} value={row.invoiceId}>Reverse invoice allocation · {row.invoiceId}</option>)}
+            {sources.map((row) => <option key={row.invoiceId} value={row.invoiceId}>Reverse invoice allocation · {invoiceLabel(row.invoiceId, row.invoiceNumber)}</option>)}
           </select>
         </label>
         <DynamicForm key={`${action.revision}-${allocation?.invoiceId}`} schema={schema} busy={action.busy}
@@ -91,7 +99,7 @@ export function Refunds({ tenantId, payment, canRefund, canApprove }: Props) {
             action.confirm({
               title: "Request refund?", destructive: true,
               description: `${payment.providerReference} · ${refundAmount} ${payment.currencyCode}. ${allocation ?
-                `Reverse ${reversedAmount} on ${allocation.invoiceId}.` : "From unapplied balance."} ${refundReason}`,
+                `Reverse ${reversedAmount} on ${invoiceLabel(allocation.invoiceId, allocation.invoiceNumber)}.` : "From unapplied balance."} ${refundReason}`,
               execute: async () => {
                 const result = await refundPayment(tenantId, payment.id, input);
                 const refund = result.refunds.find((row) => !payment.refunds.some((prior) => prior.id === row.id));

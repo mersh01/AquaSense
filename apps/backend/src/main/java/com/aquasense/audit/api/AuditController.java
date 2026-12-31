@@ -60,6 +60,14 @@ public class AuditController {
                 result.getTotalPages());
     }
 
+    @GetMapping("/filter-options")
+    @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"audit.log.read\")")
+    AuditFilterOptionsResponse filterOptions() {
+        return new AuditFilterOptionsResponse(
+                auditRecordingService.distinctActionsForCurrentTenant(),
+                auditRecordingService.distinctResourceTypesForCurrentTenant());
+    }
+
     @GetMapping("/export")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"audit.log.read\")")
     ResponseEntity<byte[]> exportCsv(
@@ -134,4 +142,6 @@ public class AuditController {
 
     public record PagedAuditLogsResponse(
             List<AuditLogResponse> content, int page, int size, long totalElements, int totalPages) {}
+
+    public record AuditFilterOptionsResponse(List<String> actions, List<String> resourceTypes) {}
 }

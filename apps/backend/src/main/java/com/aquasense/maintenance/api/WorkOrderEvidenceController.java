@@ -105,7 +105,9 @@ public class WorkOrderEvidenceController {
                                     p.stockLocationId(),
                                     p.quantity(),
                                     p.stockMovementId(),
-                                    p.notes()))
+                                    p.notes(),
+                                    p.itemCode(),
+                                    p.itemName()))
                             .toList());
         }
     }
@@ -118,5 +120,7 @@ public class WorkOrderEvidenceController {
             UUID stockLocationId,
             BigDecimal quantity,
             UUID stockMovementId,
-            String notes) {}
+            String notes,
+            String itemCode,
+            String itemName) {}
 }

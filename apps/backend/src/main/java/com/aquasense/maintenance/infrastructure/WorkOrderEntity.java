@@ -28,6 +28,9 @@ public class WorkOrderEntity {
     @Column(name = "tenant_id", nullable = false)
     private UUID tenantId;
 
+    @Column(name = "work_order_number", nullable = false, length = 20)
+    private String workOrderNumber;
+
     @Column(name = "maintenance_request_id", nullable = false)
     private UUID maintenanceRequestId;
 
@@ -76,8 +79,12 @@ public class WorkOrderEntity {
         if (id == null) {
             id = UUID.randomUUID();
         }
-        createdAt = now;
-        updatedAt = now;
+        if (createdAt == null) {
+            createdAt = now;
+        }
+        if (updatedAt == null) {
+            updatedAt = createdAt;
+        }
     }
 
     /** PostgreSQL timestamps have microsecond precision. Evidence-only changes also need a new version. */
@@ -97,6 +104,14 @@ public class WorkOrderEntity {
 
     public void setTenantId(UUID tenantId) {
         this.tenantId = tenantId;
+    }
+
+    public String getWorkOrderNumber() {
+        return workOrderNumber;
+    }
+
+    public void setWorkOrderNumber(String workOrderNumber) {
+        this.workOrderNumber = workOrderNumber;
     }
 
     public UUID getMaintenanceRequestId() {
@@ -200,6 +215,10 @@ public class WorkOrderEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
     }
 
     public Instant getUpdatedAt() {

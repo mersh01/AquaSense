@@ -68,6 +68,8 @@ it("retains the UTC timestamp during replay and isolates a failed summary", asyn
   const { requests, user } = setup(true, Permission.telemetryRead, Permission.telemetryReplay);
   expect(await screen.findByText(/Failed to load ingestion summary/)).toBeInTheDocument();
   await user.click(await screen.findByRole("button", { name: "Correct & replay" }));
+  expect(await screen.findByLabelText("Quarantined message")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Message ID (dedupe key)")).toBeNull();
   await user.type(await screen.findByLabelText("Corrected reading value"), "7");
   await user.click(screen.getByText("Submit replay"));
   await screen.findByText("Corrected message replayed.");

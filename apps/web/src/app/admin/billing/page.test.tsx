@@ -24,6 +24,9 @@ function setup(permissionCodes: string[], status = "OPEN") {
     }
     reads(url, tenantId);
     if (url.includes("charge-preview")) return Response.json({ tariffName: "Water", totalAmount: "47.90" });
+    if (url.includes("bulk-issuance-jobs") && url.includes("/results")) {
+      return Response.json({ content: [{ id: "r1", serviceConnectionId: connection, connectionNumber: "SC-1", resultStatus: "ISSUED", invoiceNumber: "INV-9" }], page: 0, size: 50, totalElements: 1, totalPages: 1 });
+    }
     if (url.includes("bulk-issuance-jobs")) return Response.json({ id: "job", status: "COMPLETED", issuedCount: 2, skippedCount: 1, failedCount: 0 });
     if (url.includes("exceptions")) return Response.json({ exceptions: [], totalPages: 1, scannedConnections: 0 });
     const content = url.includes("billing-periods") ? [{ id: period, status, name: "August" }] :
@@ -78,6 +81,8 @@ it("previews a charge without issuing, abandons confirmation on tenant change, a
   await waitFor(() => expect(posts).toHaveBeenCalledWith("/api/backend/billing/bulk-issuance-jobs", "another",
     { asyncJob: true, billingPeriodId: period, tariffPlanId: plan, maxConnections: 500, pageSize: 50 }));
   expect(await screen.findByText("COMPLETED")).toBeInTheDocument();
+  expect(await screen.findByText("SC-1")).toBeInTheDocument();
+  expect(screen.getByText("INV-9")).toBeInTheDocument();
   expect(posts).toHaveBeenCalledTimes(1);
 });
 

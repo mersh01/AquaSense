@@ -249,10 +249,32 @@ class BillingInvoiceIntegrationTest extends PostgresIntegrationTest {
         assertThat(body.get("billableConsumption").decimalValue()).isEqualByComparingTo("4");
 
         UUID invoiceId = UUID.fromString(body.get("id").asText());
-        mockMvc.perform(get("/api/v1/billing/invoices/{id}", invoiceId)
+        MvcResult loaded = mockMvc.perform(get("/api/v1/billing/invoices/{id}", invoiceId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andReturn();
+        var loadedBody = objectMapper.readTree(loaded.getResponse().getContentAsString());
+        assertThat(loadedBody.get("billingPeriodName").asText()).isEqualTo("June 2026");
+        assertThat(loadedBody.get("connectionNumber").asText()).isEqualTo("SC-INV");
+        assertThat(body.get("billingPeriodName").asText()).isEqualTo("June 2026");
+        assertThat(body.get("connectionNumber").asText()).isEqualTo("SC-INV");
+
+        String invoiceNumber = body.get("invoiceNumber").asText();
+        MvcResult matched = mockMvc.perform(get("/api/v1/billing/invoices")
+                        .param("q", invoiceNumber)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(matched.getResponse().getContentAsString()).get("content")).hasSize(1);
+        MvcResult missed = mockMvc.perform(get("/api/v1/billing/invoices")
+                        .param("q", "NO-SUCH-INVOICE")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(missed.getResponse().getContentAsString()).get("content")).isEmpty();
 
         mockMvc.perform(post("/api/v1/billing/invoices")
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))

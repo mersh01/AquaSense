@@ -134,6 +134,13 @@ class FieldReviewIntegrationTest extends PostgresIntegrationTest {
         as(OWNER, get(PORTAL + "meters")).andExpect(jsonPath("$.content[0].meter.serialNumber").value("A100"));
         as(TECH, get(path)).andExpect(jsonPath("$.status").value("COMPLETED"));
         as(MANAGER, get("/api/v1/inventory/serials/" + unit)).andExpect(jsonPath("$.status").value("INSTALLED"));
+        JsonNode materials = result(as(MANAGER, get("/api/v1/inventory/customer-materials")
+                .queryParam("serviceConnectionId", connection)), 200).path("content");
+        assertThat(materials).isNotEmpty();
+        assertThat(materials.get(0).path("itemCode").asText()).isEqualTo("MTR");
+        assertThat(materials.get(0).path("itemName").asText()).isEqualTo("Meter");
+        assertThat(materials.get(0).path("serialNumber").asText()).isEqualTo("A100");
+        assertThat(materials.get(0).path("connectionNumber").asText()).isEqualTo("W-1");
     }
 
     private String submit(String field, ObjectNode body) throws Exception {

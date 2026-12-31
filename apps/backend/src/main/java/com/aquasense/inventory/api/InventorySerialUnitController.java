@@ -1,7 +1,9 @@
 package com.aquasense.inventory.api;
 
+import com.aquasense.device.api.DeviceQueryApi;
 import com.aquasense.inventory.application.InventorySerialUnitService;
 import com.aquasense.inventory.infrastructure.InventorySerialUnitEntity;
+import com.aquasense.shared.tenant.TenantContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -21,7 +23,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/inventory/serials")
@@ -30,9 +35,12 @@ public class InventorySerialUnitController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final InventorySerialUnitService inventorySerialUnitService;
+    private final DeviceQueryApi deviceQueryApi;
 
-    public InventorySerialUnitController(InventorySerialUnitService inventorySerialUnitService) {
+    public InventorySerialUnitController(
+            InventorySerialUnitService inventorySerialUnitService, DeviceQueryApi deviceQueryApi) {
         this.inventorySerialUnitService = inventorySerialUnitService;
+        this.deviceQueryApi = deviceQueryApi;
     }
 
     @GetMapping
@@ -51,20 +59,20 @@ public class InventorySerialUnitController {
                 stockLocationId,
                 status,
                 PageRequest.of(page, safeSize, Sort.by("serialNumber").ascending()));
-        return PagedSerialUnitsResponse.from(result);
+        return PagedSerialUnitsResponse.from(result, deviceSerials(result.getContent()));
     }
 
     @GetMapping("/{unitId}")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"inventory.serial.read\")")
     SerialUnitResponse get(@PathVariable UUID unitId) {
-        return SerialUnitResponse.from(inventorySerialUnitService.get(unitId));
+        return labeled(inventorySerialUnitService.get(unitId));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"inventory.serial.manage\")")
     SerialUnitResponse receive(@Valid @RequestBody ReceiveSerialUnitRequest request) {
-        return SerialUnitResponse.from(inventorySerialUnitService.receive(
+        return labeled(inventorySerialUnitService.receive(
                 request.inventoryItemId(),
                 request.stockLocationId(),
                 request.serialNumber(),
@@ -75,7 +83,7 @@ public class InventorySerialUnitController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"inventory.serial.manage\")")
     SerialUnitResponse transfer(
             @PathVariable UUID unitId, @Valid @RequestBody TransferSerialUnitRequest request) {
-        return SerialUnitResponse.from(inventorySerialUnitService.transfer(
+        return labeled(inventorySerialUnitService.transfer(
                 unitId, request.toStockLocationId(), request.referenceNumber()));
     }
 
@@ -85,9 +93,27 @@ public class InventorySerialUnitController {
             @PathVariable UUID unitId,
             @RequestParam(defaultValue = "true") boolean issue,
             @Valid @RequestBody LinkDeviceRequest request) {
-        return SerialUnitResponse.from(issue
+        return labeled(issue
                 ? inventorySerialUnitService.linkToDevice(unitId, request.deviceId())
                 : inventorySerialUnitService.prepareForField(unitId, request.deviceId()));
+    }
+
+    private SerialUnitResponse labeled(InventorySerialUnitEntity entity) {
+        return SerialUnitResponse.from(entity, deviceSerials(List.of(entity)));
+    }
+
+    private Map<UUID, String> deviceSerials(List<InventorySerialUnitEntity> units) {
+        UUID tenantId = TenantContext.requireTenantId();
+        return units.stream()
+                .map(InventorySerialUnitEntity::getDeviceId)
+                .filter(id -> id != null)
+                .distinct()
+                .collect(Collectors.toMap(
+                        id -> id,
+                        id -> deviceQueryApi.findSerialByDeviceId(tenantId, id)
+                                .map(DeviceQueryApi.DeviceSerialRef::serialNumber)
+                                .orElse(""),
+                        (a, b) -> a));
     }
 
     public record ReceiveSerialUnitRequest(
@@ -108,11 +134,17 @@ public class InventorySerialUnitController {
             UUID stockLocationId,
             String status,
             UUID deviceId,
+            String deviceSerial,
             Instant linkedAt,
             Instant createdAt,
             Instant updatedAt) {
 
         static SerialUnitResponse from(InventorySerialUnitEntity entity) {
+            return from(entity, Map.of());
+        }
+
+        static SerialUnitResponse from(InventorySerialUnitEntity entity, Map<UUID, String> deviceSerials) {
+            String serial = entity.getDeviceId() == null ? null : deviceSerials.get(entity.getDeviceId());
             return new SerialUnitResponse(
                     entity.getId(),
                     entity.getInventoryItemId(),
@@ -120,6 +152,7 @@ public class InventorySerialUnitController {
                     entity.getStockLocationId(),
                     entity.getStatus(),
                     entity.getDeviceId(),
+                    serial == null || serial.isBlank() ? null : serial,
                     entity.getLinkedAt(),
                     entity.getCreatedAt(),
                     entity.getUpdatedAt());
@@ -129,9 +162,9 @@ public class InventorySerialUnitController {
     public record PagedSerialUnitsResponse(
             java.util.List<SerialUnitResponse> content, int page, int size, long totalElements, int totalPages) {
 
-        static PagedSerialUnitsResponse from(Page<InventorySerialUnitEntity> page) {
+        static PagedSerialUnitsResponse from(Page<InventorySerialUnitEntity> page, Map<UUID, String> deviceSerials) {
             return new PagedSerialUnitsResponse(
-                    page.getContent().stream().map(SerialUnitResponse::from).toList(),
+                    page.getContent().stream().map(entity -> SerialUnitResponse.from(entity, deviceSerials)).toList(),
                     page.getNumber(),
                     page.getSize(),
                     page.getTotalElements(),

@@ -24,15 +24,24 @@ public interface ServiceConnectionRepository extends JpaRepository<ServiceConnec
             AND (:status IS NULL OR :status = '' OR sc.status = :status)
             AND (:customerId IS NULL OR sc.customerId = :customerId)
             AND (:organizationUnitId IS NULL OR sc.organizationUnitId = :organizationUnitId)
+            AND (
+              :q IS NULL OR :q = ''
+              OR LOWER(sc.connectionNumber) LIKE LOWER(CONCAT('%', :q, '%'))
+              OR LOWER(COALESCE(sc.serviceAddress, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+              OR LOWER(sc.status) LIKE LOWER(CONCAT('%', :q, '%'))
+            )
             """)
     Page<ServiceConnectionEntity> search(
             @Param("tenantId") UUID tenantId,
             @Param("status") String status,
             @Param("customerId") UUID customerId,
             @Param("organizationUnitId") UUID organizationUnitId,
+            @Param("q") String q,
             Pageable pageable);
 
     Optional<ServiceConnectionEntity> findByTenantIdAndId(UUID tenantId, UUID id);
+
+    List<ServiceConnectionEntity> findByTenantIdAndIdIn(UUID tenantId, Collection<UUID> ids);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<ServiceConnectionEntity> findLockedByTenantIdAndId(UUID tenantId, UUID id);

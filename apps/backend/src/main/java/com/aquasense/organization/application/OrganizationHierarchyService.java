@@ -6,8 +6,11 @@ import com.aquasense.organization.infrastructure.OrganizationUnitRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class OrganizationHierarchyService implements OrganizationHierarchyApi {
@@ -60,5 +63,15 @@ public class OrganizationHierarchyService implements OrganizationHierarchyApi {
         return unitRepository.findByTenantIdOrderByNameAsc(tenantId).stream()
                 .map(unit -> unit.getId())
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, String> unitNames(UUID tenantId, Collection<UUID> organizationUnitIds) {
+        if (organizationUnitIds == null || organizationUnitIds.isEmpty()) {
+            return Map.of();
+        }
+        return unitRepository.findByTenantIdAndIdIn(tenantId, organizationUnitIds).stream()
+                .collect(Collectors.toMap(unit -> unit.getId(), unit -> unit.getName()));
     }
 }

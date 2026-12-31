@@ -16,6 +16,8 @@ public interface InventorySerialUnitRepository extends JpaRepository<InventorySe
 
     Optional<InventorySerialUnitEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
+    List<InventorySerialUnitEntity> findByTenantIdAndIdIn(UUID tenantId, java.util.Collection<UUID> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from InventorySerialUnitEntity u where u.tenantId = :tenantId and u.id = :unitId")
     Optional<InventorySerialUnitEntity> findForUpdate(@Param("tenantId") UUID tenantId, @Param("unitId") UUID unitId);

@@ -16,6 +16,8 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrderEntity, UUID
 
     Optional<WorkOrderEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
+    List<WorkOrderEntity> findByTenantIdAndIdIn(UUID tenantId, java.util.Collection<UUID> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<WorkOrderEntity> findLockedByTenantIdAndId(UUID tenantId, UUID id);
 
@@ -50,6 +52,37 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrderEntity, UUID
             @Param("tenantId") UUID tenantId, @Param("userId") UUID userId, @Param("units") List<UUID> units,
             @Param("status") String status, Pageable pageable);
 
+    @Query(value = """
+            SELECT w AS workOrder, r AS maintenanceRequest
+            FROM WorkOrderEntity w JOIN MaintenanceRequestEntity r
+              ON r.tenantId = w.tenantId AND r.id = w.maintenanceRequestId
+            WHERE w.tenantId = :tenantId AND w.assignedTo = :userId AND w.organizationUnitId IN :units
+              AND (:status IS NULL OR w.status = :status)
+              AND (
+                :q IS NULL OR :q = ''
+                OR LOWER(w.workOrderNumber) LIKE LOWER(CONCAT('%', :q, '%'))
+                OR LOWER(COALESCE(w.notes, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                OR LOWER(w.status) LIKE LOWER(CONCAT('%', :q, '%'))
+                OR LOWER(r.issueType) LIKE LOWER(CONCAT('%', :q, '%'))
+              )
+            ORDER BY w.updatedAt DESC, w.id ASC
+            """, countQuery = """
+            SELECT COUNT(w) FROM WorkOrderEntity w JOIN MaintenanceRequestEntity r
+              ON r.tenantId = w.tenantId AND r.id = w.maintenanceRequestId
+            WHERE w.tenantId = :tenantId AND w.assignedTo = :userId AND w.organizationUnitId IN :units
+              AND (:status IS NULL OR w.status = :status)
+              AND (
+                :q IS NULL OR :q = ''
+                OR LOWER(w.workOrderNumber) LIKE LOWER(CONCAT('%', :q, '%'))
+                OR LOWER(COALESCE(w.notes, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                OR LOWER(w.status) LIKE LOWER(CONCAT('%', :q, '%'))
+                OR LOWER(r.issueType) LIKE LOWER(CONCAT('%', :q, '%'))
+              )
+            """)
+    Page<Assignment> assignedOrdersMatching(
+            @Param("tenantId") UUID tenantId, @Param("userId") UUID userId, @Param("units") List<UUID> units,
+            @Param("status") String status, @Param("q") String q, Pageable pageable);
+
     interface Assignment {
         WorkOrderEntity getWorkOrder();
         MaintenanceRequestEntity getMaintenanceRequest();
@@ -78,12 +111,19 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrderEntity, UUID
               AND (:status IS NULL OR w.status = :status)
               AND (:assignedTo IS NULL OR w.assignedTo = :assignedTo)
               AND (:organizationUnitId IS NULL OR w.organizationUnitId = :organizationUnitId)
+              AND (
+                :q IS NULL OR :q = ''
+                OR LOWER(w.workOrderNumber) LIKE LOWER(CONCAT('%', :q, '%'))
+                OR LOWER(COALESCE(w.notes, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                OR LOWER(w.status) LIKE LOWER(CONCAT('%', :q, '%'))
+              )
             """)
     Page<WorkOrderEntity> search(
             @Param("tenantId") UUID tenantId,
             @Param("status") String status,
             @Param("assignedTo") UUID assignedTo,
             @Param("organizationUnitId") UUID organizationUnitId,
+            @Param("q") String q,
             Pageable pageable);
 
     @Query(
@@ -94,4 +134,17 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrderEntity, UUID
               AND w.status NOT IN ('COMPLETED', 'CANCELLED')
             """)
     long countOpenAssignments(@Param("tenantId") UUID tenantId, @Param("userId") UUID userId);
+
+    @Query("""
+            SELECT w FROM WorkOrderEntity w
+            WHERE w.tenantId = :tenantId
+              AND w.assignedTo = :userId
+              AND w.status NOT IN ('COMPLETED', 'CANCELLED')
+              AND (:organizationUnitId IS NULL OR w.organizationUnitId = :organizationUnitId)
+            ORDER BY w.createdAt DESC, w.id ASC
+            """)
+    List<WorkOrderEntity> findOpenAssigned(
+            @Param("tenantId") UUID tenantId,
+            @Param("userId") UUID userId,
+            @Param("organizationUnitId") UUID organizationUnitId);
 }

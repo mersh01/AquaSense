@@ -68,8 +68,19 @@ public class BillingIssuanceExceptionReportService {
                     connection.customerAccountId(),
                     connection.organizationUnitId(),
                     connection.status(),
-                    codes));
+                    codes,
+                    null));
         }
+        var numbers = serviceConnectionQueryApi.connectionNumbers(
+                tenantId, exceptions.stream().map(IssuanceException::serviceConnectionId).toList());
+        exceptions.replaceAll(row -> new IssuanceException(
+                row.serviceConnectionId(),
+                row.customerId(),
+                row.customerAccountId(),
+                row.organizationUnitId(),
+                row.connectionStatus(),
+                row.exceptionCodes(),
+                numbers.get(row.serviceConnectionId())));
 
         return new IssuanceExceptionReport(
                 billingPeriodId,
@@ -87,7 +98,8 @@ public class BillingIssuanceExceptionReportService {
             UUID customerAccountId,
             UUID organizationUnitId,
             String connectionStatus,
-            List<String> exceptionCodes) {}
+            List<String> exceptionCodes,
+            String connectionNumber) {}
 
     public record IssuanceExceptionReport(
             UUID billingPeriodId,

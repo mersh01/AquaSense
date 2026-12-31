@@ -11,6 +11,7 @@ export type SupportTicket = {
   priority: string;
   status: string;
   assignedTo: string | null;
+  assignedToName?: string | null;
   resolvedAt: string | null;
   closedAt: string | null;
   firstRespondedAt?: string | null;

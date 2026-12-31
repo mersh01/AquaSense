@@ -313,6 +313,16 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
                 .readTree(workOrder.getResponse().getContentAsString())
                 .get("id")
                 .asText());
+        mockMvc.perform(patch("/api/v1/maintenance/work-orders/{id}/assignment", workOrderId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"assignedTo":"%s"}
+                                """
+                                .formatted(exportCustodyHolderId)))
+                .andExpect(status().isOk());
 
         mockMvc.perform(patch("/api/v1/maintenance/work-orders/{id}/site-location", workOrderId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -1076,7 +1086,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("invoices").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("invoices").get("items").get(0).get("paidAmount").asText()).isNotEqualTo("0");
         assertThat(root.get("workOrders").get("totalCount").asInt()).isEqualTo(1);
-        assertThat(root.get("workOrders").get("items").get(0).get("status").asText()).isEqualTo("SCHEDULED");
+        assertThat(root.get("workOrders").get("items").get(0).get("status").asText()).isEqualTo("ASSIGNED");
         assertThat(new java.math.BigDecimal(
                         root.get("workOrders").get("items").get(0).get("siteLatitude").asText()))
                 .isEqualByComparingTo("9.030");
@@ -1179,7 +1189,7 @@ class PlatformTenantDataExportIntegrationTest extends PostgresIntegrationTest {
         assertThat(root.get("recordCounts").get("support_ticket_links").asLong()).isEqualTo(1);
         assertThat(root.get("workOrderStatusHistory").get("totalCount").asInt()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("workOrderStatusHistory").get("items").get(0).get("toStatus").asText())
-                .isEqualTo("SCHEDULED");
+                .isEqualTo("ASSIGNED");
         assertThat(root.get("recordCounts").get("work_order_status_history").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(root.get("workOrderFieldEvidence").get("totalCount").asInt()).isEqualTo(1);
         assertThat(root.get("workOrderFieldEvidence").get("items").get(0).get("inspectionNotes").asText())

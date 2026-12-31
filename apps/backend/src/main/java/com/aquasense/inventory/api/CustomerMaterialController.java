@@ -1,7 +1,10 @@
 package com.aquasense.inventory.api;
 
+import com.aquasense.customer.api.ServiceConnectionQueryApi;
 import com.aquasense.inventory.application.CustomerMaterialRegistrationService;
+import com.aquasense.inventory.application.InventorySerialUnitService;
 import com.aquasense.inventory.infrastructure.CustomerMaterialEntity;
+import com.aquasense.shared.tenant.TenantContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -14,6 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @RestController
@@ -23,9 +28,19 @@ public class CustomerMaterialController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final CustomerMaterialRegistrationService customerMaterialRegistrationService;
+    private final InventoryItemLookupApi inventoryItemLookupApi;
+    private final InventorySerialUnitService inventorySerialUnitService;
+    private final ServiceConnectionQueryApi serviceConnectionQueryApi;
 
-    public CustomerMaterialController(CustomerMaterialRegistrationService customerMaterialRegistrationService) {
+    public CustomerMaterialController(
+            CustomerMaterialRegistrationService customerMaterialRegistrationService,
+            InventoryItemLookupApi inventoryItemLookupApi,
+            InventorySerialUnitService inventorySerialUnitService,
+            ServiceConnectionQueryApi serviceConnectionQueryApi) {
         this.customerMaterialRegistrationService = customerMaterialRegistrationService;
+        this.inventoryItemLookupApi = inventoryItemLookupApi;
+        this.inventorySerialUnitService = inventorySerialUnitService;
+        this.serviceConnectionQueryApi = serviceConnectionQueryApi;
     }
 
     @GetMapping
@@ -40,7 +55,17 @@ public class CustomerMaterialController {
                 serviceConnectionId,
                 customerId,
                 PageRequest.of(page, safeSize, Sort.by("registeredAt").descending()));
-        return PagedCustomerMaterialsResponse.from(result);
+        UUID tenantId = TenantContext.requireTenantId();
+        Map<UUID, InventoryItemLookupApi.ItemLabel> itemLabels = inventoryItemLookupApi.labelsForItems(
+                tenantId, result.getContent().stream().map(CustomerMaterialEntity::getInventoryItemId).toList());
+        Map<UUID, String> serialNumbers = inventorySerialUnitService.serialNumbers(
+                result.getContent().stream()
+                        .map(CustomerMaterialEntity::getSerialUnitId)
+                        .filter(Objects::nonNull)
+                        .toList());
+        Map<UUID, String> connectionNumbers = serviceConnectionQueryApi.connectionNumbers(
+                tenantId, result.getContent().stream().map(CustomerMaterialEntity::getServiceConnectionId).toList());
+        return PagedCustomerMaterialsResponse.from(result, itemLabels, serialNumbers, connectionNumbers);
     }
 
     public record CustomerMaterialResponse(
@@ -56,9 +81,17 @@ public class CustomerMaterialController {
             UUID fieldReviewId,
             String registrationSource,
             Instant registeredAt,
-            UUID registeredByUserId) {
+            UUID registeredByUserId,
+            String itemCode,
+            String itemName,
+            String serialNumber,
+            String connectionNumber) {
 
-        static CustomerMaterialResponse from(CustomerMaterialEntity entity) {
+        static CustomerMaterialResponse from(
+                CustomerMaterialEntity entity,
+                InventoryItemLookupApi.ItemLabel label,
+                String serialNumber,
+                String connectionNumber) {
             return new CustomerMaterialResponse(
                     entity.getId(),
                     entity.getCustomerId(),
@@ -72,7 +105,11 @@ public class CustomerMaterialController {
                     entity.getFieldReviewId(),
                     entity.getRegistrationSource(),
                     entity.getRegisteredAt(),
-                    entity.getRegisteredByUserId());
+                    entity.getRegisteredByUserId(),
+                    label == null ? null : label.itemCode(),
+                    label == null ? null : label.name(),
+                    serialNumber,
+                    connectionNumber);
         }
     }
 
@@ -83,9 +120,21 @@ public class CustomerMaterialController {
             long totalElements,
             int totalPages) {
 
-        static PagedCustomerMaterialsResponse from(Page<CustomerMaterialEntity> page) {
+        static PagedCustomerMaterialsResponse from(
+                Page<CustomerMaterialEntity> page,
+                Map<UUID, InventoryItemLookupApi.ItemLabel> itemLabels,
+                Map<UUID, String> serialNumbers,
+                Map<UUID, String> connectionNumbers) {
             return new PagedCustomerMaterialsResponse(
-                    page.getContent().stream().map(CustomerMaterialResponse::from).toList(),
+                    page.getContent().stream()
+                            .map(entity -> CustomerMaterialResponse.from(
+                                    entity,
+                                    itemLabels.get(entity.getInventoryItemId()),
+                                    entity.getSerialUnitId() == null
+                                            ? null
+                                            : serialNumbers.get(entity.getSerialUnitId()),
+                                    connectionNumbers.get(entity.getServiceConnectionId())))
+                            .toList(),
                     page.getNumber(),
                     page.getSize(),
                     page.getTotalElements(),

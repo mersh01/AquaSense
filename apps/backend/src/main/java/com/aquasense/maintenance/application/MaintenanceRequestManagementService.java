@@ -12,7 +12,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class MaintenanceRequestManagementService {
@@ -77,7 +81,7 @@ public class MaintenanceRequestManagementService {
         entity.setDeviceId(deviceId);
         entity.setServiceConnectionId(serviceConnectionId);
         entity.setReportedBy(userId);
-        entity.setIssueType(issueType);
+        entity.setIssueType(MaintenanceIssueTypes.requireAllowed(issueType));
         entity.setDescription(description);
         entity.setPriority(priority);
         entity.setStatus(MaintenanceRequestEntity.STATUS_OPEN);
@@ -116,6 +120,32 @@ public class MaintenanceRequestManagementService {
             throw new InvalidOrganizationUnitException(organizationUnitId);
         }
         return organizationUnitId;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, String> connectionNumbers(Collection<MaintenanceRequestEntity> requests) {
+        UUID tenantId = TenantContext.requireTenantId();
+        List<UUID> ids = requests.stream()
+                .map(MaintenanceRequestEntity::getServiceConnectionId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        return ids.isEmpty() ? Map.of() : serviceConnectionQueryApi.connectionNumbers(tenantId, ids);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, String> deviceSerials(Collection<MaintenanceRequestEntity> requests) {
+        UUID tenantId = TenantContext.requireTenantId();
+        return requests.stream()
+                .map(MaintenanceRequestEntity::getDeviceId)
+                .filter(id -> id != null)
+                .distinct()
+                .collect(Collectors.toMap(
+                        id -> id,
+                        id -> deviceQueryApi.findSerialByDeviceId(tenantId, id)
+                                .map(DeviceQueryApi.DeviceSerialRef::serialNumber)
+                                .orElse(""),
+                        (a, b) -> a));
     }
 
     private void assertReadAccess(MaintenanceRequestEntity entity) {

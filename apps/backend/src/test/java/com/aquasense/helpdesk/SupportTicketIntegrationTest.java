@@ -171,5 +171,24 @@ class SupportTicketIntegrationTest extends PostgresIntegrationTest {
                     JsonNode page = objectMapper.readTree(result.getResponse().getContentAsString());
                     assertThat(page.get("content").size()).isEqualTo(1);
                 });
+
+        mockMvc.perform(post("/api/v1/support/tickets")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(
+                                """
+                                {
+                                  "customerId": "%s",
+                                  "serviceConnectionId": "%s",
+                                  "category": "UNKNOWN",
+                                  "subject": "Bad category",
+                                  "description": "Should be rejected",
+                                  "priority": "NORMAL"
+                                }
+                                """,
+                                customerId, connectionId))
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
     }
 }

@@ -468,7 +468,7 @@ public class TenantDataExportService {
         long total = countTable("work_orders", params.getValue("tenantId"));
         List<TenantDataExport.WorkOrderExport> items = jdbc.query(
                 """
-                        SELECT id, maintenance_request_id, organization_unit_id, status, scheduled_at,
+                        SELECT id, work_order_number, maintenance_request_id, organization_unit_id, status, scheduled_at,
                                site_latitude, site_longitude, site_location_source,
                                site_location_accuracy_meters
                         FROM work_orders
@@ -480,6 +480,7 @@ public class TenantDataExportService {
                 (rs, rowNum) ->
                         new TenantDataExport.WorkOrderExport(
                                 rs.getObject("id", UUID.class),
+                                rs.getString("work_order_number"),
                                 rs.getObject("maintenance_request_id", UUID.class),
                                 rs.getObject("organization_unit_id", UUID.class),
                                 rs.getString("status"),
