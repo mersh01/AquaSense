@@ -85,6 +85,7 @@ aquasense:
       enabled: true
       payment-callback-max-per-minute: 120
       telemetry-ingest-max-per-minute: 600
+      public-translation-max-per-minute: 60
       trust-forwarded-headers: false
       trusted-proxy-addresses: []
       max-counter-entries: 5000

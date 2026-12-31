@@ -18,7 +18,7 @@ class SensitiveEndpointRateLimitFilterTest {
     @Test
     void blocksPaymentCallbacksAboveConfiguredLimit() throws Exception {
         SensitiveEndpointRateLimitFilter filter =
-                new SensitiveEndpointRateLimitFilter(new RateLimitProperties(true, 2, 600, false, List.of(), 5_000));
+                new SensitiveEndpointRateLimitFilter(properties(2, 600, 60));
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
 
@@ -34,7 +34,7 @@ class SensitiveEndpointRateLimitFilterTest {
     @Test
     void ignoresSpoofedTenantHeadersForTheSameClientAddress() throws Exception {
         SensitiveEndpointRateLimitFilter filter =
-                new SensitiveEndpointRateLimitFilter(new RateLimitProperties(true, 2, 600, false, List.of(), 5_000));
+                new SensitiveEndpointRateLimitFilter(properties(2, 600, 60));
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
 
@@ -49,7 +49,7 @@ class SensitiveEndpointRateLimitFilterTest {
     @Test
     void onlyTrustsForwardedClientIpFromConfiguredProxies() {
         SensitiveEndpointRateLimitFilter filter = new SensitiveEndpointRateLimitFilter(
-                new RateLimitProperties(true, 10, 10, true, List.of("10.0.0.1"), 5_000));
+                new RateLimitProperties(true, 10, 10, 60, true, List.of("10.0.0.1"), 5_000));
         MockHttpServletRequest request = callbackRequest(null);
         request.setRemoteAddr("203.0.113.10");
         request.addHeader("X-Forwarded-For", "198.51.100.8, 10.0.0.1");
@@ -69,13 +69,33 @@ class SensitiveEndpointRateLimitFilterTest {
     @Test
     void boundsCounterMapWhenAtCapacity() {
         SensitiveEndpointRateLimitFilter filter =
-                new SensitiveEndpointRateLimitFilter(new RateLimitProperties(true, 1, 1, false, List.of(), 2));
+                new SensitiveEndpointRateLimitFilter(new RateLimitProperties(true, 1, 1, 1, false, List.of(), 2));
         assertThat(filter.tryConsume("PAYMENT_CALLBACK|203.0.113.10", 1)).isTrue();
         assertThat(filter.tryConsume("TELEMETRY_INGEST|203.0.113.11", 1)).isTrue();
         assertThat(filter.tryConsume("PAYMENT_CALLBACK|203.0.113.12", 1)).isFalse();
     }
 
-  private static MockHttpServletRequest callbackRequest(String tenantId) {
+    @Test
+    void blocksPublicTranslationsAboveConfiguredLimit() throws Exception {
+        SensitiveEndpointRateLimitFilter filter =
+                new SensitiveEndpointRateLimitFilter(properties(120, 600, 1));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/public/translations");
+        request.setRemoteAddr("203.0.113.20");
+
+        filter.doFilter(request, response, chain);
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(429);
+        verify(chain, times(1)).doFilter(any(), any());
+    }
+
+    private static RateLimitProperties properties(int payment, int telemetry, int translations) {
+        return new RateLimitProperties(true, payment, telemetry, translations, false, List.of(), 5_000);
+    }
+
+    private static MockHttpServletRequest callbackRequest(String tenantId) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/payments/callbacks/sandbox");
         request.setRemoteAddr("203.0.113.10");
         if (tenantId != null) {

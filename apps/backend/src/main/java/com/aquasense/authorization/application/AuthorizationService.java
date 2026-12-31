@@ -153,7 +153,8 @@ public class AuthorizationService implements AuthorizationApi, RoleAssignmentCom
             "gis.asset.read",
             "gis.asset.manage",
             "gis.boundary.read",
-            "gis.boundary.manage");
+            "gis.boundary.manage",
+            "translation.manage");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;

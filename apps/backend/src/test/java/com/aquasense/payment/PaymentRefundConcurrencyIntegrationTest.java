@@ -419,7 +419,7 @@ class PaymentRefundConcurrencyIntegrationTest extends PostgresIntegrationTest {
                         "UTC",
                         "ETB")
                 .getId();
-        var maker = userIdentityService.findOrCreate("rrc-maker", "maker@example.com", "Maker");
+        var maker = userIdentityService.findOrCreate("rrc-maker", "rrc-maker@example.com", "Maker");
         var checkerA = userIdentityService.findOrCreate("rrc-checker-a", "checker-a@example.com", "Checker A");
         var checkerB = userIdentityService.findOrCreate("rrc-checker-b", "checker-b@example.com", "Checker B");
         tenantMembershipService.grantMembership(approvalTenant, maker.getId(), AuthorizationService.ROLE_TENANT_ADMIN);

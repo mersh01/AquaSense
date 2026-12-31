@@ -61,6 +61,9 @@ public class SensitiveEndpointRateLimitFilter extends OncePerRequestFilter {
         if (path.startsWith("/api/v1/telemetry/readings") && HttpMethod.POST.matches(request.getMethod())) {
             return RateLimitEndpointCategory.TELEMETRY_INGEST;
         }
+        if (path.startsWith("/api/v1/public/translations") && HttpMethod.GET.matches(request.getMethod())) {
+            return RateLimitEndpointCategory.PUBLIC_TRANSLATION;
+        }
         return null;
     }
 
@@ -106,6 +109,7 @@ public class SensitiveEndpointRateLimitFilter extends OncePerRequestFilter {
         return switch (category) {
             case PAYMENT_CALLBACK -> properties.paymentCallbackMaxPerMinute();
             case TELEMETRY_INGEST -> properties.telemetryIngestMaxPerMinute();
+            case PUBLIC_TRANSLATION -> properties.publicTranslationMaxPerMinute();
         };
     }
 
