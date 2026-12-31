@@ -27,7 +27,7 @@ export function WorkOrderDetail({ tenantId, id }: { tenantId: string; id: string
   const manage = can(Permission.maintenanceWorkOrderManage);
   return (
     <div className="space-y-6 break-words">
-      <PageHeader title={order?.number ?? "Work order"} description={id} backHref="/admin/maintenance" backLabel="Maintenance"
+      <PageHeader title={order?.number ?? "Work order"} backHref="/admin/maintenance" backLabel="Maintenance"
         badge={order && <StatusBadge status={order.status} />} />
       {result.error ? <ErrorAlert message={result.error.message} onRetry={() => void result.refetch()} />
         : !order ? <LoadingState /> : (

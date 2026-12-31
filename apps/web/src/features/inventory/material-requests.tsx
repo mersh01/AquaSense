@@ -147,7 +147,7 @@ const rejectSchema = z.object({
 });
 
 function memberLabel(id: string, members: Map<string, string>) {
-  return members.get(id) ?? id;
+  return members.get(id) ?? "Staff member";
 }
 
 type SubmitValues = z.infer<typeof submitSchema>;
@@ -389,9 +389,6 @@ function MaterialRequestSubmitForm({
       className="grid gap-3 sm:grid-cols-2"
       onSubmit={(event) => void handleSubmit(onSubmit)(event)}
     >
-      <p className="sm:col-span-2 text-sm text-slate-600">
-        Request material for yourself. After you receive it, you can transfer held items to another person; they must accept before custody moves.
-      </p>
       <label className="sm:col-span-2">
         <span className={labelClass}>Issue from store</span>
         <Controller
@@ -871,12 +868,14 @@ export function MaterialRequests({
   locations,
   itemLabel,
   locationLabel,
+  view = "all",
 }: {
   tenantId: string;
   items: InventoryItem[];
   locations: StockLocation[];
   itemLabel: (id: string) => string;
   locationLabel: (id: string) => string;
+  view?: "all" | "requests" | "materials";
 }) {
   const client = useQueryClient();
   const { can } = useTenantPermissions(tenantId);
@@ -886,6 +885,7 @@ export function MaterialRequests({
   const [statusFilter, setStatusFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [formRevision, setFormRevision] = useState(0);
+  const [creating, setCreating] = useState(false);
 
   const members = useQuery({
     queryKey: ["tenant-members", tenantId],
@@ -902,7 +902,7 @@ export function MaterialRequests({
       new Map(
         (members.data ?? []).map((m) => [
           m.id,
-          m.fullName?.trim() || m.email?.trim() || m.id,
+          m.fullName?.trim() || m.email?.trim() || "Staff member",
         ]),
       ),
     [members.data],
@@ -959,6 +959,7 @@ export function MaterialRequests({
     },
     onSuccess: () => {
       setFormRevision((n) => n + 1);
+      setCreating(false);
       return Promise.all([
         invalidateInventoryQueries(client, tenantId),
         client.invalidateQueries({ queryKey: ["inventory", tenantId, "material-requests"] }),
@@ -983,16 +984,22 @@ export function MaterialRequests({
 
   const total = list.data?.totalElements ?? 0;
 
+  const showRequests = view !== "materials";
+  const showMaterials = view !== "requests";
   return (
     <>
-      {canSubmit ? (
-        <section className="panel space-y-3">
-          <h2 className="font-semibold">New material request</h2>
+      {showRequests && canSubmit ? (
+        <div className="flex justify-end">
+          <button className="control" type="button" onClick={() => { submit.reset(); setCreating(true); }}>New request</button>
+        </div>
+      ) : null}
+      {creating && canSubmit ? (
+        <DetailDrawer open title="New material request" onClose={() => { if (!submit.isPending) setCreating(false); }}>
           <ErrorAlert message={currentUser.error?.message} onRetry={() => void currentUser.refetch()} />
           {!locations.length ? (
-            <p className="text-sm text-slate-600">Create a stock location first.</p>
+            <p className="text-sm text-slate-600">No stock locations yet.</p>
           ) : !canBuildRequest ? (
-            <p className="text-sm text-slate-600">Add inventory items before submitting requests.</p>
+            <p className="text-sm text-slate-600">No inventory items yet.</p>
           ) : (
             <MaterialRequestSubmitForm
               formKey={formRevision}
@@ -1006,11 +1013,12 @@ export function MaterialRequests({
               onSubmit={(values) => submit.mutate(values)}
             />
           )}
-          {submit.isSuccess ? <SuccessBanner message="Material request submitted." /> : null}
-        </section>
+        </DetailDrawer>
       ) : null}
+      {submit.isSuccess ? <SuccessBanner message="Material request submitted." /> : null}
       {canRead ? (
         <>
+        {showMaterials && (
         <MaterialCustodyTransfers
           tenantId={tenantId}
           holdings={holdings.data}
@@ -1020,6 +1028,8 @@ export function MaterialRequests({
           itemLabel={itemLabel}
           locationLabel={locationLabel}
         />
+        )}
+        {showMaterials && (
         <section className="panel space-y-3">
           <h2 className="font-semibold">My material holdings</h2>
           {holdings.error ? (
@@ -1030,6 +1040,8 @@ export function MaterialRequests({
             <HoldingsSummary holdings={holdings.data} itemLabel={itemLabel} locationLabel={locationLabel} />
           )}
         </section>
+        )}
+        {showRequests && (
         <section id="material-requests" className="panel space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold">Material requests</h2>
@@ -1126,6 +1138,7 @@ export function MaterialRequests({
             />
           )}
         </section>
+        )}
         </>
       ) : null}
       {selectedId ? (

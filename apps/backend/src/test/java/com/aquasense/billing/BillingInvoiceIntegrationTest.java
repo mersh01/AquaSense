@@ -59,7 +59,7 @@ class BillingInvoiceIntegrationTest extends PostgresIntegrationTest {
         tenantId = tenantManagementService
                 .create("Invoice Tenant", "TEN-INV-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
                 .getId();
-        var admin = userIdentityService.findOrCreate("inv-admin", "inv@example.com", "Invoice Admin");
+        var admin = userIdentityService.findOrCreate("inv-admin", "invoice-admin@example.com", "Invoice Admin");
         tenantMembershipService.grantMembership(tenantId, admin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
 
         MvcResult level = mockMvc.perform(post("/api/v1/organization-levels")

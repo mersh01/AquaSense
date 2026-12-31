@@ -59,7 +59,7 @@ class BillingChargePreviewIntegrationTest extends PostgresIntegrationTest {
         tenantId = tenantManagementService
                 .create("Preview Tenant", "TEN-PREV-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
                 .getId();
-        var admin = userIdentityService.findOrCreate("prev-admin-01", "prev@example.com", "Preview Admin");
+        var admin = userIdentityService.findOrCreate("prev-admin-01", "preview-admin@example.com", "Preview Admin");
         tenantMembershipService.grantMembership(tenantId, admin.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
 
         MvcResult period = mockMvc.perform(post("/api/v1/billing-periods")

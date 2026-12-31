@@ -228,6 +228,7 @@ public class SupportTicketManagementService {
             String description,
             String priority) {
         validatePriority(priority);
+        category = SupportTicketCategories.requireAllowed(category);
         Instant now = Instant.now();
         SupportTicketEntity entity = new SupportTicketEntity();
         entity.setTenantId(tenantId);

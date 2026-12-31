@@ -3,7 +3,11 @@ package com.aquasense.alert.application;
 import com.aquasense.alert.api.AlertRaisingApi;
 import com.aquasense.alert.application.AlertExceptions.AlertNotFoundException;
 import com.aquasense.alert.application.AlertExceptions.InvalidAlertAssigneeException;
+import com.aquasense.alert.application.AlertExceptions.InvalidAlertTargetException;
 import com.aquasense.alert.application.AlertExceptions.InvalidAlertTransitionException;
+import com.aquasense.customer.api.ServiceConnectionQueryApi;
+import com.aquasense.device.api.DeviceInstallLocationApi;
+import com.aquasense.device.api.DeviceQueryApi;
 import com.aquasense.alert.infrastructure.AlertEntity;
 import com.aquasense.alert.infrastructure.AlertHistoryEntity;
 import com.aquasense.alert.infrastructure.AlertHistoryRepository;
@@ -20,7 +24,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,18 +46,91 @@ public class AlertManagementService implements AlertRaisingApi {
     private final OrganizationUnitAccessEvaluator orgAccessEvaluator;
     private final TenantMembershipApi tenantMembershipApi;
     private final UserIdentityApi userIdentityApi;
+    private final DeviceQueryApi deviceQueryApi;
+    private final DeviceInstallLocationApi deviceInstallLocationApi;
+    private final ServiceConnectionQueryApi serviceConnectionQueryApi;
 
     public AlertManagementService(
             AlertRepository alertRepository,
             AlertHistoryRepository historyRepository,
             OrganizationUnitAccessEvaluator orgAccessEvaluator,
             TenantMembershipApi tenantMembershipApi,
-            UserIdentityApi userIdentityApi) {
+            UserIdentityApi userIdentityApi,
+            DeviceQueryApi deviceQueryApi,
+            DeviceInstallLocationApi deviceInstallLocationApi,
+            ServiceConnectionQueryApi serviceConnectionQueryApi) {
         this.alertRepository = alertRepository;
         this.historyRepository = historyRepository;
         this.orgAccessEvaluator = orgAccessEvaluator;
         this.tenantMembershipApi = tenantMembershipApi;
         this.userIdentityApi = userIdentityApi;
+        this.deviceQueryApi = deviceQueryApi;
+        this.deviceInstallLocationApi = deviceInstallLocationApi;
+        this.serviceConnectionQueryApi = serviceConnectionQueryApi;
+    }
+
+    public record AlertTarget(UUID organizationUnitId, String sourceType, UUID sourceId) {}
+
+    @Transactional(readOnly = true)
+    public AlertTarget resolveRaiseTarget(
+            UUID organizationUnitId, UUID deviceId, UUID serviceConnectionId, String sourceType, UUID sourceId) {
+        if (deviceId != null && serviceConnectionId != null) {
+            throw new InvalidAlertTargetException("Choose a device or a connection, not both");
+        }
+        UUID tenantId = TenantContext.requireTenantId();
+        if (deviceId != null) {
+            deviceQueryApi.findById(tenantId, deviceId)
+                    .orElseThrow(() -> new InvalidAlertTargetException("Device not found"));
+            UUID deviceOrg = deviceInstallLocationApi.findMapSyncContext(tenantId, deviceId)
+                    .map(DeviceInstallLocationApi.DeviceMapSyncContext::organizationUnitId)
+                    .orElse(null);
+            UUID org = organizationUnitId != null ? organizationUnitId : deviceOrg;
+            if (organizationUnitId != null && deviceOrg != null && !organizationUnitId.equals(deviceOrg)) {
+                throw new InvalidAlertTargetException("Device does not belong to the selected organization unit");
+            }
+            return new AlertTarget(org, "DEVICE", deviceId);
+        }
+        if (serviceConnectionId != null) {
+            ServiceConnectionQueryApi.ServiceConnectionRef connection = serviceConnectionQueryApi
+                    .findConnection(tenantId, serviceConnectionId)
+                    .orElseThrow(() -> new InvalidAlertTargetException("Service connection not found"));
+            UUID org = organizationUnitId != null ? organizationUnitId : connection.organizationUnitId();
+            if (organizationUnitId != null && !organizationUnitId.equals(connection.organizationUnitId())) {
+                throw new InvalidAlertTargetException("Connection does not belong to the selected organization unit");
+            }
+            return new AlertTarget(org, "SERVICE_CONNECTION", serviceConnectionId);
+        }
+        return new AlertTarget(organizationUnitId, sourceType, sourceId);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, String> sourceLabels(Collection<AlertEntity> alerts) {
+        UUID tenantId = TenantContext.requireTenantId();
+        Map<UUID, String> labels = new HashMap<>();
+        List<UUID> connectionIds = alerts.stream()
+                .filter(alert -> "SERVICE_CONNECTION".equals(alert.getSourceType()) && alert.getSourceId() != null)
+                .map(AlertEntity::getSourceId)
+                .distinct()
+                .toList();
+        Map<UUID, String> connectionNumbers = connectionIds.isEmpty()
+                ? Map.of()
+                : serviceConnectionQueryApi.connectionNumbers(tenantId, connectionIds);
+        for (AlertEntity alert : alerts) {
+            if (alert.getSourceId() == null || alert.getSourceType() == null) {
+                continue;
+            }
+            if ("DEVICE".equals(alert.getSourceType())) {
+                deviceQueryApi.findSerialByDeviceId(tenantId, alert.getSourceId())
+                        .map(DeviceQueryApi.DeviceSerialRef::serialNumber)
+                        .ifPresent(serial -> labels.put(alert.getId(), serial));
+            } else if ("SERVICE_CONNECTION".equals(alert.getSourceType())) {
+                String number = connectionNumbers.get(alert.getSourceId());
+                if (number != null) {
+                    labels.put(alert.getId(), number);
+                }
+            }
+        }
+        return labels;
     }
 
     @Transactional

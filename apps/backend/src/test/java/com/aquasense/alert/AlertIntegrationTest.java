@@ -224,4 +224,22 @@ class AlertIntegrationTest extends PostgresIntegrationTest {
                         .with(TenantTestAuthentication.withTenantHeader(otherTenantId)))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void rejectsUnknownDeviceWhenRaisingAlert() throws Exception {
+        mockMvc.perform(post("/api/v1/alerts")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceId": "%s",
+                                  "alertType": "DEVICE_OFFLINE",
+                                  "severity": "HIGH",
+                                  "title": "Meter silent"
+                                }
+                                """.formatted(UUID.randomUUID()))
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
+    }
 }

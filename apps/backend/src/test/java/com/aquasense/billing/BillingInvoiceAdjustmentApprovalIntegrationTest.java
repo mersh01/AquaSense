@@ -59,8 +59,8 @@ class BillingInvoiceAdjustmentApprovalIntegrationTest extends PostgresIntegratio
         tenantId = tenantManagementService
                 .create("Adj Appr", "TEN-ADJAP-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
                 .getId();
-        var maker = userIdentityService.findOrCreate(makerPrincipal, "maker@example.com", "Adj Maker");
-        var checker = userIdentityService.findOrCreate(checkerPrincipal, "checker@example.com", "Adj Checker");
+        var maker = userIdentityService.findOrCreate(makerPrincipal, "adj-maker@example.com", "Adj Maker");
+        var checker = userIdentityService.findOrCreate(checkerPrincipal, "adj-checker@example.com", "Adj Checker");
         tenantMembershipService.grantMembership(tenantId, maker.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
         tenantMembershipService.grantMembership(tenantId, checker.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
 

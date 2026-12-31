@@ -25,8 +25,6 @@ it("offers custody holdings for issue and links warehouse issue to material requ
   );
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Issue" }));
-  expect(screen.getByText(/material requests/i)).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "material requests" })).toHaveAttribute("href", "#material-requests");
   await user.click(screen.getByLabelText("Location"));
   expect(screen.getByRole("button", { name: "CUSTODY-1 · Tech holding" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "WH · Main" })).toBeNull();

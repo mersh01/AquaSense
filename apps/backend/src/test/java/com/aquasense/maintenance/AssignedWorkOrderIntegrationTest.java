@@ -145,7 +145,7 @@ class AssignedWorkOrderIntegrationTest extends PostgresIntegrationTest {
                   (SELECT id FROM roles WHERE tenant_id = ? AND code = ?)
                 """, tenant, technician, tenant, "FIELD_" + technician));
         act(order, accept).andExpect(status().isForbidden());
-        as(TECH, get(MINE)).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        as(TECH, get(MINE)).andExpect(status().isForbidden());
     }
 
     @Test

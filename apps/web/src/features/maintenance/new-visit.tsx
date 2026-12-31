@@ -4,9 +4,11 @@ import { createMaintenanceRequest, createPreventiveSchedule } from "@/lib/api/ma
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
+import { MAINTENANCE_ISSUE_TYPES } from "./issue-types";
 
 const requestSchema = z.object({
-  issueType: z.string().trim().min(1).max(100), priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]),
+  issueType: z.enum(MAINTENANCE_ISSUE_TYPES.map((entry) => entry.value) as [string, ...string[]]),
+  priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]),
   description: z.string().trim().min(1).max(4000),
 });
 const scheduleSchema = z.object({
@@ -66,9 +68,13 @@ export function NewVisit({ tenantId, kind }: { tenantId: string; kind: "request"
             <DynamicForm schema={requestSchema} defaultValues={{ issueType: "LEAK", priority: "NORMAL" }}
               submitLabel="Create request" busy={save.isPending} onSubmit={(v) => save.mutate(v)}
               fields={[
-                { name: "issueType", type: "text", label: "Issue type" },
+                { name: "issueType", type: "select", label: "Issue type",
+                  options: MAINTENANCE_ISSUE_TYPES.map((entry) => ({ value: entry.value, label: entry.label })) },
                 { name: "priority", type: "select", label: "Priority",
-                  options: requestSchema.shape.priority.options.map((value) => ({ value, label: value })) },
+                  options: [
+                    { value: "LOW", label: "Low" }, { value: "NORMAL", label: "Normal" },
+                    { value: "HIGH", label: "High" }, { value: "URGENT", label: "Urgent" },
+                  ] },
                 { name: "description", type: "textarea", label: "Description", colSpan: 2 },
               ]} />
           ) : (
@@ -77,7 +83,7 @@ export function NewVisit({ tenantId, kind }: { tenantId: string; kind: "request"
               fields={[
                 { name: "title", type: "text", label: "Title", colSpan: 2 },
                 { name: "intervalDays", type: "number", min: 1, label: "Interval (days)" },
-                { name: "firstDueAt", type: "datetime", label: "First due (local)", description: "Leave blank to start now." },
+                { name: "firstDueAt", type: "datetime", label: "First due (local)" },
               ]} />
           )}
         </div>

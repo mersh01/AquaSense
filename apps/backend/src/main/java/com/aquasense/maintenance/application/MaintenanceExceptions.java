@@ -34,6 +34,13 @@ class InvalidFieldActionException extends RuntimeException {
 }
 
 @ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidMaintenanceIssueTypeException extends RuntimeException {
+    InvalidMaintenanceIssueTypeException(String issueType) {
+        super("Invalid maintenance issue type: " + issueType);
+    }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
 class MaintenanceTargetRequiredException extends RuntimeException {
     MaintenanceTargetRequiredException() {
         super("Maintenance request requires a device or service connection");

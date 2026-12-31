@@ -74,24 +74,10 @@ export function StockOperations({ tenantId, items, locations, move, serial }: St
     },
   });
   if (!locationRows.length && !locationSearch) {
-    return (
-      <section className="panel space-y-2">
-        <h2 className="font-semibold">Stock operations</h2>
-        <p className="text-sm text-slate-600">Create a stock location before receiving stock or serial units.</p>
-      </section>
-    );
+    return <p className="text-sm text-slate-600">No stock locations yet.</p>;
   }
   if (!kind) {
-    return (
-      <section className="panel space-y-2">
-        <h2 className="font-semibold">Stock operations</h2>
-        <p className="text-sm text-slate-600">
-          For quantity items use receipt/issue (movement permission). For serial-tracked items, check
-          {" "}<strong>Track by serial number</strong> when creating the item, then use <strong>Receive serial</strong> here
-          (serial permission).
-        </p>
-      </section>
-    );
+    return <p className="text-sm text-slate-600">No stock actions available.</p>;
   }
   const issueLocations = locationRows.filter((location) => location.locationType === "CUSTODY");
   const operationLocations = kind === "Issue" ? issueLocations : locationRows.filter((location) => location.locationType !== "CUSTODY");
@@ -114,8 +100,7 @@ export function StockOperations({ tenantId, items, locations, move, serial }: St
   });
   if (kind === "Adjustment") extra.push({ name: "increase", label: "Increase on hand (uncheck to decrease)", type: "checkbox" });
   return (
-    <section className="panel space-y-4">
-      <h2 className="font-semibold">Stock operations</h2>
+    <section className="space-y-4">
       <div className="flex flex-wrap gap-2">
         {available.map((op) => (
           <button key={op} className="control aria-pressed:bg-sky-100" aria-pressed={op === kind} disabled={save.isPending}
@@ -124,19 +109,6 @@ export function StockOperations({ tenantId, items, locations, move, serial }: St
       </div>
       <ErrorAlert message={save.error?.message} />
       <SuccessBanner message={save.isSuccess ? "Stock recorded." : null} />
-      {kind === "Issue" && (
-        <p className="text-sm text-slate-600">
-          Warehouse stock is issued through an approved material request and handover.
-          {" "}Use <a className="underline" href="#material-requests">material requests</a> for store issue.
-          Issue here only records quantity leaving a custody holding.
-        </p>
-      )}
-      {kind === "Receive serial" && (
-        <p className="text-sm text-slate-600">
-          Serial items cannot use quantity receipt. Pick the meter/part, warehouse, enter the physical serial number,
-          then confirm. The unit appears in <strong>Serialized units</strong> on the right.
-        </p>
-      )}
       {kind === "Receive serial" ? (
         <DynamicForm key={`serial-${revision}`} schema={serialSchema} busy={save.isPending}
           onSubmit={(v) => save.mutate(v)} submitLabel="Receive unit"

@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
 import { useState } from "react";
+import { categoryLabel } from "./categories";
 import { NewTicket } from "./new-ticket";
 
 const columns: ColumnDef<SupportTicket>[] = [
@@ -16,7 +17,7 @@ const columns: ColumnDef<SupportTicket>[] = [
     </Link>
   ) },
   { accessorKey: "subject", header: "Subject" },
-  { accessorKey: "category", header: "Category" },
+  { accessorKey: "category", header: "Category", cell: ({ row }) => categoryLabel(row.original.category) },
   { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
   { accessorKey: "priority", header: "Priority", cell: ({ row }) => <StatusBadge status={row.original.priority} /> },
   { accessorKey: "slaResolutionDueAt", header: "Resolution due", cell: ({ row }) => formatDateTime(row.original.slaResolutionDueAt) },
@@ -53,7 +54,10 @@ export function TicketQueues({ tenantId }: { tenantId: string }) {
             <select aria-label="Filter by status" className="control" value={status}
               onChange={(event) => { setStatus(event.target.value); setPage(0); }}>
               <option value="">All statuses</option>
-              {["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"].map((s) => <option key={s}>{s}</option>)}
+              <option value="OPEN">Open</option>
+              <option value="IN_PROGRESS">In progress</option>
+              <option value="RESOLVED">Resolved</option>
+              <option value="CLOSED">Closed</option>
             </select>
             {can(Permission.supportTicketCreate) && (
               <button className="control" onClick={() => { setCreated(""); setCreating(true); }}>New ticket</button>

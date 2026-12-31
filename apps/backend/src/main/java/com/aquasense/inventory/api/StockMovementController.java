@@ -1,8 +1,10 @@
 package com.aquasense.inventory.api;
 
+import com.aquasense.inventory.application.StockLocationManagementService;
 import com.aquasense.inventory.application.StockMovementService;
 import com.aquasense.inventory.infrastructure.StockBalanceEntity;
 import com.aquasense.inventory.infrastructure.StockMovementEntity;
+import com.aquasense.shared.tenant.TenantContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
@@ -23,6 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -32,9 +36,16 @@ public class StockMovementController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final StockMovementService stockMovementService;
+    private final InventoryItemLookupApi inventoryItemLookupApi;
+    private final StockLocationManagementService stockLocationManagementService;
 
-    public StockMovementController(StockMovementService stockMovementService) {
+    public StockMovementController(
+            StockMovementService stockMovementService,
+            InventoryItemLookupApi inventoryItemLookupApi,
+            StockLocationManagementService stockLocationManagementService) {
         this.stockMovementService = stockMovementService;
+        this.inventoryItemLookupApi = inventoryItemLookupApi;
+        this.stockLocationManagementService = stockLocationManagementService;
     }
 
     @GetMapping("/movements")
@@ -51,7 +62,7 @@ public class StockMovementController {
                 stockLocationId,
                 movementType,
                 PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
-        return PagedStockMovementsResponse.from(result);
+        return labeledMovements(result);
     }
 
     @GetMapping("/balances/low-stock")
@@ -61,7 +72,7 @@ public class StockMovementController {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<StockBalanceEntity> result =
                 stockMovementService.listLowStock(PageRequest.of(page, safeSize));
-        return PagedStockBalancesResponse.from(result);
+        return labeledBalances(result);
     }
 
     @GetMapping("/balances")
@@ -74,7 +85,7 @@ public class StockMovementController {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<StockBalanceEntity> result = stockMovementService.listBalances(
                 inventoryItemId, stockLocationId, PageRequest.of(page, safeSize));
-        return PagedStockBalancesResponse.from(result);
+        return labeledBalances(result);
     }
 
     @PostMapping("/movements/receipt")
@@ -128,6 +139,42 @@ public class StockMovementController {
                 request.notes()));
     }
 
+    private PagedStockMovementsResponse labeledMovements(Page<StockMovementEntity> page) {
+        Map<UUID, InventoryItemLookupApi.ItemLabel> items = itemLabels(
+                page.getContent().stream().map(StockMovementEntity::getInventoryItemId).toList());
+        Map<UUID, String> locations = stockLocationManagementService.locationNames(
+                page.getContent().stream().map(StockMovementEntity::getStockLocationId).toList());
+        return new PagedStockMovementsResponse(
+                page.getContent().stream()
+                        .map(entity -> StockMovementResponse.from(entity, items, locations))
+                        .toList(),
+                page.getNumber(),
+                page.getSize(),
+                page.getTotalElements(),
+                page.getTotalPages());
+    }
+
+    private PagedStockBalancesResponse labeledBalances(Page<StockBalanceEntity> page) {
+        Map<UUID, InventoryItemLookupApi.ItemLabel> items = itemLabels(page.getContent().stream()
+                .map(entity -> entity.getId().getInventoryItemId())
+                .toList());
+        Map<UUID, String> locations = stockLocationManagementService.locationNames(page.getContent().stream()
+                .map(entity -> entity.getId().getStockLocationId())
+                .toList());
+        return new PagedStockBalancesResponse(
+                page.getContent().stream()
+                        .map(entity -> StockBalanceResponse.from(entity, items, locations))
+                        .toList(),
+                page.getNumber(),
+                page.getSize(),
+                page.getTotalElements(),
+                page.getTotalPages());
+    }
+
+    private Map<UUID, InventoryItemLookupApi.ItemLabel> itemLabels(Collection<UUID> itemIds) {
+        return inventoryItemLookupApi.labelsForItems(TenantContext.requireTenantId(), itemIds);
+    }
+
     public record QuantityMovementRequest(
             @NotNull UUID inventoryItemId,
             @NotNull UUID stockLocationId,
@@ -154,7 +201,10 @@ public class StockMovementController {
     public record StockMovementResponse(
             UUID id,
             UUID inventoryItemId,
+            String itemCode,
+            String itemName,
             UUID stockLocationId,
+            String locationName,
             String movementType,
             BigDecimal quantity,
             String referenceNumber,
@@ -164,10 +214,21 @@ public class StockMovementController {
             Instant createdAt) {
 
         static StockMovementResponse from(StockMovementEntity entity) {
+            return from(entity, Map.of(), Map.of());
+        }
+
+        static StockMovementResponse from(
+                StockMovementEntity entity,
+                Map<UUID, InventoryItemLookupApi.ItemLabel> items,
+                Map<UUID, String> locations) {
+            InventoryItemLookupApi.ItemLabel item = items.get(entity.getInventoryItemId());
             return new StockMovementResponse(
                     entity.getId(),
                     entity.getInventoryItemId(),
+                    item == null ? null : item.itemCode(),
+                    item == null ? null : item.name(),
                     entity.getStockLocationId(),
+                    locations.get(entity.getStockLocationId()),
                     entity.getMovementType(),
                     entity.getQuantity(),
                     entity.getReferenceNumber(),
@@ -189,15 +250,29 @@ public class StockMovementController {
 
     public record StockBalanceResponse(
             UUID inventoryItemId,
+            String itemCode,
+            String itemName,
             UUID stockLocationId,
+            String locationName,
             BigDecimal quantityOnHand,
             BigDecimal quantityReserved,
             Instant updatedAt) {
 
         static StockBalanceResponse from(StockBalanceEntity entity) {
+            return from(entity, Map.of(), Map.of());
+        }
+
+        static StockBalanceResponse from(
+                StockBalanceEntity entity,
+                Map<UUID, InventoryItemLookupApi.ItemLabel> items,
+                Map<UUID, String> locations) {
+            InventoryItemLookupApi.ItemLabel item = items.get(entity.getId().getInventoryItemId());
             return new StockBalanceResponse(
                     entity.getId().getInventoryItemId(),
+                    item == null ? null : item.itemCode(),
+                    item == null ? null : item.name(),
                     entity.getId().getStockLocationId(),
+                    locations.get(entity.getId().getStockLocationId()),
                     entity.getQuantityOnHand(),
                     entity.getQuantityReserved(),
                     entity.getUpdatedAt());

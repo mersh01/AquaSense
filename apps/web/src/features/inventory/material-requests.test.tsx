@@ -80,6 +80,7 @@ function setup(onSubmit?: (body: unknown) => void) {
 it("requires a work order when purpose is customer work order", async () => {
   setup();
   const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "New request" }));
   await user.click(await screen.findByLabelText("Issue from store"));
   await user.click(await screen.findByRole("button", { name: "WH · Main" }));
   await user.selectOptions(screen.getByLabelText("Purpose"), "CUSTOMER_WORK_ORDER");
@@ -94,6 +95,7 @@ it("submits the selected open work order id", async () => {
   const submitted = vi.fn();
   setup(submitted);
   const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "New request" }));
   await user.click(await screen.findByLabelText("Issue from store"));
   await user.click(await screen.findByRole("button", { name: "WH · Main" }));
   await user.selectOptions(screen.getByLabelText("Purpose"), "CUSTOMER_WORK_ORDER");
@@ -119,6 +121,7 @@ it("submits several quantity lines in one material request", async () => {
   const submitted = vi.fn();
   setup(submitted);
   const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "New request" }));
   await user.click(await screen.findByLabelText("Issue from store"));
   await user.click(await screen.findByRole("button", { name: "WH · Main" }));
   await user.click(screen.getByLabelText("Item"));

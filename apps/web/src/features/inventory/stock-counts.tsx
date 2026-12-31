@@ -1,5 +1,5 @@
 import {
-  ApprovalDialog, DataTable, DynamicForm, ErrorAlert, LoadingState, StatusBadge, SuccessBanner,
+  ApprovalDialog, DataTable, DetailDrawer, DynamicForm, ErrorAlert, LoadingState, StatusBadge, SuccessBanner,
 } from "@/components/shared";
 import {
   approveStockCountLine, createStockCountSession, currentReviewerId, getStockCountSession, invalidateInventoryQueries,
@@ -25,6 +25,7 @@ export function StockCounts(props: CountProps) {
   const client = useQueryClient();
   const [page, setPage] = useState(0);
   const [session, setSession] = useState("");
+  const [starting, setStarting] = useState(false);
   const [locationSearch, setLocationSearch] = useState("");
   const locationQuery = useQuery({
     queryKey: ["inventory-options", tenantId, "count-locations", locationSearch],
@@ -40,6 +41,7 @@ export function StockCounts(props: CountProps) {
     mutationFn: (location: string) => createStockCountSession(tenantId, location),
     onSuccess: async (created) => {
       setPage(0);
+      setStarting(false);
       setSession(created.id);
       await invalidateInventoryQueries(client, tenantId);
     },
@@ -51,19 +53,28 @@ export function StockCounts(props: CountProps) {
   ), [start.isPending]);
   return (
     <section className="panel space-y-4">
-      <h2 className="font-semibold">Stock counts</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">Stock counts</h2>
+        {manage && !session && (
+          <button className="control" type="button" onClick={() => { start.reset(); setStarting(true); }}>Start count</button>
+        )}
+      </div>
       {session ? (
         <CountSession key={session} {...props} id={session} close={() => setSession("")} />
       ) : (
         <>
-          {manage && (locationRows.length > 0 || locationSearch) && (
-            <DynamicForm schema={startSchema} busy={start.isPending} error={start.error?.message} submitLabel="Start count session"
-              onSubmit={({ countLocation }) => start.mutate(countLocation)} fields={[
-                { name: "countLocation", type: "searchable-select", label: "Count location",
-                  placeholder: "Choose a location", onSearch: setLocationSearch, loading: locationQuery.isFetching,
-                  emptyMessage: "No locations match",
-                  options: locationRows.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })) },
-              ]} />
+          {starting && manage && (
+            <DetailDrawer open title="Start count" onClose={() => { if (!start.isPending) setStarting(false); }}>
+              {locationRows.length > 0 || locationSearch ? (
+                <DynamicForm schema={startSchema} busy={start.isPending} error={start.error?.message} submitLabel="Start count"
+                  onSubmit={({ countLocation }) => start.mutate(countLocation)} fields={[
+                    { name: "countLocation", type: "searchable-select", label: "Count location",
+                      placeholder: "Choose a location", onSearch: setLocationSearch, loading: locationQuery.isFetching,
+                      emptyMessage: "No locations match",
+                      options: locationRows.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })) },
+                  ]} />
+              ) : <p className="text-sm text-slate-600">No locations available.</p>}
+            </DetailDrawer>
           )}
           {sessions.error ? <ErrorAlert message={sessions.error.message} onRetry={() => void sessions.refetch()} /> : (
             <DataTable data={sessions.data?.content ?? []} loading={sessions.isPending} searchable={false}
@@ -73,7 +84,7 @@ export function StockCounts(props: CountProps) {
                 { accessorKey: "stockLocationId", header: "Location", cell: ({ row }) =>
                   row.original.stockLocationName
                     ?? locations.find((loc) => loc.id === row.original.stockLocationId)?.name
-                    ?? row.original.stockLocationId },
+                    ?? "Location" },
                 { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
                 { id: "view", header: "Session", cell: viewCount },
               ]} />
@@ -123,9 +134,7 @@ function CountSession({ tenantId, id, approve, manage, items, filter, close }: C
       {detail.error ? <ErrorAlert message={detail.error.message} onRetry={() => void detail.refetch()} />
         : !detail.data ? <LoadingState /> : (
           <>
-            <p className="break-all text-sm">Session {id} · <StatusBadge status={detail.data.session.status} /></p>
-            {pending && <p className="text-sm">Only another authorized user can review the creator’s variances.</p>}
-            {submitted && matched && <p className="text-sm">This earlier count has no recorded variance. Verify the original quantities before closing it.</p>}
+            <p className="text-sm"><StatusBadge status={detail.data.session.status} /></p>
             {approve && pending && <ErrorAlert message={reviewer.error?.message} onRetry={() => void reviewer.refetch()} />}
             {!decision && <ErrorAlert message={save.error?.message} />}
             <SuccessBanner message={save.isSuccess ? "Stock count updated." : null} />

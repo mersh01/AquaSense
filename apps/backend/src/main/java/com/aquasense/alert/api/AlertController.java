@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -52,8 +53,11 @@ public class AlertController {
                 severity,
                 organizationUnitId,
                 PageRequest.of(page, safeSize, Sort.by("lastOccurredAt").descending()));
+        Map<UUID, String> sourceLabels = alertManagementService.sourceLabels(result.getContent());
         return new PagedAlertsResponse(
-                result.getContent().stream().map(AlertResponse::from).toList(),
+                result.getContent().stream()
+                        .map(alert -> AlertResponse.from(alert, sourceLabels.get(alert.getId())))
+                        .toList(),
                 result.getNumber(),
                 result.getSize(),
                 result.getTotalElements(),
@@ -63,7 +67,8 @@ public class AlertController {
     @GetMapping("/{alertId}")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"alert.read\")")
     AlertResponse get(@PathVariable UUID alertId) {
-        return AlertResponse.from(alertManagementService.get(alertId));
+        var alert = alertManagementService.get(alertId);
+        return AlertResponse.from(alert, alertManagementService.sourceLabels(List.of(alert)).get(alert.getId()));
     }
 
     @GetMapping("/{alertId}/history")
@@ -77,50 +82,61 @@ public class AlertController {
     @PostMapping
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"alert.create\")")
     ResponseEntity<AlertResponse> raise(@Valid @RequestBody RaiseAlertRequest request) {
-        AlertManagementService.RaiseResult result = alertManagementService.raiseOrDeduplicateEntity(
+        AlertManagementService.AlertTarget target = alertManagementService.resolveRaiseTarget(
                 request.organizationUnitId(),
+                request.deviceId(),
+                request.serviceConnectionId(),
+                request.sourceType(),
+                request.sourceId());
+        AlertManagementService.RaiseResult result = alertManagementService.raiseOrDeduplicateEntity(
+                target.organizationUnitId(),
                 request.alertType(),
                 request.severity(),
                 request.dedupeKey(),
                 request.title(),
                 request.description(),
-                request.sourceType(),
-                request.sourceId());
+                target.sourceType(),
+                target.sourceId());
         HttpStatus status = result.deduplicated() ? HttpStatus.OK : HttpStatus.CREATED;
-        return ResponseEntity.status(status).body(AlertResponse.from(result.alert()));
+        return ResponseEntity.status(status).body(AlertResponse.from(
+                result.alert(),
+                alertManagementService.sourceLabels(List.of(result.alert())).get(result.alert().getId())));
     }
 
     @PostMapping("/{alertId}/assign")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"alert.manage\")")
     AlertResponse assign(@PathVariable UUID alertId, @Valid @RequestBody AssignAlertRequest request) {
-        return AlertResponse.from(
-                alertManagementService.assign(alertId, request.assignedToUserId(), request.notes()));
+        return labeled(alertManagementService.assign(alertId, request.assignedToUserId(), request.notes()));
     }
 
     @PostMapping("/{alertId}/acknowledge")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"alert.manage\")")
     AlertResponse acknowledge(
             @PathVariable UUID alertId, @RequestBody(required = false) AlertActionNotesRequest request) {
-        return AlertResponse.from(
-                alertManagementService.acknowledge(alertId, request != null ? request.notes() : null));
+        return labeled(alertManagementService.acknowledge(alertId, request != null ? request.notes() : null));
     }
 
     @PostMapping("/{alertId}/escalate")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"alert.manage\")")
     AlertResponse escalate(
             @PathVariable UUID alertId, @RequestBody(required = false) AlertActionNotesRequest request) {
-        return AlertResponse.from(
-                alertManagementService.escalate(alertId, request != null ? request.notes() : null));
+        return labeled(alertManagementService.escalate(alertId, request != null ? request.notes() : null));
     }
 
     @PostMapping("/{alertId}/resolve")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"alert.manage\")")
     AlertResponse resolve(@PathVariable UUID alertId, @Valid @RequestBody ResolveAlertRequest request) {
-        return AlertResponse.from(alertManagementService.resolve(alertId, request.resolutionNotes()));
+        return labeled(alertManagementService.resolve(alertId, request.resolutionNotes()));
+    }
+
+    private AlertResponse labeled(AlertEntity alert) {
+        return AlertResponse.from(alert, alertManagementService.sourceLabels(List.of(alert)).get(alert.getId()));
     }
 
     public record RaiseAlertRequest(
             UUID organizationUnitId,
+            UUID deviceId,
+            UUID serviceConnectionId,
             @NotBlank @Size(max = 60) String alertType,
             @NotBlank @Pattern(regexp = "LOW|MEDIUM|HIGH|CRITICAL") String severity,
             @Size(max = 200) String dedupeKey,
@@ -146,6 +162,7 @@ public class AlertController {
             String description,
             String sourceType,
             UUID sourceId,
+            String sourceLabel,
             UUID assignedToUserId,
             UUID acknowledgedBy,
             Instant acknowledgedAt,
@@ -158,6 +175,10 @@ public class AlertController {
             Instant lastOccurredAt,
             Instant createdAt) {
         static AlertResponse from(AlertEntity e) {
+            return from(e, null);
+        }
+
+        static AlertResponse from(AlertEntity e, String sourceLabel) {
             return new AlertResponse(
                     e.getId(),
                     e.getOrganizationUnitId(),
@@ -169,6 +190,7 @@ public class AlertController {
                     e.getDescription(),
                     e.getSourceType(),
                     e.getSourceId(),
+                    sourceLabel,
                     e.getAssignedToUserId(),
                     e.getAcknowledgedBy(),
                     e.getAcknowledgedAt(),

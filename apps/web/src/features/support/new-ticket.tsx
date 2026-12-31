@@ -8,9 +8,10 @@ import { Permission } from "@/lib/permissions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
+import { SUPPORT_CATEGORIES } from "./categories";
 
 const ticketSchema = z.object({
-  category: z.string().trim().min(1).max(100),
+  category: z.enum(["SERVICE", "BILLING", "TECHNICAL", "METER", "OTHER"]),
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]),
   subject: z.string().trim().min(1).max(200),
   description: z.string().trim().min(1),
@@ -103,8 +104,12 @@ export function NewTicket({ tenantId, onCreated, onClose }: {
       <DynamicForm schema={ticketSchema} busy={create.isPending} onSubmit={(values) => create.mutate(values)}
         defaultValues={{ category: "BILLING", priority: "NORMAL" }} submitLabel="Create ticket"
         fields={[
-          { name: "category", type: "text", label: "Category" },
-          { name: "priority", type: "select", label: "Priority", options: ticketSchema.shape.priority.options.map((value) => ({ value, label: value })) },
+          { name: "category", type: "select", label: "Category",
+            options: SUPPORT_CATEGORIES.map((entry) => ({ value: entry.value, label: entry.label })) },
+          { name: "priority", type: "select", label: "Priority", options: [
+            { value: "LOW", label: "Low" }, { value: "NORMAL", label: "Normal" },
+            { value: "HIGH", label: "High" }, { value: "URGENT", label: "Urgent" },
+          ] },
           { name: "subject", type: "text", label: "Subject", colSpan: 2 },
           { name: "description", type: "textarea", label: "Description", colSpan: 2 },
         ]} />

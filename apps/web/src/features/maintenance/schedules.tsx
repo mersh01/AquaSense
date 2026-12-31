@@ -30,8 +30,8 @@ export function Schedules({ tenantId, manage, connections }: {
         await updatePreventiveScheduleStatus(tenantId, task.id, task.status === "ACTIVE" ? "INACTIVE" : "ACTIVE");
         return "Schedule updated.";
       }
-      const order = await generatePreventiveWorkOrder(tenantId, task.id);
-      return `Generated work order ${order.id}.`;
+      await generatePreventiveWorkOrder(tenantId, task.id);
+      return "Generated work order.";
     },
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["maintenance", tenantId] });
@@ -49,7 +49,7 @@ export function Schedules({ tenantId, manage, connections }: {
           searchPlaceholder="Filter due tasks" columns={[
             { accessorKey: "title", header: "Title" },
             { accessorKey: "nextDueAt", header: "Due", cell: ({ row }) => formatDateTime(row.original.nextDueAt) },
-            { id: "generate", header: "Work order", cell: ({ row }) => row.original.openWorkOrderId ?? (manage && (
+            { id: "generate", header: "Work order", cell: ({ row }) => row.original.openWorkOrderId ? "Open" : (manage && (
               <button className="control" disabled={action.isPending}
                 onClick={() => action.mutate({ task: row.original, operation: "generate" })}>Generate work order</button>
             )) },

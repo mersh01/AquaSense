@@ -122,6 +122,8 @@ it("drops a pending approval on tenant change", async () => {
 
 it("validates stock quantities and posts decimals without converting to floating point", async () => {
   const { user, calls } = setup("maker", true);
+  await user.click(await screen.findByRole("tab", { name: "Stock" }));
+  await user.click(await screen.findByText("Record stock"));
   await user.click(await screen.findByText("Choose item"));
   await user.click(screen.getByText("V1 · Valve"));
   await user.click(screen.getByLabelText("Location"));

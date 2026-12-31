@@ -11,6 +11,7 @@ export type OperationalAlert = {
   description: string | null;
   sourceType: string | null;
   sourceId: string | null;
+  sourceLabel?: string | null;
   assignedToUserId: string | null;
   acknowledgedAt: string | null;
   escalatedAt: string | null;
@@ -69,6 +70,8 @@ export async function raiseAlert(
     dedupeKey?: string;
     title: string;
     description?: string;
+    deviceId?: string;
+    serviceConnectionId?: string;
   },
 ): Promise<OperationalAlert> {
   const res = await tenantFetch(tenantId, "alerts", {

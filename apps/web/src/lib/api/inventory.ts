@@ -41,6 +41,7 @@ export type SerialUnit = {
   stockLocationId: string | null;
   status: string;
   deviceId: string | null;
+  deviceSerial?: string | null;
 };
 
 type Paged<T> = {
@@ -141,7 +142,7 @@ export async function listLowStockBalances(
   tenantId: string,
   page = 0,
   size = 20,
-): Promise<Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string }>> {
+): Promise<Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string; itemCode?: string | null; itemName?: string | null; locationName?: string | null }>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   return financialRequest(tenantId, `inventory/balances/low-stock?${params}`);
 }
@@ -150,7 +151,7 @@ export async function listStockBalances(
   tenantId: string,
   page = 0,
   size = 20,
-): Promise<Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string; quantityReserved?: string }>> {
+): Promise<Paged<{ inventoryItemId: string; stockLocationId: string; quantityOnHand: string; quantityReserved?: string; itemCode?: string | null; itemName?: string | null; locationName?: string | null }>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   return financialRequest(tenantId, `inventory/balances?${params}`);
 }
@@ -195,6 +196,9 @@ export type StockMovement = {
   id: string;
   inventoryItemId: string;
   stockLocationId: string;
+  itemCode?: string | null;
+  itemName?: string | null;
+  locationName?: string | null;
   movementType: string;
   quantity: string;
   referenceNumber: string | null;

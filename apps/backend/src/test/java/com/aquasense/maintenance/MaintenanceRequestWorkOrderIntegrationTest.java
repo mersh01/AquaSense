@@ -177,6 +177,23 @@ class MaintenanceRequestWorkOrderIntegrationTest extends PostgresIntegrationTest
         assertThat(created.get("issueType").asText()).isEqualTo("LEAK");
         assertThat(created.get("connectionAddress").asText()).isEqualTo("123 Main");
 
+        mockMvc.perform(post("/api/v1/maintenance/requests")
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "serviceConnectionId": "%s",
+                                  "issueType": "BROKEN_PIPE",
+                                  "description": "Unknown issue",
+                                  "priority": "NORMAL"
+                                }
+                                """
+                                        .formatted(connectionId))
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
+
         mockMvc.perform(patch("/api/v1/maintenance/work-orders/{id}/status", workOrderId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))

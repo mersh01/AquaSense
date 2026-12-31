@@ -4,6 +4,8 @@ export type MaintenanceRequest = {
   id: string;
   deviceId: string | null;
   serviceConnectionId: string | null;
+  connectionNumber?: string | null;
+  deviceSerial?: string | null;
   reportedBy: string | null;
   issueType: string;
   description: string;
@@ -18,9 +20,12 @@ export type WorkOrder = {
   number?: string | null;
   maintenanceRequestId: string;
   assignedTo: string | null;
+  assignedToName?: string | null;
   organizationUnitId: string | null;
   status: string;
   issueType?: string | null;
+  connectionNumber?: string | null;
+  deviceSerial?: string | null;
   connectionAddress?: string | null;
   scheduledAt: string | null;
   completedAt: string | null;
