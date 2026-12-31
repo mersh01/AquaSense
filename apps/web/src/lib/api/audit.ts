@@ -21,6 +21,19 @@ export type PagedAuditLogs = {
   totalPages: number;
 };
 
+export type AuditFilterOptions = {
+  actions: string[];
+  resourceTypes: string[];
+};
+
+export async function listAuditFilterOptions(tenantId: string): Promise<AuditFilterOptions> {
+  const res = await tenantFetch(tenantId, "audit-logs/filter-options");
+  if (!res.ok) {
+    throw new Error(`Failed to load audit filter options (${res.status})`);
+  }
+  return res.json();
+}
+
 export async function listAuditLogs(
   tenantId: string,
   filters?: { action?: string; resourceType?: string; from?: string; to?: string },

@@ -3335,6 +3335,16 @@ class OrganizationRowLevelSecurityIntegrationTest extends PostgresIntegrationTes
                 5,
                 "custody-" + tag);
         UUID workOrderId = createWorkOrder(tenantId, levelId, tag);
+        mockMvc.perform(patch("/api/v1/maintenance/work-orders/{id}/assignment", workOrderId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"assignedTo":"%s"}
+                                """
+                                .formatted(holderId)))
+                .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/maintenance/work-orders/{id}/evidence", workOrderId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId))

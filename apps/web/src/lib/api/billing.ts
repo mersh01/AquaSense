@@ -158,6 +158,9 @@ export type InvoiceDetail = InvoiceSummary & ChargePreview & {
   customerId: string;
   customerAccountId: string;
   items: InvoiceItem[];
+  billingPeriodName?: string | null;
+  connectionNumber?: string | null;
+  replacesInvoiceNumber?: string | null;
 };
 
 export type IssueInvoiceInput = {
@@ -178,10 +181,11 @@ export function getChargePreview(
 
 export function listInvoices(
   tenantId: string,
-  options?: { page?: number; size?: number; billingPeriodId?: string; customerId?: string },
+  options?: { page?: number; size?: number; billingPeriodId?: string; customerId?: string; q?: string },
 ) {
   const params = pageParams(options);
   if (options?.billingPeriodId) params.set("billingPeriodId", options.billingPeriodId);
+  if (options?.q?.trim()) params.set("q", options.q.trim());
   return financialRequest<PagedInvoices>(tenantId, `billing/invoices?${params}`);
 }
 
@@ -226,6 +230,7 @@ export type IssuanceException = {
   organizationUnitId: string;
   connectionStatus: string;
   exceptionCodes: string[];
+  connectionNumber?: string | null;
 };
 
 export type IssuanceExceptionReport = {
@@ -250,6 +255,7 @@ export type BulkIssueConnectionResult = {
   reason: string | null;
   invoiceId: string | null;
   invoiceNumber: string | null;
+  connectionNumber?: string | null;
 };
 
 export type BulkIssueReport = {
@@ -308,4 +314,21 @@ export function createBulkIssuanceJob(
 
 export function bulkIssueInvoices(tenantId: string, body: BulkIssueInput) {
   return financialRequest<BulkIssueReport>(tenantId, "billing/invoices/bulk-issue", { method: "POST", body });
+}
+
+export type BulkIssuanceJobResult = {
+  id: string;
+  serviceConnectionId: string;
+  resultStatus: string;
+  resultReason: string | null;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  connectionNumber?: string | null;
+};
+
+export function listBulkIssuanceJobResults(tenantId: string, jobId: string, page = 0, size = 50) {
+  const params = pageParams({ page, size });
+  return financialRequest<FinancialPage<BulkIssuanceJobResult>>(
+    tenantId, `billing/bulk-issuance-jobs/${encodeURIComponent(jobId)}/results?${params}`,
+  );
 }

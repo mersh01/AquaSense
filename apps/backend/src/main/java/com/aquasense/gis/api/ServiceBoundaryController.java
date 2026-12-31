@@ -2,6 +2,8 @@ package com.aquasense.gis.api;
 
 import com.aquasense.gis.application.ServiceBoundaryService;
 import com.aquasense.gis.infrastructure.ServiceBoundaryEntity;
+import com.aquasense.organization.api.OrganizationHierarchyApi;
+import com.aquasense.shared.tenant.TenantContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -31,9 +33,12 @@ public class ServiceBoundaryController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final ServiceBoundaryService serviceBoundaryService;
+    private final OrganizationHierarchyApi organizationHierarchyApi;
 
-    public ServiceBoundaryController(ServiceBoundaryService serviceBoundaryService) {
+    public ServiceBoundaryController(
+            ServiceBoundaryService serviceBoundaryService, OrganizationHierarchyApi organizationHierarchyApi) {
         this.serviceBoundaryService = serviceBoundaryService;
+        this.organizationHierarchyApi = organizationHierarchyApi;
     }
 
     @GetMapping
@@ -41,24 +46,28 @@ public class ServiceBoundaryController {
     PagedBoundariesResponse list(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) UUID organizationUnitId) {
+            @RequestParam(required = false) UUID organizationUnitId,
+            @RequestParam(required = false) String q) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<ServiceBoundaryEntity> result = serviceBoundaryService.search(
-                organizationUnitId, PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
-        return PagedBoundariesResponse.from(result);
+                organizationUnitId, q, PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
+        Map<UUID, String> unitNames = organizationHierarchyApi.unitNames(
+                TenantContext.requireTenantId(),
+                result.getContent().stream().map(ServiceBoundaryEntity::getOrganizationUnitId).toList());
+        return PagedBoundariesResponse.from(result, unitNames);
     }
 
     @GetMapping("/{boundaryId}")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"gis.boundary.read\")")
     BoundaryResponse get(@PathVariable UUID boundaryId) {
-        return BoundaryResponse.from(serviceBoundaryService.get(boundaryId));
+        return labeledBoundary(serviceBoundaryService.get(boundaryId));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"gis.boundary.manage\")")
     BoundaryResponse create(@Valid @RequestBody CreateBoundaryRequest request) {
-        return BoundaryResponse.from(serviceBoundaryService.create(
+        return labeledBoundary(serviceBoundaryService.create(
                 request.organizationUnitId(), request.name(), request.boundaryGeojson()));
     }
 
@@ -70,26 +79,39 @@ public class ServiceBoundaryController {
             UUID organizationUnitId,
             String name,
             Map<String, Object> boundaryGeojson,
-            Instant createdAt) {
-        static BoundaryResponse from(ServiceBoundaryEntity entity) {
+            Instant createdAt,
+            String organizationUnitName) {
+        static BoundaryResponse from(ServiceBoundaryEntity entity, String organizationUnitName) {
             return new BoundaryResponse(
                     entity.getId(),
                     entity.getOrganizationUnitId(),
                     entity.getName(),
                     entity.getBoundaryGeojson(),
-                    entity.getCreatedAt());
+                    entity.getCreatedAt(),
+                    organizationUnitName);
         }
     }
 
     public record PagedBoundariesResponse(
             List<BoundaryResponse> content, int page, int size, long totalElements, int totalPages) {
-        static PagedBoundariesResponse from(Page<ServiceBoundaryEntity> page) {
+        static PagedBoundariesResponse from(Page<ServiceBoundaryEntity> page, Map<UUID, String> unitNames) {
             return new PagedBoundariesResponse(
-                    page.getContent().stream().map(BoundaryResponse::from).toList(),
+                    page.getContent().stream()
+                            .map(entity -> BoundaryResponse.from(
+                                    entity, unitNames.get(entity.getOrganizationUnitId())))
+                            .toList(),
                     page.getNumber(),
                     page.getSize(),
                     page.getTotalElements(),
                     page.getTotalPages());
         }
+    }
+
+    private BoundaryResponse labeledBoundary(ServiceBoundaryEntity entity) {
+        return BoundaryResponse.from(
+                entity,
+                organizationHierarchyApi
+                        .unitNames(TenantContext.requireTenantId(), List.of(entity.getOrganizationUnitId()))
+                        .get(entity.getOrganizationUnitId()));
     }
 }

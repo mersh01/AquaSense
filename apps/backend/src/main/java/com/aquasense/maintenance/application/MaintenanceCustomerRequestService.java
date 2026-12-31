@@ -40,7 +40,7 @@ public class MaintenanceCustomerRequestService implements MaintenanceCustomerReq
         entity.setTenantId(tenantId);
         entity.setServiceConnectionId(serviceConnectionId);
         entity.setReportedBy(actorUserId);
-        entity.setIssueType(issueType.trim().toUpperCase());
+        entity.setIssueType(MaintenanceIssueTypes.requireAllowed(issueType));
         entity.setDescription(description.trim());
         entity.setPriority(priority != null && !priority.isBlank() ? priority.trim().toUpperCase() : "NORMAL");
         entity.setStatus(MaintenanceRequestEntity.STATUS_OPEN);

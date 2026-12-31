@@ -25,9 +25,13 @@ public interface InventoryStockIssueApi {
             String referenceNumber,
             String notes);
 
-    /** Issues from custody when the location is a holding; otherwise from a warehouse store. */
+    /**
+     * Issues quantity-tracked stock onto a work order from the assigned technician's
+     * custody holding. Warehouse locations are rejected.
+     */
     StockIssueResult issueForWorkOrder(
             UUID workOrderId,
+            UUID assignedTechnicianUserId,
             UUID inventoryItemId,
             UUID stockLocationId,
             BigDecimal quantity,

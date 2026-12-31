@@ -316,11 +316,9 @@ class BillingBulkIssuanceJobIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
 
-        assertThat(objectMapper
-                        .readTree(results.getResponse().getContentAsString())
-                        .get("totalElements")
-                        .asInt())
-                .isGreaterThanOrEqualTo(1);
+        var resultsBody = objectMapper.readTree(results.getResponse().getContentAsString());
+        assertThat(resultsBody.get("totalElements").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(resultsBody.get("content").get(0).get("connectionNumber").asText()).isNotBlank();
     }
 
     @Test

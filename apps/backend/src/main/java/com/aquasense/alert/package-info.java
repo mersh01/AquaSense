@@ -2,6 +2,8 @@
         displayName = "Operational Alerts",
         allowedDependencies = {
             "authorization :: api",
+            "customer :: api",
+            "device :: api",
             "identity :: api",
             "organization :: api",
             "shared"

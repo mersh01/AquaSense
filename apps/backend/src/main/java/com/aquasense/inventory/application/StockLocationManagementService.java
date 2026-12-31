@@ -10,7 +10,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class StockLocationManagementService {
@@ -49,6 +52,16 @@ public class StockLocationManagementService {
                 .orElseThrow(() -> new StockLocationNotFoundException(locationId));
         assertOrganizationReadable(tenantId, entity.getOrganizationUnitId());
         return entity;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, String> locationNames(Collection<UUID> locationIds) {
+        if (locationIds == null || locationIds.isEmpty()) {
+            return Map.of();
+        }
+        UUID tenantId = TenantContext.requireTenantId();
+        return stockLocationRepository.findByTenantIdAndIdIn(tenantId, locationIds).stream()
+                .collect(Collectors.toMap(StockLocationEntity::getId, StockLocationEntity::getName));
     }
 
     @Transactional

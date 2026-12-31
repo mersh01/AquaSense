@@ -116,7 +116,6 @@ export function TicketConversation({ tenantId, ticketId, status, manage }: {
   return (
     <section className="panel space-y-4">
       <h2 className="font-semibold">Conversation</h2>
-      <p className="text-sm text-slate-600">Public replies only. Status notes stay in the history below.</p>
       {messages.error ? (
         <ErrorAlert message={messages.error.message} onRetry={() => void messages.refetch()} />
       ) : messages.isPending ? (

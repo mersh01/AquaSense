@@ -3,6 +3,8 @@ package com.aquasense.maintenance.api;
 import com.aquasense.maintenance.application.TechnicianAssignmentService;
 import com.aquasense.maintenance.application.WorkOrderSiteLocationService;
 import com.aquasense.maintenance.application.WorkOrderManagementService;
+import com.aquasense.maintenance.application.WorkOrderViewService;
+import com.aquasense.maintenance.application.WorkOrderViewService.WorkOrderView;
 import com.aquasense.maintenance.infrastructure.WorkOrderEntity;
 import com.aquasense.maintenance.infrastructure.WorkOrderStatusHistoryEntity;
 import jakarta.validation.Valid;
@@ -38,14 +40,17 @@ public class WorkOrderController {
     private final WorkOrderManagementService workOrderManagementService;
     private final WorkOrderSiteLocationService workOrderSiteLocationService;
     private final TechnicianAssignmentService technicianAssignmentService;
+    private final WorkOrderViewService workOrderViewService;
 
     public WorkOrderController(
             WorkOrderManagementService workOrderManagementService,
             WorkOrderSiteLocationService workOrderSiteLocationService,
-            TechnicianAssignmentService technicianAssignmentService) {
+            TechnicianAssignmentService technicianAssignmentService,
+            WorkOrderViewService workOrderViewService) {
         this.workOrderManagementService = workOrderManagementService;
         this.workOrderSiteLocationService = workOrderSiteLocationService;
         this.technicianAssignmentService = technicianAssignmentService;
+        this.workOrderViewService = workOrderViewService;
     }
 
     @GetMapping
@@ -55,17 +60,18 @@ public class WorkOrderController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) UUID assignedTo,
-            @RequestParam(required = false) UUID organizationUnitId) {
+            @RequestParam(required = false) UUID organizationUnitId,
+            @RequestParam(required = false) String q) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<WorkOrderEntity> result = workOrderManagementService.search(
-                status, assignedTo, organizationUnitId, PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
-        return PagedWorkOrdersResponse.from(result);
+                status, assignedTo, organizationUnitId, q, PageRequest.of(page, safeSize, Sort.by("createdAt").descending()));
+        return PagedWorkOrdersResponse.from(workOrderViewService.views(result));
     }
 
     @GetMapping("/{workOrderId}")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"maintenance.workorder.read\")")
     WorkOrderResponse get(@PathVariable UUID workOrderId) {
-        return WorkOrderResponse.from(workOrderManagementService.get(workOrderId));
+        return WorkOrderResponse.from(workOrderViewService.view(workOrderManagementService.get(workOrderId)));
     }
 
     @GetMapping("/assignable-technicians")
@@ -88,28 +94,28 @@ public class WorkOrderController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"maintenance.workorder.manage\")")
     WorkOrderResponse create(@Valid @RequestBody CreateWorkOrderRequest request) {
-        return WorkOrderResponse.from(workOrderManagementService.create(
+        return WorkOrderResponse.from(workOrderViewService.view(workOrderManagementService.create(
                 request.maintenanceRequestId(),
                 request.organizationUnitId(),
                 request.assignedTo(),
                 request.scheduledAt(),
-                request.notes()));
+                request.notes())));
     }
 
     @PatchMapping("/{workOrderId}/status")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"maintenance.workorder.manage\")")
     WorkOrderResponse updateStatus(
             @PathVariable UUID workOrderId, @Valid @RequestBody UpdateWorkOrderStatusRequest request) {
-        return WorkOrderResponse.from(
-                workOrderManagementService.updateStatus(workOrderId, request.status(), request.notes()));
+        return WorkOrderResponse.from(workOrderViewService.view(
+                workOrderManagementService.updateStatus(workOrderId, request.status(), request.notes())));
     }
 
     @PatchMapping("/{workOrderId}/assignment")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"maintenance.workorder.manage\")")
     WorkOrderResponse assignTechnician(
             @PathVariable UUID workOrderId, @Valid @RequestBody AssignWorkOrderTechnicianRequest request) {
-        return WorkOrderResponse.from(workOrderManagementService.assignTechnician(
-                workOrderId, request.assignedTo(), request.scheduledAt(), request.notes()));
+        return WorkOrderResponse.from(workOrderViewService.view(workOrderManagementService.assignTechnician(
+                workOrderId, request.assignedTo(), request.scheduledAt(), request.notes())));
     }
 
     @PatchMapping("/{workOrderId}/site-location")
@@ -122,7 +128,7 @@ public class WorkOrderController {
                 request.longitude(),
                 request.locationSource(),
                 request.accuracyMeters());
-        return WorkOrderResponse.from(workOrderManagementService.get(workOrderId));
+        return WorkOrderResponse.from(workOrderViewService.view(workOrderManagementService.get(workOrderId)));
     }
 
     public record UpdateSiteLocationRequest(
@@ -156,10 +162,16 @@ public class WorkOrderController {
 
     public record WorkOrderResponse(
             UUID id,
+            String number,
             UUID maintenanceRequestId,
             UUID assignedTo,
+            String assignedToName,
             UUID organizationUnitId,
             String status,
+            String issueType,
+            String connectionNumber,
+            String deviceSerial,
+            String connectionAddress,
             Instant scheduledAt,
             Instant completedAt,
             String notes,
@@ -170,22 +182,28 @@ public class WorkOrderController {
             Instant createdAt,
             Instant updatedAt) {
 
-        static WorkOrderResponse from(WorkOrderEntity entity) {
+        static WorkOrderResponse from(WorkOrderView view) {
             return new WorkOrderResponse(
-                    entity.getId(),
-                    entity.getMaintenanceRequestId(),
-                    entity.getAssignedTo(),
-                    entity.getOrganizationUnitId(),
-                    entity.getStatus(),
-                    entity.getScheduledAt(),
-                    entity.getCompletedAt(),
-                    entity.getNotes(),
-                    entity.getSiteLatitude(),
-                    entity.getSiteLongitude(),
-                    entity.getSiteLocationSource(),
-                    entity.getSiteLocationAccuracyMeters(),
-                    entity.getCreatedAt(),
-                    entity.getUpdatedAt());
+                    view.id(),
+                    view.number(),
+                    view.maintenanceRequestId(),
+                    view.assignedTo(),
+                    view.assignedToName(),
+                    view.organizationUnitId(),
+                    view.status(),
+                    view.issueType(),
+                    view.connectionNumber(),
+                    view.deviceSerial(),
+                    view.connectionAddress(),
+                    view.scheduledAt(),
+                    view.completedAt(),
+                    view.notes(),
+                    view.siteLatitude(),
+                    view.siteLongitude(),
+                    view.siteLocationSource(),
+                    view.siteLocationAccuracyMeters(),
+                    view.createdAt(),
+                    view.updatedAt());
         }
     }
 
@@ -206,7 +224,7 @@ public class WorkOrderController {
     public record PagedWorkOrdersResponse(
             java.util.List<WorkOrderResponse> content, int page, int size, long totalElements, int totalPages) {
 
-        static PagedWorkOrdersResponse from(Page<WorkOrderEntity> page) {
+        static PagedWorkOrdersResponse from(Page<WorkOrderView> page) {
             return new PagedWorkOrdersResponse(
                     page.getContent().stream().map(WorkOrderResponse::from).toList(),
                     page.getNumber(),

@@ -139,31 +139,37 @@ function RoleAdministration({ tenantId }: { tenantId: string }) {
     enabled: canReadUnits && ((assignOpen && unitScope) || Boolean(assignmentsQuery.data?.some((row) => row.organizationUnitId))),
     retry: false,
   });
+  const [resourceSearch, setResourceSearch] = useState("");
   const resourceCustomers = useQuery({
-    queryKey: ["customers", tenantId, "role-resource"],
-    queryFn: () => listCustomers(tenantId, 0, 50),
+    queryKey: ["customers", tenantId, "role-resource", resourceSearch],
+    queryFn: () => listCustomers(tenantId, 0, 50, resourceSearch),
     enabled: assignOpen && resourceScope && resourceType === "CUSTOMER" && can(Permission.customerRead),
   });
   const resourceConnections = useQuery({
-    queryKey: ["connections", tenantId, "role-resource"],
-    queryFn: () => listConnections(tenantId, 0, 50),
+    queryKey: ["connections", tenantId, "role-resource", resourceSearch],
+    queryFn: () => listConnections(tenantId, 0, 50, { q: resourceSearch }),
     enabled: assignOpen && resourceScope && resourceType === "SERVICE_CONNECTION" && can(Permission.connectionRead),
   });
   const resourceDevices = useQuery({
-    queryKey: ["devices", tenantId, "role-resource"],
-    queryFn: () => listDevices(tenantId, 0, 50),
+    queryKey: ["devices", tenantId, "role-resource", resourceSearch],
+    queryFn: () => listDevices(tenantId, 0, 50, resourceSearch),
     enabled: assignOpen && resourceScope && resourceType === "DEVICE" && can(Permission.deviceRead),
   });
   const resourceInvoices = useQuery({
-    queryKey: ["finance", tenantId, "role-resource"],
-    queryFn: () => listInvoices(tenantId, { size: 50 }),
+    queryKey: ["finance", tenantId, "role-resource", resourceSearch],
+    queryFn: () => listInvoices(tenantId, { size: 50, q: resourceSearch }),
     enabled: assignOpen && resourceScope && resourceType === "INVOICE" && can(Permission.billingInvoiceRead),
   });
   const resourceWorkOrders = useQuery({
-    queryKey: ["maintenance", tenantId, "role-resource"],
-    queryFn: () => listWorkOrders(tenantId, 0, 50),
+    queryKey: ["maintenance", tenantId, "role-resource", resourceSearch],
+    queryFn: () => listWorkOrders(tenantId, 0, 50, resourceSearch),
     enabled: assignOpen && resourceScope && resourceType === "WORK_ORDER" && can(Permission.maintenanceWorkOrderRead),
   });
+  const resourceQuery = resourceType === "CUSTOMER" ? resourceCustomers
+    : resourceType === "SERVICE_CONNECTION" ? resourceConnections
+      : resourceType === "DEVICE" ? resourceDevices
+        : resourceType === "INVOICE" ? resourceInvoices
+          : resourceWorkOrders;
   const resourceOptions = resourceType === "CUSTOMER"
     ? (resourceCustomers.data?.content ?? []).map((item) => ({ value: item.id, label: `${item.customerNumber} — ${item.fullName}` }))
     : resourceType === "SERVICE_CONNECTION"
@@ -172,7 +178,7 @@ function RoleAdministration({ tenantId }: { tenantId: string }) {
         ? (resourceDevices.data?.content ?? []).map((item) => ({ value: item.id, label: item.serialNumber }))
         : resourceType === "INVOICE"
           ? (resourceInvoices.data?.content ?? []).map((item) => ({ value: item.id, label: item.invoiceNumber }))
-          : (resourceWorkOrders.data?.content ?? []).map((item) => ({ value: item.id, label: item.notes || item.status }));
+          : (resourceWorkOrders.data?.content ?? []).map((item) => ({ value: item.id, label: item.number || item.notes || item.status }));
 
   const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
   const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
@@ -421,6 +427,8 @@ function RoleAdministration({ tenantId }: { tenantId: string }) {
     assignRoleFields.push({
       name: "resourceId", label: "Resource", type: "searchable-select", colSpan: 2,
       placeholder: "Select a record", options: resourceOptions,
+      onSearch: setResourceSearch, loading: resourceQuery.isFetching, error: resourceQuery.error?.message,
+      emptyMessage: "No records match",
     });
   }
   assignRoleFields.push({ name: "validUntil", label: "Valid Until (optional)", type: "datetime", colSpan: 2 });
@@ -520,7 +528,7 @@ function RoleAdministration({ tenantId }: { tenantId: string }) {
             <label className="mb-4 block text-xs font-medium text-slate-700">
               Resource type
               <select className="control mt-1 w-full" value={resourceType}
-                onChange={(event) => setResourceType(event.target.value)}>
+                onChange={(event) => { setResourceType(event.target.value); setResourceSearch(""); }}>
                 <option value="CUSTOMER">Customer</option>
                 <option value="SERVICE_CONNECTION">Service connection</option>
                 <option value="DEVICE">Device</option>

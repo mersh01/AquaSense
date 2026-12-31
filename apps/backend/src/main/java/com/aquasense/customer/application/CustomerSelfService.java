@@ -32,7 +32,7 @@ public class CustomerSelfService implements CustomerSelfServiceApi {
     @Override
     @Transactional(readOnly = true)
     public Page<Connection> connections(UUID customerId, Pageable pageable) {
-        return connections.search(TenantContext.requireTenantId(), null, customerId, null, pageable)
+        return connections.search(TenantContext.requireTenantId(), null, customerId, null, null, pageable)
                 .map(c -> new Connection(
                         c.getId(), c.getConnectionNumber(), c.getStatus(), c.getServiceAddress(),
                         c.getServiceLatitude(), c.getServiceLongitude()));

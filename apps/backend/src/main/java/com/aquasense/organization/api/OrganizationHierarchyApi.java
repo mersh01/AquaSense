@@ -1,7 +1,9 @@
 package com.aquasense.organization.api;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public interface OrganizationHierarchyApi {
@@ -22,4 +24,6 @@ public interface OrganizationHierarchyApi {
     List<UUID> listDescendantUnitIds(UUID tenantId, UUID organizationUnitId);
 
     List<UUID> listAllUnitIdsInTenant(UUID tenantId);
+
+    Map<UUID, String> unitNames(UUID tenantId, Collection<UUID> organizationUnitIds);
 }

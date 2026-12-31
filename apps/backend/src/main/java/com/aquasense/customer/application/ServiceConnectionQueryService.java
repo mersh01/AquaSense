@@ -14,9 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class ServiceConnectionQueryService implements ServiceConnectionQueryApi {
@@ -48,7 +50,7 @@ public class ServiceConnectionQueryService implements ServiceConnectionQueryApi 
     @Transactional(readOnly = true)
     public Page<ServiceConnectionRef> listConnections(UUID tenantId, Pageable pageable, String status) {
         return connectionRepository
-                .search(tenantId, status, null, null, pageable)
+                .search(tenantId, status, null, null, null, pageable)
                 .map(e -> new ServiceConnectionRef(
                         e.getId(),
                         e.getCustomerId(),
@@ -61,7 +63,7 @@ public class ServiceConnectionQueryService implements ServiceConnectionQueryApi 
     @Transactional(readOnly = true)
     public List<CustomerConnectionRef> listConnectionsForCustomer(UUID tenantId, UUID customerId) {
         return connectionRepository
-                .search(tenantId, null, customerId, null, PageRequest.of(0, 200, Sort.by("createdAt").ascending()))
+                .search(tenantId, null, customerId, null, null, PageRequest.of(0, 200, Sort.by("createdAt").ascending()))
                 .getContent()
                 .stream()
                 .map(e -> new CustomerConnectionRef(
@@ -97,5 +99,15 @@ public class ServiceConnectionQueryService implements ServiceConnectionQueryApi 
         }
         return new HashSet<>(
                 connectionRepository.findCustomerIdsByTenantIdAndOrganizationUnitIdIn(tenantId, organizationUnitIds));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, String> connectionNumbers(UUID tenantId, Collection<UUID> connectionIds) {
+        if (connectionIds == null || connectionIds.isEmpty()) {
+            return Map.of();
+        }
+        return connectionRepository.findByTenantIdAndIdIn(tenantId, connectionIds).stream()
+                .collect(Collectors.toMap(ServiceConnectionEntity::getId, ServiceConnectionEntity::getConnectionNumber));
     }
 }

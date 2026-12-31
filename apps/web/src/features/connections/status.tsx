@@ -53,7 +53,7 @@ export function PendingChanges({ tenantId }: { tenantId: string }) {
         <h2 className="font-semibold">Pending connection status changes</h2>
         {pending.data.map((request) => (
           <div key={request.id} className="flex flex-wrap items-center gap-3 text-sm">
-            <Link href={`/admin/connections/${request.connectionId}`} className="text-sky-800 hover:underline">{request.connectionId}</Link>
+            <Link href={`/admin/connections/${request.connectionId}`} className="text-sky-800 hover:underline">{request.connectionNumber ?? request.connectionId}</Link>
             <span>{request.fromStatus} → {request.toStatus}</span>
             <span>{request.notes}</span>
             <button className="text-emerald-800 hover:underline" disabled={review.isPending}
@@ -64,7 +64,7 @@ export function PendingChanges({ tenantId }: { tenantId: string }) {
         ))}
       </section> : null}
       {decision && <ApprovalDialog open actionType={decision.action} title="Review connection status change"
-        description={`${decision.request.connectionId}: ${decision.request.fromStatus} → ${decision.request.toStatus}`}
+        description={`${decision.request.connectionNumber ?? decision.request.connectionId}: ${decision.request.fromStatus} → ${decision.request.toStatus}`}
         error={review.error?.message} busy={review.isPending} onCancel={() => setDecision(null)}
         onConfirm={(reason) => review.mutate({ ...decision, reason })} />}
     </>

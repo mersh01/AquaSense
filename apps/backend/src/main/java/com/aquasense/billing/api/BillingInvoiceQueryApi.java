@@ -6,7 +6,9 @@ import org.springframework.data.domain.Pageable;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,6 +19,8 @@ public interface BillingInvoiceQueryApi {
     Page<CustomerInvoiceSummary> listIssuedInvoicesForCustomer(UUID tenantId, UUID customerId, Pageable pageable);
 
     Optional<CustomerInvoiceDetail> findIssuedInvoiceForCustomer(UUID tenantId, UUID customerId, UUID invoiceId);
+
+    Map<UUID, String> invoiceNumbers(UUID tenantId, Collection<UUID> invoiceIds);
 
     record InvoiceLinkRef(
             UUID id,

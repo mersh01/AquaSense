@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -48,6 +49,9 @@ class RolePermissionIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private RoleRepository roleRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private UUID tenantId;
     private UUID userId;
@@ -86,6 +90,30 @@ class RolePermissionIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk());
         assertThat(authorizationApi.resolvePermissionCodes(userId, tenantId)).contains("organization.read");
         assertThat(authorizationApi.resolvePermissionCodes(userId, tenantId)).doesNotContain("organization.manage");
+    }
+
+    @Test
+    @WithMockUser(username = SUBJECT)
+    void expiredRoleAssignmentsDoNotGrantPermissions() throws Exception {
+        assertThat(authorizationApi.resolvePermissionCodes(userId, tenantId)).contains("organization.read");
+
+        jdbcTemplate.update(
+                """
+                UPDATE user_roles
+                SET valid_from = now() - interval '2 days', valid_until = now() - interval '1 minute'
+                WHERE tenant_id = ? AND user_id = ?
+                """,
+                tenantId,
+                userId);
+
+        assertThat(authorizationApi.resolvePermissionCodes(userId, tenantId)).doesNotContain("organization.read");
+        mockMvc.perform(get("/api/v1/users/me/permissions").header("X-Tenant-ID", tenantId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                "$.permissionCodes")
+                        .value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("organization.read"))));
+        mockMvc.perform(get("/api/v1/organization-levels").header("X-Tenant-ID", tenantId.toString()))
+                .andExpect(status().isForbidden());
     }
 
     @Test

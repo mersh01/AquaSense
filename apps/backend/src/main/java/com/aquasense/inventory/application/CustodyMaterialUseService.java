@@ -68,6 +68,30 @@ public class CustodyMaterialUseService {
     }
 
     @Transactional
+    public StockMovementEntity issueQuantityFromCustodyOnBehalf(
+            UUID holderUserId,
+            UUID inventoryItemId,
+            UUID custodyStockLocationId,
+            BigDecimal quantity,
+            UUID workOrderId,
+            String referenceNumber,
+            String notes) {
+        UUID tenantId = TenantContext.requireTenantId();
+        StockLocationEntity location = resolveCustodyLocation(tenantId, holderUserId, custodyStockLocationId);
+        InventoryItemEntity item = inventoryItemRepository
+                .findByTenantIdAndId(tenantId, inventoryItemId)
+                .orElseThrow(() -> new InventoryItemNotFoundException(inventoryItemId));
+        if (item.isTracksSerial()) {
+            throw new SerializedItemQuantityMovementException(inventoryItemId);
+        }
+        StockMovementEntity movement = stockMovementService.recordCustodyIssue(
+                inventoryItemId, location.getId(), quantity, workOrderId, referenceNumber, notes);
+        allocateUseToMaterialLines(tenantId, holderUserId, inventoryItemId, quantity);
+        recordUseEvent(tenantId, holderUserId, inventoryItemId, location.getId(), quantity, workOrderId, null);
+        return movement;
+    }
+
+    @Transactional
     public StockMovementEntity issueSerialFromCustody(
             UUID holderUserId,
             UUID unitInventoryItemId,

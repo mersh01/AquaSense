@@ -43,6 +43,7 @@ public class WorkOrderManagementService {
     private final TechnicianAssignmentService technicianAssignmentService;
     private final PreventiveMaintenanceScheduleService preventiveMaintenanceScheduleService;
     private final AuthorizationApi authorizationApi;
+    private final WorkOrderNumberAllocator workOrderNumberAllocator;
 
     public WorkOrderManagementService(
             WorkOrderRepository workOrderRepository,
@@ -54,7 +55,8 @@ public class WorkOrderManagementService {
             MaintenanceAccessContext maintenanceAccessContext,
             TechnicianAssignmentService technicianAssignmentService,
             @Lazy PreventiveMaintenanceScheduleService preventiveMaintenanceScheduleService,
-            AuthorizationApi authorizationApi) {
+            AuthorizationApi authorizationApi,
+            WorkOrderNumberAllocator workOrderNumberAllocator) {
         this.workOrderRepository = workOrderRepository;
         this.statusHistoryRepository = statusHistoryRepository;
         this.maintenanceRequestManagementService = maintenanceRequestManagementService;
@@ -65,11 +67,18 @@ public class WorkOrderManagementService {
         this.technicianAssignmentService = technicianAssignmentService;
         this.preventiveMaintenanceScheduleService = preventiveMaintenanceScheduleService;
         this.authorizationApi = authorizationApi;
+        this.workOrderNumberAllocator = workOrderNumberAllocator;
     }
 
     @Transactional(readOnly = true)
     public Page<WorkOrderEntity> search(
             String status, UUID assignedTo, UUID organizationUnitId, Pageable pageable) {
+        return search(status, assignedTo, organizationUnitId, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<WorkOrderEntity> search(
+            String status, UUID assignedTo, UUID organizationUnitId, String q, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
         if (organizationUnitId != null) {
             assertOrgReadable(tenantId, organizationUnitId);
@@ -86,10 +95,10 @@ public class WorkOrderManagementService {
             if (units.isEmpty()) {
                 return Page.empty(pageable);
             }
-            return workOrderRepository.assignedOrders(tenantId, userId, units, status, pageable)
+            return workOrderRepository.assignedOrdersMatching(tenantId, userId, units, status, q, pageable)
                     .map(WorkOrderRepository.Assignment::getWorkOrder);
         }
-        return workOrderRepository.search(tenantId, status, assignedTo, organizationUnitId, pageable);
+        return workOrderRepository.search(tenantId, status, assignedTo, organizationUnitId, q, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -140,6 +149,7 @@ public class WorkOrderManagementService {
         String initialStatus = assignedTo != null
                 ? WorkOrderEntity.STATUS_ASSIGNED
                 : WorkOrderEntity.STATUS_SCHEDULED;
+        Instant createdAt = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         WorkOrderEntity workOrder = new WorkOrderEntity();
         workOrder.setTenantId(tenantId);
         workOrder.setMaintenanceRequestId(maintenanceRequestId);
@@ -148,6 +158,8 @@ public class WorkOrderManagementService {
         workOrder.setScheduledAt(scheduledAt);
         workOrder.setNotes(notes);
         workOrder.setStatus(initialStatus);
+        workOrder.setCreatedAt(createdAt);
+        workOrder.setWorkOrderNumber(workOrderNumberAllocator.allocate(tenantId, createdAt));
         WorkOrderEntity saved = workOrderRepository.save(workOrder);
         recordStatusChange(saved, null, initialStatus, "Work order created");
         if (MaintenanceRequestEntity.STATUS_OPEN.equals(request.getStatus())) {

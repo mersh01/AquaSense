@@ -1,8 +1,8 @@
 "use client";
 
-import { DataTable, DateRangePicker, DetailDrawer, ErrorAlert, PageHeader } from "@/components/shared";
+import { DataTable, DateRangePicker, DetailDrawer, ErrorAlert, PageHeader, SearchableSelect } from "@/components/shared";
 import { TenantAccess } from "@/components/shared/tenant-access";
-import { exportAuditLogsCsv, listAuditLogs, type AuditLogEntry } from "@/lib/api/audit";
+import { exportAuditLogsCsv, listAuditFilterOptions, listAuditLogs, type AuditLogEntry } from "@/lib/api/audit";
 import { listTenantMembers } from "@/lib/api/roles";
 import { listStaffInvitations } from "@/lib/api/staff";
 import { getDevTenantId } from "@/lib/dev/tenant-session";
@@ -50,6 +50,18 @@ function AuditLogs({ tenantId }: { tenantId: string }) {
     queryFn: () => listStaffInvitations(tenantId),
     enabled: can(Permission.staffInvite),
   });
+  const filterOptions = useQuery({
+    queryKey: ["audit-logs", tenantId, "filter-options"],
+    queryFn: () => listAuditFilterOptions(tenantId),
+  });
+  const actionOptions = (filterOptions.data?.actions ?? []).map((action) => ({
+    value: action,
+    label: humanizeToken(action),
+  }));
+  const resourceOptions = (filterOptions.data?.resourceTypes ?? []).map((resourceType) => ({
+    value: resourceType,
+    label: humanizeToken(resourceType),
+  }));
   const memberLabels = new Map((members.data ?? []).map((member) => [
     member.id,
     [member.fullName, member.email].filter(Boolean).join(" · ") || "Staff member",
@@ -112,10 +124,30 @@ function AuditLogs({ tenantId }: { tenantId: string }) {
       } />
       <div className="panel flex flex-wrap items-end gap-3 text-sm">
         <label className="min-w-0 flex-1">Action
-          <input className="control mt-1 w-full min-w-36" value={filters.action} onChange={(e) => update({ action: e.target.value })} />
+          <SearchableSelect
+            id="audit-action"
+            options={actionOptions}
+            value={filters.action || null}
+            onChange={(value) => update({ action: value ?? "" })}
+            placeholder="All actions"
+            searchPlaceholder="Search actions"
+            loading={filterOptions.isFetching && actionOptions.length === 0}
+            error={filterOptions.isError ? filterOptions.error.message : null}
+            emptyMessage="No actions match"
+          />
         </label>
         <label className="min-w-0 flex-1">Resource type
-          <input className="control mt-1 w-full min-w-36" value={filters.resourceType} onChange={(e) => update({ resourceType: e.target.value })} />
+          <SearchableSelect
+            id="audit-resource-type"
+            options={resourceOptions}
+            value={filters.resourceType || null}
+            onChange={(value) => update({ resourceType: value ?? "" })}
+            placeholder="All resource types"
+            searchPlaceholder="Search resource types"
+            loading={filterOptions.isFetching && resourceOptions.length === 0}
+            error={filterOptions.isError ? filterOptions.error.message : null}
+            emptyMessage="No resource types match"
+          />
         </label>
         <div className="min-w-0 space-y-1">
           <p>Date range (UTC)</p>

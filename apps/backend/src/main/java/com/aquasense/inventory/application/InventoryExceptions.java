@@ -170,6 +170,13 @@ class InvalidMaterialRequestLineException extends RuntimeException {
     }
 }
 
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+class InvalidMaterialRequestWorkOrderException extends RuntimeException {
+    InvalidMaterialRequestWorkOrderException(String message) {
+        super(message);
+    }
+}
+
 @ResponseStatus(HttpStatus.CONFLICT)
 class MaterialRequestSeparationOfDutiesException extends RuntimeException {
     MaterialRequestSeparationOfDutiesException(String message) {

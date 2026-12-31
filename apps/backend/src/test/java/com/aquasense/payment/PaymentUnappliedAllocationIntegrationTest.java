@@ -255,6 +255,8 @@ class PaymentUnappliedAllocationIntegrationTest extends PostgresIntegrationTest 
         var body = objectMapper.readTree(detail.getResponse().getContentAsString());
         assertThat(body.get("unappliedAmount").decimalValue()).isEqualByComparingTo("0");
         assertThat(body.get("allocations")).hasSize(2);
+        assertThat(body.get("allocations").get(0).get("invoiceNumber").asText()).startsWith("INV-");
+        assertThat(body.get("allocations").get(1).get("invoiceNumber").asText()).startsWith("INV-");
     }
 
     private UUID issueInvoice(UUID connectionId) throws Exception {

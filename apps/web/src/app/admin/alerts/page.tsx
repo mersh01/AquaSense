@@ -8,6 +8,7 @@ import {
   DynamicForm,
   ErrorAlert,
   PageHeader,
+  SearchableSelect,
   StatisticsCard,
   StatusBadge,
   type DynamicFieldConfig,
@@ -25,6 +26,8 @@ import {
   type OperationalAlert,
 } from "@/lib/api/alerts";
 import { TenantAccess } from "@/components/shared/tenant-access";
+import { listConnections } from "@/lib/api/connections";
+import { listDevices } from "@/lib/api/devices";
 import { listTenantMembers } from "@/lib/api/roles";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
@@ -40,9 +43,30 @@ const raiseAlertSchema = z.object({
   alertType: z.enum(["POTENTIAL_LEAK", "HIGH_CONSUMPTION", "DEVICE_OFFLINE", "LOW_STOCK", "OPERATIONAL"]),
   severity: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
   title: z.string().trim().min(2, "Title is required").max(200),
-  dedupeKey: z.string().max(150).optional(),
   description: z.string().max(1000).optional(),
 });
+
+function generatedDedupeKey(alertType: string, title: string) {
+  const slug = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `${alertType.toLowerCase()}:${slug || "alert"}`.slice(0, 150);
+}
+
+const ALERT_TYPE_LABELS: Record<string, string> = {
+  POTENTIAL_LEAK: "Potential leak",
+  HIGH_CONSUMPTION: "High consumption",
+  DEVICE_OFFLINE: "Device offline",
+  LOW_STOCK: "Low stock",
+  OPERATIONAL: "Operational",
+};
+const SEVERITY_LABELS: Record<string, string> = {
+  LOW: "Low", MEDIUM: "Medium", HIGH: "High", CRITICAL: "Critical",
+};
+const STATUS_LABELS: Record<string, string> = {
+  OPEN: "Open", ACKNOWLEDGED: "Acknowledged", ESCALATED: "Escalated", RESOLVED: "Resolved",
+};
+function alertTypeLabel(value: string) { return ALERT_TYPE_LABELS[value] ?? value; }
+function severityLabel(value: string) { return SEVERITY_LABELS[value] ?? value; }
+function alertStatusLabel(value: string) { return STATUS_LABELS[value] ?? value; }
 
 export default function AlertsAdminPage() {
   const params = useSearchParams();
@@ -62,6 +86,13 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
   const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [severityFilter, setSeverityFilter] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [deviceSearch, setDeviceSearch] = useState("");
+  const [connectionSearch, setConnectionSearch] = useState("");
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+  const [deviceOption, setDeviceOption] = useState<{ value: string; label: string } | null>(null);
+  const [connectionId, setConnectionId] = useState<string | null>(null);
+  const [connectionOption, setConnectionOption] = useState<{ value: string; label: string } | null>(null);
+  const [escalateTarget, setEscalateTarget] = useState<OperationalAlert | null>(null);
   const [resolveTarget, setResolveTarget] = useState<OperationalAlert | null>(null);
   const [assignTarget, setAssignTarget] = useState<OperationalAlert | null>(null);
   const [historyDrawer, setHistoryDrawer] = useState<{
@@ -72,6 +103,8 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
 
   const canCreate = can(Permission.alertCreate);
   const canManage = can(Permission.alertManage);
+  const canReadDevices = can(Permission.deviceRead);
+  const canReadConnections = can(Permission.connectionRead);
 
   const alertsQuery = useQuery({
     queryKey: ["alerts", tenantId, statusFilter, severityFilter, page],
@@ -84,6 +117,16 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
     queryKey: ["tenant-members", tenantId],
     queryFn: () => listTenantMembers(tenantId),
     enabled: canManage,
+  });
+  const devices = useQuery({
+    queryKey: ["alert-devices", tenantId, deviceSearch],
+    queryFn: () => listDevices(tenantId, 0, 50, deviceSearch),
+    enabled: createOpen && canReadDevices,
+  });
+  const connections = useQuery({
+    queryKey: ["alert-connections", tenantId, connectionSearch],
+    queryFn: () => listConnections(tenantId, 0, 50, { q: connectionSearch }),
+    enabled: createOpen && canReadConnections,
   });
 
   async function refreshAlerts() {
@@ -99,11 +142,17 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
         alertType: values.alertType,
         severity: values.severity,
         title: values.title,
-        dedupeKey: values.dedupeKey?.trim() || undefined,
+        dedupeKey: generatedDedupeKey(values.alertType, values.title),
         description: values.description?.trim() || undefined,
+        deviceId: deviceId ?? undefined,
+        serviceConnectionId: connectionId ?? undefined,
       }),
     onSuccess: async () => {
       setCreateOpen(false);
+      setDeviceId(null);
+      setConnectionId(null);
+      setDeviceOption(null);
+      setConnectionOption(null);
       await refreshAlerts();
     },
   });
@@ -116,7 +165,10 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
 
   const escalateMutation = useMutation({
     mutationFn: (id: string) => escalateAlert(tenantId, id, "Escalated by operator"),
-    onSuccess: refreshAlerts,
+    onSuccess: async () => {
+      setEscalateTarget(null);
+      await refreshAlerts();
+    },
     onError: () => setError("Could not escalate the alert."),
   });
 
@@ -154,8 +206,10 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-slate-900">{row.original.title}</p>
-          <p className="font-mono text-[11px] text-slate-500">
-            {row.original.alertType} · ×{row.original.occurrenceCount}
+          <p className="text-[11px] text-slate-500">
+            {alertTypeLabel(row.original.alertType)}
+            {row.original.sourceLabel ? ` · ${row.original.sourceLabel}` : ""}
+            {` · ×${row.original.occurrenceCount}`}
           </p>
         </div>
       ),
@@ -163,12 +217,12 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
     {
       accessorKey: "severity",
       header: "Severity",
-      cell: ({ row }) => <StatusBadge status={row.original.severity} />,
+      cell: ({ row }) => <StatusBadge status={severityLabel(row.original.severity)} />,
     },
     {
       accessorKey: "status",
       header: "Status",
-      cell: ({ row }) => <StatusBadge status={row.original.status} />,
+      cell: ({ row }) => <StatusBadge status={alertStatusLabel(row.original.status)} />,
     },
     {
       accessorKey: "lastOccurredAt",
@@ -214,7 +268,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
                 {alert.status !== "ESCALATED" ? (
                   <button
                     type="button"
-                    onClick={() => escalateMutation.mutate(alert.id)}
+                    onClick={() => setEscalateTarget(alert)}
                     disabled={ackMutation.isPending || escalateMutation.isPending}
                     className="text-rose-700 hover:underline"
                   >
@@ -254,20 +308,13 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
       label: "Severity",
       type: "select",
       options: [
-        { value: "LOW", label: "LOW" },
-        { value: "MEDIUM", label: "MEDIUM" },
-        { value: "HIGH", label: "HIGH" },
-        { value: "CRITICAL", label: "CRITICAL" },
+        { value: "LOW", label: "Low" },
+        { value: "MEDIUM", label: "Medium" },
+        { value: "HIGH", label: "High" },
+        { value: "CRITICAL", label: "Critical" },
       ],
     },
     { name: "title", label: "Title", type: "text", colSpan: 2, placeholder: "Brief summary" },
-    {
-      name: "dedupeKey",
-      label: "Dedupe Key (optional)",
-      type: "text",
-      colSpan: 2,
-      placeholder: "e.g. leak:device-uuid",
-    },
     { name: "description", label: "Description", type: "textarea", colSpan: 2 },
   ];
 
@@ -283,7 +330,6 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
     <div className="space-y-6">
       <PageHeader
         title="Operational Alerts"
-        description="Review telemetry, leak and operational alerts, then track how each was handled."
         actions={canCreate && (
           <button
             type="button"
@@ -334,10 +380,10 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
                   className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                 >
                   <option value="">All statuses</option>
-                  <option value="OPEN">OPEN</option>
-                  <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
-                  <option value="ESCALATED">ESCALATED</option>
-                  <option value="RESOLVED">RESOLVED</option>
+                  <option value="OPEN">Open</option>
+                  <option value="ACKNOWLEDGED">Acknowledged</option>
+                  <option value="ESCALATED">Escalated</option>
+                  <option value="RESOLVED">Resolved</option>
                 </select>
                 <select
                   value={severityFilter}
@@ -346,10 +392,10 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
                   className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                 >
                   <option value="">All severities</option>
-                  <option value="CRITICAL">CRITICAL</option>
-                  <option value="HIGH">HIGH</option>
-                  <option value="MEDIUM">MEDIUM</option>
-                  <option value="LOW">LOW</option>
+                  <option value="CRITICAL">Critical</option>
+                  <option value="HIGH">High</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="LOW">Low</option>
                 </select>
               </>
             }
@@ -360,6 +406,38 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
         title="Raise Operational Alert"
         onClose={() => setCreateOpen(false)}
       >
+        <div className="mb-4 space-y-3">
+          {canReadDevices && (
+            <SearchableSelect value={deviceId} disabled={raiseMutation.isPending || Boolean(connectionId)}
+              placeholder="Device (optional)" searchPlaceholder="Search devices"
+              onSearch={setDeviceSearch} loading={devices.isFetching} error={devices.error?.message}
+              selectedOption={deviceOption} emptyMessage="No devices match"
+              onChange={(id) => {
+                setDeviceId(id);
+                setDeviceOption(id ? (devices.data?.content ?? [])
+                  .filter((device) => device.id === id)
+                  .map((device) => ({ value: device.id, label: device.serialNumber }))[0] ?? deviceOption : null);
+                if (id) { setConnectionId(null); setConnectionOption(null); }
+              }}
+              options={(devices.data?.content ?? []).map((device) => ({ value: device.id, label: device.serialNumber }))} />
+          )}
+          {canReadConnections && (
+            <SearchableSelect value={connectionId} disabled={raiseMutation.isPending || Boolean(deviceId)}
+              placeholder="Connection (optional)" searchPlaceholder="Search connections"
+              onSearch={setConnectionSearch} loading={connections.isFetching} error={connections.error?.message}
+              selectedOption={connectionOption} emptyMessage="No connections match"
+              onChange={(id) => {
+                setConnectionId(id);
+                setConnectionOption(id ? (connections.data?.content ?? [])
+                  .filter((connection) => connection.id === id)
+                  .map((connection) => ({ value: connection.id, label: connection.connectionNumber }))[0] ?? connectionOption : null);
+                if (id) { setDeviceId(null); setDeviceOption(null); }
+              }}
+              options={(connections.data?.content ?? []).map((connection) => ({
+                value: connection.id, label: connection.connectionNumber, description: connection.serviceAddress ?? undefined,
+              }))} />
+          )}
+        </div>
         <DynamicForm
           schema={raiseAlertSchema}
           fields={raiseFields}
@@ -376,7 +454,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
       <DetailDrawer
         open={Boolean(historyDrawer)}
         title={historyDrawer ? historyDrawer.alert.title : "Alert History"}
-        subtitle={historyDrawer?.alert.alertType}
+        subtitle={historyDrawer ? alertTypeLabel(historyDrawer.alert.alertType) : undefined}
         onClose={() => setHistoryDrawer(null)}
       >
         <AuditTimeline events={timelineEvents} />
@@ -395,7 +473,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
             fields={[{
               name: "assignedToUserId", label: "Staff member", type: "select", colSpan: 2,
               options: members.data.map((member) => ({
-                value: member.id, label: member.fullName || member.email || member.id,
+                value: member.id, label: member.fullName || member.email || "Staff member",
               })),
             }]}
             busy={assignMutation.isPending}
@@ -407,6 +485,18 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
           />
         ) : members.isSuccess ? <p className="text-sm text-slate-600">No tenant members available.</p> : null}
       </DetailDrawer>
+
+      <ConfirmationDialog
+        open={canManage && Boolean(escalateTarget)}
+        title="Escalate alert?"
+        description={escalateTarget?.title ?? ""}
+        confirmLabel="Escalate"
+        destructive
+        busy={escalateMutation.isPending}
+        error={escalateMutation.error?.message}
+        onCancel={() => { escalateMutation.reset(); setEscalateTarget(null); }}
+        onConfirm={() => { if (escalateTarget) escalateMutation.mutate(escalateTarget.id); }}
+      />
 
       <ConfirmationDialog
         key={resolveTarget?.id}

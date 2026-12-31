@@ -1,7 +1,12 @@
 import { DataTable, ErrorAlert, LoadingState } from "@/components/shared";
-import { listCustomerMaterials, listInventoryItems } from "@/lib/api/inventory";
+import { listCustomerMaterials } from "@/lib/api/inventory";
 import { formatDateTime } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
+
+function itemLabel(itemCode?: string | null, itemName?: string | null, inventoryItemId?: string) {
+  if (itemCode && itemName) return `${itemCode} · ${itemName}`;
+  return itemCode ?? itemName ?? inventoryItemId ?? "—";
+}
 
 export function ConnectionRegisteredMaterials({
   tenantId,
@@ -14,15 +19,6 @@ export function ConnectionRegisteredMaterials({
     queryKey: ["inventory", tenantId, "customer-materials", connectionId],
     queryFn: () => listCustomerMaterials(tenantId, 0, 50, { serviceConnectionId: connectionId }),
   });
-  const items = useQuery({
-    queryKey: ["inventory-labels", tenantId, "items"],
-    queryFn: async () => {
-      const page = await listInventoryItems(tenantId, 0, 100);
-      return new Map(page.content.map((item) => [item.id, `${item.itemCode} · ${item.name}`]));
-    },
-    enabled: Boolean(materials.data?.content.length),
-  });
-  const label = (id: string) => items.data?.get(id) ?? id;
   return (
     <section className="panel space-y-3">
       <h2 className="font-semibold">Registered materials</h2>
@@ -47,14 +43,14 @@ export function ConnectionRegisteredMaterials({
             {
               accessorKey: "inventoryItemId",
               header: "Item",
-              cell: ({ row }) => label(row.original.inventoryItemId),
+              cell: ({ row }) => itemLabel(row.original.itemCode, row.original.itemName, row.original.inventoryItemId),
             },
             { accessorKey: "quantity", header: "Qty" },
             { accessorKey: "registrationSource", header: "Source" },
             {
               accessorKey: "serialUnitId",
               header: "Serial",
-              cell: ({ row }) => row.original.serialUnitId ?? "—",
+              cell: ({ row }) => row.original.serialNumber ?? row.original.serialUnitId ?? "—",
             },
           ]}
           pageSize={50}

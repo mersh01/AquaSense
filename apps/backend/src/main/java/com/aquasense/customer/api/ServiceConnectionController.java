@@ -4,6 +4,8 @@ import com.aquasense.customer.application.ServiceConnectionAssignmentService;
 import com.aquasense.customer.application.ServiceConnectionManagementService;
 import com.aquasense.customer.application.ServiceConnectionSiteLocationService;
 import com.aquasense.customer.application.ServiceConnectionUpdateResult;
+import com.aquasense.organization.api.OrganizationHierarchyApi;
+import com.aquasense.shared.tenant.TenantContext;
 import com.aquasense.customer.infrastructure.ServiceConnectionEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionOrganizationAssignmentHistoryEntity;
 import com.aquasense.customer.infrastructure.ServiceConnectionServiceAreaAssignmentHistoryEntity;
@@ -31,6 +33,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @RestController
@@ -42,14 +47,23 @@ public class ServiceConnectionController {
     private final ServiceConnectionManagementService connectionManagementService;
     private final ServiceConnectionSiteLocationService serviceConnectionSiteLocationService;
     private final ServiceConnectionAssignmentService assignmentService;
+    private final ServiceConnectionQueryApi serviceConnectionQueryApi;
+    private final OrganizationHierarchyApi organizationHierarchyApi;
+    private final ServiceBoundaryQueryApi serviceBoundaryQueryApi;
 
     public ServiceConnectionController(
             ServiceConnectionManagementService connectionManagementService,
             ServiceConnectionSiteLocationService serviceConnectionSiteLocationService,
-            ServiceConnectionAssignmentService assignmentService) {
+            ServiceConnectionAssignmentService assignmentService,
+            ServiceConnectionQueryApi serviceConnectionQueryApi,
+            OrganizationHierarchyApi organizationHierarchyApi,
+            ServiceBoundaryQueryApi serviceBoundaryQueryApi) {
         this.connectionManagementService = connectionManagementService;
         this.serviceConnectionSiteLocationService = serviceConnectionSiteLocationService;
         this.assignmentService = assignmentService;
+        this.serviceConnectionQueryApi = serviceConnectionQueryApi;
+        this.organizationHierarchyApi = organizationHierarchyApi;
+        this.serviceBoundaryQueryApi = serviceBoundaryQueryApi;
     }
 
     @GetMapping
@@ -59,12 +73,14 @@ public class ServiceConnectionController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) UUID customerId,
-            @RequestParam(required = false) UUID organizationUnitId) {
+            @RequestParam(required = false) UUID organizationUnitId,
+            @RequestParam(required = false) String q) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<ServiceConnectionEntity> result = connectionManagementService.list(
                 status,
                 customerId,
                 organizationUnitId,
+                q,
                 PageRequest.of(page, safeSize, Sort.by("connectionNumber").ascending()));
         return PagedServiceConnectionResponse.from(result);
     }
@@ -99,31 +115,30 @@ public class ServiceConnectionController {
             @PathVariable UUID connectionId, @Valid @RequestBody UpdateServiceConnectionRequest request) {
         ServiceConnectionUpdateResult result = connectionManagementService.update(
                 connectionId, request.status(), request.serviceAddress(), request.notes());
-        return UpdateServiceConnectionResponse.from(result);
+        StatusChangeRequestResponse pending = result.pendingStatusChangeRequest() == null
+                ? null
+                : labeledStatusRequests(List.of(result.pendingStatusChangeRequest())).getFirst();
+        return new UpdateServiceConnectionResponse(ServiceConnectionResponse.from(result.connection()), pending);
     }
 
     @GetMapping("/status-change-requests")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.status.approve')")
     java.util.List<StatusChangeRequestResponse> listPendingStatusChangeRequests() {
-        return connectionManagementService.listPendingStatusChangeRequests().stream()
-                .map(StatusChangeRequestResponse::from)
-                .toList();
+        return labeledStatusRequests(connectionManagementService.listPendingStatusChangeRequests());
     }
 
     @GetMapping("/{connectionId}/status-change-requests")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.read')")
     java.util.List<StatusChangeRequestResponse> listStatusChangeRequests(@PathVariable UUID connectionId) {
-        return connectionManagementService.statusChangeRequests(connectionId).stream()
-                .map(StatusChangeRequestResponse::from)
-                .toList();
+        return labeledStatusRequests(connectionManagementService.statusChangeRequests(connectionId));
     }
 
     @PostMapping("/{connectionId}/status-change-requests/{requestId}/approve")
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.status.approve')")
     StatusChangeRequestResponse approveStatusChangeRequest(
             @PathVariable UUID connectionId, @PathVariable UUID requestId) {
-        return StatusChangeRequestResponse.from(
-                connectionManagementService.approveStatusChangeRequest(connectionId, requestId));
+        return labeledStatusRequests(List.of(
+                connectionManagementService.approveStatusChangeRequest(connectionId, requestId))).getFirst();
     }
 
     @PostMapping("/{connectionId}/status-change-requests/{requestId}/reject")
@@ -132,23 +147,15 @@ public class ServiceConnectionController {
             @PathVariable UUID connectionId,
             @PathVariable UUID requestId,
             @Valid @RequestBody RejectStatusChangeRequest request) {
-        return StatusChangeRequestResponse.from(connectionManagementService.rejectStatusChangeRequest(
-                connectionId, requestId, request.reason()));
+        return labeledStatusRequests(List.of(connectionManagementService.rejectStatusChangeRequest(
+                connectionId, requestId, request.reason()))).getFirst();
     }
 
     public record RejectStatusChangeRequest(@NotBlank @Size(max = 500) String reason) {}
 
     public record UpdateServiceConnectionResponse(
             ServiceConnectionResponse connection,
-            StatusChangeRequestResponse pendingStatusChangeRequest) {
-        static UpdateServiceConnectionResponse from(ServiceConnectionUpdateResult result) {
-            return new UpdateServiceConnectionResponse(
-                    ServiceConnectionResponse.from(result.connection()),
-                    result.pendingStatusChangeRequest() != null
-                            ? StatusChangeRequestResponse.from(result.pendingStatusChangeRequest())
-                            : null);
-        }
-    }
+            StatusChangeRequestResponse pendingStatusChangeRequest) {}
 
     public record StatusChangeRequestResponse(
             UUID id,
@@ -159,8 +166,9 @@ public class ServiceConnectionController {
             String notes,
             java.time.Instant requestedAt,
             java.time.Instant decidedAt,
-            String decisionReason) {
-        static StatusChangeRequestResponse from(ServiceConnectionStatusChangeRequestEntity entity) {
+            String decisionReason,
+            String connectionNumber) {
+        static StatusChangeRequestResponse from(ServiceConnectionStatusChangeRequestEntity entity, String connectionNumber) {
             return new StatusChangeRequestResponse(
                     entity.getId(),
                     entity.getConnectionId(),
@@ -170,8 +178,19 @@ public class ServiceConnectionController {
                     entity.getNotes(),
                     entity.getRequestedAt(),
                     entity.getDecidedAt(),
-                    entity.getDecisionReason());
+                    entity.getDecisionReason(),
+                    connectionNumber);
         }
+    }
+
+    private List<StatusChangeRequestResponse> labeledStatusRequests(
+            List<ServiceConnectionStatusChangeRequestEntity> requests) {
+        Map<UUID, String> numbers = serviceConnectionQueryApi.connectionNumbers(
+                TenantContext.requireTenantId(),
+                requests.stream().map(ServiceConnectionStatusChangeRequestEntity::getConnectionId).toList());
+        return requests.stream()
+                .map(entity -> StatusChangeRequestResponse.from(entity, numbers.get(entity.getConnectionId())))
+                .toList();
     }
 
     @PatchMapping("/{connectionId}/service-location")
@@ -205,8 +224,12 @@ public class ServiceConnectionController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.read')")
     java.util.List<OrganizationAssignmentHistoryResponse> organizationAssignmentHistory(
             @PathVariable UUID connectionId) {
-        return assignmentService.listOrganizationAssignmentHistory(connectionId).stream()
-                .map(OrganizationAssignmentHistoryResponse::from)
+        var history = assignmentService.listOrganizationAssignmentHistory(connectionId);
+        Map<UUID, String> names = organizationHierarchyApi.unitNames(
+                TenantContext.requireTenantId(),
+                history.stream().map(ServiceConnectionOrganizationAssignmentHistoryEntity::getOrganizationUnitId).toList());
+        return history.stream()
+                .map(entity -> OrganizationAssignmentHistoryResponse.from(entity, names.get(entity.getOrganizationUnitId())))
                 .toList();
     }
 
@@ -214,8 +237,16 @@ public class ServiceConnectionController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission('connection.read')")
     java.util.List<ServiceAreaAssignmentHistoryResponse> serviceAreaAssignmentHistory(
             @PathVariable UUID connectionId) {
-        return assignmentService.listServiceAreaAssignmentHistory(connectionId).stream()
-                .map(ServiceAreaAssignmentHistoryResponse::from)
+        var history = assignmentService.listServiceAreaAssignmentHistory(connectionId);
+        Map<UUID, String> names = serviceBoundaryQueryApi.boundaryNames(
+                TenantContext.requireTenantId(),
+                history.stream()
+                        .map(ServiceConnectionServiceAreaAssignmentHistoryEntity::getServiceBoundaryId)
+                        .filter(Objects::nonNull)
+                        .toList());
+        return history.stream()
+                .map(entity -> ServiceAreaAssignmentHistoryResponse.from(
+                        entity, entity.getServiceBoundaryId() == null ? null : names.get(entity.getServiceBoundaryId())))
                 .toList();
     }
 
@@ -258,16 +289,18 @@ public class ServiceConnectionController {
             Instant effectiveFrom,
             Instant effectiveUntil,
             String assignmentReason,
-            UUID assignedByUserId) {
+            UUID assignedByUserId,
+            String organizationUnitName) {
         static OrganizationAssignmentHistoryResponse from(
-                ServiceConnectionOrganizationAssignmentHistoryEntity entity) {
+                ServiceConnectionOrganizationAssignmentHistoryEntity entity, String organizationUnitName) {
             return new OrganizationAssignmentHistoryResponse(
                     entity.getId(),
                     entity.getOrganizationUnitId(),
                     entity.getEffectiveFrom(),
                     entity.getEffectiveUntil(),
                     entity.getAssignmentReason(),
-                    entity.getAssignedByUserId());
+                    entity.getAssignedByUserId(),
+                    organizationUnitName);
         }
     }
 
@@ -277,15 +310,18 @@ public class ServiceConnectionController {
             Instant effectiveFrom,
             Instant effectiveUntil,
             String assignmentReason,
-            UUID assignedByUserId) {
-        static ServiceAreaAssignmentHistoryResponse from(ServiceConnectionServiceAreaAssignmentHistoryEntity entity) {
+            UUID assignedByUserId,
+            String serviceBoundaryName) {
+        static ServiceAreaAssignmentHistoryResponse from(
+                ServiceConnectionServiceAreaAssignmentHistoryEntity entity, String serviceBoundaryName) {
             return new ServiceAreaAssignmentHistoryResponse(
                     entity.getId(),
                     entity.getServiceBoundaryId(),
                     entity.getEffectiveFrom(),
                     entity.getEffectiveUntil(),
                     entity.getAssignmentReason(),
-                    entity.getAssignedByUserId());
+                    entity.getAssignedByUserId(),
+                    serviceBoundaryName);
         }
     }
 

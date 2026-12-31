@@ -122,8 +122,10 @@ class ServiceConnectionAssignmentIntegrationTest extends PostgresIntegrationTest
                         .getContentAsString());
         assertThat(history).hasSize(2);
         assertThat(history.get(0).get("organizationUnitId").asText()).isEqualTo(northOrgUnitId.toString());
+        assertThat(history.get(0).get("organizationUnitName").asText()).isEqualTo("North");
         assertThat(history.get(0).get("effectiveUntil").asText()).isEqualTo("2027-01-01T00:00:00Z");
         assertThat(history.get(1).get("organizationUnitId").asText()).isEqualTo(southOrgUnitId.toString());
+        assertThat(history.get(1).get("organizationUnitName").asText()).isEqualTo("South");
 
         Instant snapshotBeforeTransfer =
                 Instant.parse(history.get(0).get("effectiveFrom").asText()).plusSeconds(60);
@@ -219,6 +221,26 @@ class ServiceConnectionAssignmentIntegrationTest extends PostgresIntegrationTest
                         .getResponse()
                         .getContentAsString());
         assertThat(snapshot.get("serviceBoundaryId").asText()).isEqualTo(boundaryId.toString());
+
+        JsonNode areaHistory = objectMapper.readTree(mockMvc.perform(
+                                get("/api/v1/service-connections/{id}/service-area-assignment-history", connectionId)
+                                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString());
+        assertThat(areaHistory.get(areaHistory.size() - 1).get("serviceBoundaryName").asText())
+                .isEqualTo("North polygon");
+
+        JsonNode boundary = objectMapper.readTree(mockMvc.perform(get("/api/v1/gis/service-boundaries/{id}", boundaryId)
+                        .with(TenantTestAuthentication.memberOfTenant(tenantId))
+                        .with(TenantTestAuthentication.withTenantHeader(tenantId)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        assertThat(boundary.get("organizationUnitName").asText()).isEqualTo("North");
     }
 
     private UUID createOrgUnit(String code, String name) throws Exception {

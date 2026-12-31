@@ -88,13 +88,13 @@ public class BillingBulkInvoiceIssueService {
             if (invoicedConnections.contains(connectionId)) {
                 skippedCount++;
                 results.add(new BulkIssueConnectionResult(
-                        connectionId, RESULT_SKIPPED, REASON_ALREADY_INVOICED, null, null));
+                        connectionId, RESULT_SKIPPED, REASON_ALREADY_INVOICED, null, null, null));
                 continue;
             }
             if (deviceQueryApi.findActiveDeviceForServiceConnection(tenantId, connectionId).isEmpty()) {
                 skippedCount++;
                 results.add(new BulkIssueConnectionResult(
-                        connectionId, RESULT_SKIPPED, REASON_NO_ACTIVE_METER, null, null));
+                        connectionId, RESULT_SKIPPED, REASON_NO_ACTIVE_METER, null, null, null));
                 continue;
             }
             try {
@@ -104,7 +104,7 @@ public class BillingBulkInvoiceIssueService {
                 if (issued == null) {
                     failedCount++;
                     results.add(new BulkIssueConnectionResult(
-                            connectionId, RESULT_FAILED, "TRANSACTION_ABORTED", null, null));
+                            connectionId, RESULT_FAILED, "TRANSACTION_ABORTED", null, null, null));
                     continue;
                 }
                 issuedCount++;
@@ -114,18 +114,29 @@ public class BillingBulkInvoiceIssueService {
                         RESULT_ISSUED,
                         null,
                         issued.invoice().getId(),
-                        issued.invoice().getInvoiceNumber()));
+                        issued.invoice().getInvoiceNumber(),
+                        null));
             } catch (DuplicateInvoiceForPeriodException ex) {
                 skippedCount++;
                 invoicedConnections.add(connectionId);
                 results.add(new BulkIssueConnectionResult(
-                        connectionId, RESULT_SKIPPED, REASON_ALREADY_INVOICED, null, null));
+                        connectionId, RESULT_SKIPPED, REASON_ALREADY_INVOICED, null, null, null));
             } catch (RuntimeException ex) {
                 failedCount++;
                 results.add(new BulkIssueConnectionResult(
-                        connectionId, RESULT_FAILED, ex.getClass().getSimpleName(), null, null));
+                        connectionId, RESULT_FAILED, ex.getClass().getSimpleName(), null, null, null));
             }
         }
+
+        var numbers = serviceConnectionQueryApi.connectionNumbers(
+                tenantId, results.stream().map(BulkIssueConnectionResult::serviceConnectionId).toList());
+        results.replaceAll(row -> new BulkIssueConnectionResult(
+                row.serviceConnectionId(),
+                row.status(),
+                row.reason(),
+                row.invoiceId(),
+                row.invoiceNumber(),
+                numbers.get(row.serviceConnectionId())));
 
         return new BulkIssueReport(
                 billingPeriodId,
@@ -146,7 +157,8 @@ public class BillingBulkInvoiceIssueService {
             String status,
             String reason,
             UUID invoiceId,
-            String invoiceNumber) {}
+            String invoiceNumber,
+            String connectionNumber) {}
 
     public record BulkIssueReport(
             UUID billingPeriodId,

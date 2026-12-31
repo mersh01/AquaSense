@@ -65,23 +65,42 @@ public class InventoryStockIssueApiImpl implements InventoryStockIssueApi {
     @Transactional
     public StockIssueResult issueForWorkOrder(
             UUID workOrderId,
+            UUID assignedTechnicianUserId,
             UUID inventoryItemId,
             UUID stockLocationId,
             BigDecimal quantity,
             String referenceNumber,
             String notes) {
+        if (assignedTechnicianUserId == null) {
+            throw new InvalidMaterialRequestStateException(
+                    "Parts can be issued only after the work order is assigned to a technician");
+        }
         UUID tenantId = TenantContext.requireTenantId();
         StockLocationEntity location = stockLocationRepository
                 .findByTenantIdAndId(tenantId, stockLocationId)
                 .orElseThrow(() -> new StockLocationNotFoundException(stockLocationId));
-        if (StockLocationEntity.TYPE_CUSTODY.equals(location.getLocationType())) {
-            UUID holderUserId = location.getHolderUserId();
-            if (holderUserId == null) {
-                throw new IllegalStateException("Custody location is missing a holder");
-            }
-            return issueFromCustody(
-                    holderUserId, inventoryItemId, stockLocationId, quantity, workOrderId, referenceNumber, notes);
+        if (StockLocationEntity.TYPE_WAREHOUSE.equals(location.getLocationType())) {
+            throw new DirectWarehouseIssueForbiddenException();
         }
-        return issueQuantity(inventoryItemId, stockLocationId, quantity, referenceNumber, notes);
+        if (!StockLocationEntity.TYPE_CUSTODY.equals(location.getLocationType())) {
+            throw new InvalidMaterialRequestStateException("Stock location is not a custody holding");
+        }
+        UUID holderUserId = location.getHolderUserId();
+        if (holderUserId == null) {
+            throw new IllegalStateException("Custody location is missing a holder");
+        }
+        if (!assignedTechnicianUserId.equals(holderUserId)) {
+            throw new MaterialRequestSeparationOfDutiesException(
+                    "Parts must be issued from the assigned technician's holdings");
+        }
+        StockMovementEntity movement = custodyMaterialUseService.issueQuantityFromCustodyOnBehalf(
+                holderUserId,
+                inventoryItemId,
+                stockLocationId,
+                quantity,
+                workOrderId,
+                referenceNumber,
+                notes);
+        return new StockIssueResult(movement.getId());
     }
 }

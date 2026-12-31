@@ -52,8 +52,8 @@ class BillingChargePreviewTenantIsolationIntegrationTest extends PostgresIntegra
                 .create("Prev B", "TEN-PB-" + UUID.randomUUID().toString().substring(0, 8), "UTC", "ETB")
                 .getId();
 
-        var adminA = userIdentityService.findOrCreate("prev-iso-a", "pa@example.com", "A");
-        var adminB = userIdentityService.findOrCreate("prev-iso-b", "pb@example.com", "B");
+        var adminA = userIdentityService.findOrCreate("prev-iso-a", "prev-iso-a@example.com", "A");
+        var adminB = userIdentityService.findOrCreate("prev-iso-b", "prev-iso-b@example.com", "B");
         tenantMembershipService.grantMembership(tenantA, adminA.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
         tenantMembershipService.grantMembership(tenantB, adminB.getId(), AuthorizationService.ROLE_TENANT_ADMIN);
 

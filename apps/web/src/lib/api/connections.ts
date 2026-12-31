@@ -42,6 +42,7 @@ export type ConnectionStatusChangeRequest = {
   requestedAt: string;
   decidedAt: string | null;
   decisionReason: string | null;
+  connectionNumber?: string | null;
 };
 
 export type UpdateConnectionResult = {
@@ -53,7 +54,7 @@ export async function listConnections(
   tenantId: string,
   page = 0,
   size = 20,
-  options?: { status?: string; customerId?: string; organizationUnitId?: string },
+  options?: { status?: string; customerId?: string; organizationUnitId?: string; q?: string },
 ): Promise<PagedConnections> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   if (options?.status) {
@@ -64,6 +65,9 @@ export async function listConnections(
   }
   if (options?.organizationUnitId) {
     params.set("organizationUnitId", options.organizationUnitId);
+  }
+  if (options?.q?.trim()) {
+    params.set("q", options.q.trim());
   }
   const response = await tenantFetch(tenantId, `service-connections?${params.toString()}`);
   if (!response.ok) {
@@ -258,6 +262,7 @@ export type OrganizationAssignmentPeriod = {
   effectiveUntil: string | null;
   assignmentReason: string | null;
   assignedByUserId: string | null;
+  organizationUnitName?: string | null;
 };
 
 export type ServiceAreaAssignmentPeriod = {
@@ -267,6 +272,7 @@ export type ServiceAreaAssignmentPeriod = {
   effectiveUntil: string | null;
   assignmentReason: string | null;
   assignedByUserId: string | null;
+  serviceBoundaryName?: string | null;
 };
 
 export type AssignmentSnapshot = {

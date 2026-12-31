@@ -32,8 +32,13 @@ public class DeviceRegistryService {
 
     @Transactional(readOnly = true)
     public Page<DeviceEntity> listDevices(Pageable pageable) {
+        return listDevices(null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<DeviceEntity> listDevices(String q, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
-        return deviceRepository.findByTenantId(tenantId, pageable);
+        return deviceRepository.search(tenantId, q, pageable);
     }
 
     @Transactional(readOnly = true)

@@ -237,6 +237,7 @@ class BillingIssuanceExceptionIntegrationTest extends PostgresIntegrationTest {
         assertThat(body.get("exceptions")).hasSize(1);
         assertThat(body.get("exceptions").get(0).get("serviceConnectionId").asText())
                 .isEqualTo(connectionWithoutMeter.toString());
+        assertThat(body.get("exceptions").get(0).get("connectionNumber").asText()).isEqualTo("SC-EX-2");
         var codes = body.get("exceptions").get(0).get("exceptionCodes");
         var codeTexts = new java.util.ArrayList<String>();
         codes.forEach(node -> codeTexts.add(node.asText()));

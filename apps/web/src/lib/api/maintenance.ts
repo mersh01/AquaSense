@@ -4,6 +4,8 @@ export type MaintenanceRequest = {
   id: string;
   deviceId: string | null;
   serviceConnectionId: string | null;
+  connectionNumber?: string | null;
+  deviceSerial?: string | null;
   reportedBy: string | null;
   issueType: string;
   description: string;
@@ -15,10 +17,16 @@ export type MaintenanceRequest = {
 
 export type WorkOrder = {
   id: string;
+  number?: string | null;
   maintenanceRequestId: string;
   assignedTo: string | null;
+  assignedToName?: string | null;
   organizationUnitId: string | null;
   status: string;
+  issueType?: string | null;
+  connectionNumber?: string | null;
+  deviceSerial?: string | null;
+  connectionAddress?: string | null;
   scheduledAt: string | null;
   completedAt: string | null;
   notes: string | null;
@@ -120,8 +128,12 @@ export async function listWorkOrders(
   tenantId: string,
   page = 0,
   size = 20,
+  q?: string,
 ): Promise<Paged<WorkOrder>> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (q?.trim()) {
+    params.set("q", q.trim());
+  }
   const response = await tenantFetch(tenantId, `maintenance/work-orders?${params.toString()}`);
   if (!response.ok) {
     throw new Error(`Failed to load work orders (${response.status})`);
@@ -263,6 +275,8 @@ export type WorkOrderEvidence = {
     quantity: string;
     stockMovementId: string | null;
     notes: string | null;
+    itemCode?: string | null;
+    itemName?: string | null;
   }[];
 };
 

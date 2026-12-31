@@ -1,6 +1,7 @@
 package com.aquasense.inventory.application;
 
 import com.aquasense.identity.api.TenantMembershipApi;
+import com.aquasense.inventory.api.MaterialRequestWorkOrderApi;
 import com.aquasense.inventory.infrastructure.InventoryItemEntity;
 import com.aquasense.inventory.infrastructure.InventoryItemRepository;
 import com.aquasense.inventory.infrastructure.InventorySerialUnitEntity;
@@ -21,11 +22,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class MaterialRequestManagementService {
@@ -42,6 +47,7 @@ public class MaterialRequestManagementService {
     private final TenantMembershipApi tenantMembershipApi;
     private final InventoryAccessContext inventoryAccessContext;
     private final MaterialGovernanceAccess materialGovernanceAccess;
+    private final MaterialRequestWorkOrderApi materialRequestWorkOrderApi;
 
     public MaterialRequestManagementService(
             MaterialRequestRepository materialRequestRepository,
@@ -55,7 +61,8 @@ public class MaterialRequestManagementService {
             StockLocationRepository stockLocationRepository,
             TenantMembershipApi tenantMembershipApi,
             InventoryAccessContext inventoryAccessContext,
-            MaterialGovernanceAccess materialGovernanceAccess) {
+            MaterialGovernanceAccess materialGovernanceAccess,
+            MaterialRequestWorkOrderApi materialRequestWorkOrderApi) {
         this.materialRequestRepository = materialRequestRepository;
         this.materialRequestLineRepository = materialRequestLineRepository;
         this.materialEventRepository = materialEventRepository;
@@ -68,6 +75,7 @@ public class MaterialRequestManagementService {
         this.tenantMembershipApi = tenantMembershipApi;
         this.inventoryAccessContext = inventoryAccessContext;
         this.materialGovernanceAccess = materialGovernanceAccess;
+        this.materialRequestWorkOrderApi = materialRequestWorkOrderApi;
     }
 
     public record SubmitLine(UUID inventoryItemId, UUID serialUnitId, BigDecimal requestedQuantity) {}
@@ -81,6 +89,16 @@ public class MaterialRequestManagementService {
     public record ReturnLine(UUID lineId, BigDecimal returnedQuantity) {}
 
     public record MaterialRequestView(MaterialRequestEntity request, List<MaterialRequestLineEntity> lines) {}
+
+    public record MaterialRequestSummaryLabels(String workOrderNumber, String itemSummary) {}
+
+    @Transactional(readOnly = true)
+    public List<MaterialRequestWorkOrderApi.OpenAssignedWorkOrder> listOpenAssignedWorkOrders(
+            UUID organizationUnitId) {
+        UUID tenantId = TenantContext.requireTenantId();
+        UUID userId = inventoryAccessContext.requireUserId(tenantId);
+        return materialRequestWorkOrderApi.listOpenAssignedTo(tenantId, userId, organizationUnitId);
+    }
 
     @Transactional(readOnly = true)
     public Page<MaterialRequestEntity> list(String status, Pageable pageable) {
@@ -98,6 +116,51 @@ public class MaterialRequestManagementService {
                         tenantId, userId, units, status, pageable);
             }
         };
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, MaterialRequestSummaryLabels> labelsFor(List<MaterialRequestEntity> requests) {
+        if (requests == null || requests.isEmpty()) {
+            return Map.of();
+        }
+        UUID tenantId = TenantContext.requireTenantId();
+        List<UUID> requestIds = requests.stream().map(MaterialRequestEntity::getId).toList();
+        List<MaterialRequestLineEntity> lines =
+                materialRequestLineRepository.findByTenantIdAndMaterialRequestIdInOrderByIdAsc(tenantId, requestIds);
+        Set<UUID> itemIds = lines.stream().map(MaterialRequestLineEntity::getInventoryItemId).collect(Collectors.toSet());
+        Map<UUID, InventoryItemEntity> items = itemIds.isEmpty()
+                ? Map.of()
+                : inventoryItemRepository.findByTenantIdAndIdIn(tenantId, itemIds).stream()
+                        .collect(Collectors.toMap(InventoryItemEntity::getId, item -> item, (a, b) -> a));
+        Map<UUID, List<MaterialRequestLineEntity>> linesByRequest = new LinkedHashMap<>();
+        for (MaterialRequestLineEntity line : lines) {
+            linesByRequest.computeIfAbsent(line.getMaterialRequestId(), ignored -> new ArrayList<>()).add(line);
+        }
+        Set<UUID> workOrderIds = requests.stream()
+                .map(MaterialRequestEntity::getWorkOrderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, String> workOrderNumbers = materialRequestWorkOrderApi.workOrderNumbers(tenantId, workOrderIds);
+        Map<UUID, MaterialRequestSummaryLabels> labels = new HashMap<>();
+        for (MaterialRequestEntity request : requests) {
+            String itemSummary = linesByRequest.getOrDefault(request.getId(), List.of()).stream()
+                    .map(line -> {
+                        InventoryItemEntity item = items.get(line.getInventoryItemId());
+                        String name = item == null
+                                ? line.getInventoryItemId().toString()
+                                : item.getItemCode() + " · " + item.getName();
+                        return name + " × " + line.getRequestedQuantity().stripTrailingZeros().toPlainString();
+                    })
+                    .collect(Collectors.joining("; "));
+            String workOrderNumber = request.getWorkOrderId() == null
+                    ? null
+                    : workOrderNumbers.get(request.getWorkOrderId());
+            labels.put(
+                    request.getId(),
+                    new MaterialRequestSummaryLabels(
+                            workOrderNumber, itemSummary.isBlank() ? null : itemSummary));
+        }
+        return labels;
     }
 
     @Transactional(readOnly = true)
@@ -142,7 +205,13 @@ public class MaterialRequestManagementService {
             }
         }
         validateSubmit(
-                tenantId, recipientUserId, sourceStockLocationId, organizationUnitId, purpose, lines);
+                tenantId,
+                recipientUserId,
+                sourceStockLocationId,
+                organizationUnitId,
+                purpose,
+                workOrderId,
+                lines);
 
         MaterialRequestEntity request = new MaterialRequestEntity();
         request.setTenantId(tenantId);
@@ -728,6 +797,7 @@ public class MaterialRequestManagementService {
             UUID sourceStockLocationId,
             UUID organizationUnitId,
             String purpose,
+            UUID workOrderId,
             List<SubmitLine> lines) {
         if (lines == null || lines.isEmpty()) {
             throw new InvalidMaterialRequestLineException("At least one line is required");
@@ -744,8 +814,39 @@ public class MaterialRequestManagementService {
             throw new InvalidMaterialRequestStateException("Source location must belong to the request organization unit");
         }
         validatePurpose(purpose);
+        validateWorkOrder(tenantId, recipientUserId, organizationUnitId, purpose, workOrderId);
         for (SubmitLine line : lines) {
             validateSubmitLine(tenantId, sourceStockLocationId, line);
+        }
+    }
+
+    private void validateWorkOrder(
+            UUID tenantId,
+            UUID recipientUserId,
+            UUID organizationUnitId,
+            String purpose,
+            UUID workOrderId) {
+        if ("CUSTOMER_WORK_ORDER".equals(purpose) && workOrderId == null) {
+            throw new InvalidMaterialRequestWorkOrderException(
+                    "A work order is required when purpose is CUSTOMER_WORK_ORDER");
+        }
+        if (workOrderId == null) {
+            return;
+        }
+        MaterialRequestWorkOrderApi.WorkOrderMaterialRef workOrder = materialRequestWorkOrderApi
+                .findWorkOrder(tenantId, workOrderId)
+                .orElseThrow(() -> new InvalidMaterialRequestWorkOrderException(
+                        "Work order was not found in this tenant"));
+        if (!organizationUnitId.equals(workOrder.organizationUnitId())) {
+            throw new InvalidMaterialRequestWorkOrderException(
+                    "Work order must belong to the material request organization unit");
+        }
+        if ("COMPLETED".equals(workOrder.status()) || "CANCELLED".equals(workOrder.status())) {
+            throw new InvalidMaterialRequestWorkOrderException("Work order must be open");
+        }
+        if (workOrder.assignedTo() == null || !recipientUserId.equals(workOrder.assignedTo())) {
+            throw new InvalidMaterialRequestWorkOrderException(
+                    "Work order must be assigned to the material recipient");
         }
     }
 

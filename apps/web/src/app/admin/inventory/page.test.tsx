@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals());
 function setup(reviewer: string, movement = false, countMode?: "open" | "legacy") {
   setDevTenantId("north");
   const calls = vi.fn();
-  const session = { id: "count", createdBy: "maker", status: countMode === "open" ? "OPEN" : "SUBMITTED", stockLocationId: "site" };
+  const session = { id: "count", createdBy: "maker", status: countMode === "open" ? "OPEN" : "SUBMITTED", stockLocationId: "site", stockLocationName: "Main" };
   let matched = countMode === "legacy";
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const tenantId = new Headers(init.headers).get("x-tenant-id");
@@ -38,7 +38,7 @@ function setup(reviewer: string, movement = false, countMode?: "open" | "legacy"
         "varianceQuantity":0.0000,"lineStatus":"NO_VARIANCE"}]}`, { headers: { "Content-Type": "application/json" } });
     }
     if (path === "inventory/stock-counts/count") return Response.json({ session, lines: [
-      { id: "line", inventoryItemId: "part", countedQuantity: "10", varianceQuantity: "-2", lineStatus: "PENDING" },
+      { id: "line", inventoryItemId: "part", itemCode: "V1", itemName: "Valve", countedQuantity: "10", varianceQuantity: "-2", lineStatus: "PENDING" },
     ] });
     if (init.method === "POST") return Response.json({});
     if (path === "inventory/items") return Response.json({ totalElements: 1, content: [
@@ -57,7 +57,8 @@ function setup(reviewer: string, movement = false, countMode?: "open" | "legacy"
 it("preserves four decimal places through entry, display and matched submission", async () => {
   const { user, calls } = setup("maker", false, "open");
   await user.click(await screen.findByText("View count"));
-  await user.selectOptions(await screen.findByLabelText("Count item"), "part");
+  await user.click(await screen.findByLabelText("Count item"));
+  await user.click(await screen.findByRole("button", { name: "V1 · Valve" }));
   const input = screen.getByLabelText("Counted quantity");
   await user.type(input, "5.00001");
   await user.click(screen.getByText("Save line"));
@@ -85,8 +86,11 @@ it("lets a count manager finish a previously submitted match without an approval
 
 it("allows a checker without count management to reject a pending line with a reason", async () => {
   const { user, calls } = setup("checker");
+  expect(await screen.findByText("Main")).toBeInTheDocument();
   await user.click(await screen.findByText("View count"));
+  expect(await screen.findAllByText("V1")).not.toHaveLength(0);
   await user.click(await screen.findByText("Reject"));
+  expect(screen.getByRole("dialog")).toHaveTextContent("Item V1");
   const dialog = within(screen.getByRole("dialog"));
   const submit = dialog.getByRole("button", { name: "Reject" });
   expect(submit).toBeDisabled();
@@ -118,9 +122,12 @@ it("drops a pending approval on tenant change", async () => {
 
 it("validates stock quantities and posts decimals without converting to floating point", async () => {
   const { user, calls } = setup("maker", true);
+  await user.click(await screen.findByRole("tab", { name: "Stock" }));
+  await user.click(await screen.findByText("Record stock"));
   await user.click(await screen.findByText("Choose item"));
   await user.click(screen.getByText("V1 · Valve"));
-  await user.selectOptions(screen.getByLabelText("Location"), "site");
+  await user.click(screen.getByLabelText("Location"));
+  await user.click(await screen.findByRole("button", { name: "A · Main" }));
   const input = screen.getByLabelText("Quantity");
   await user.clear(input);
   await user.type(input, "0");

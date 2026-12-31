@@ -1,6 +1,6 @@
 "use client";
 
-import { DataTable, ErrorAlert, StatusBadge, SuccessBanner } from "@/components/shared";
+import { DataTable, DetailDrawer, ErrorAlert, StatusBadge, SuccessBanner } from "@/components/shared";
 import {
   acceptMaterialTransfer,
   cancelMaterialTransfer,
@@ -22,7 +22,7 @@ import { stockQuantity } from "./stock-quantity";
 
 function memberName(id: string, members: TenantMemberSummary[]) {
   const member = members.find((row) => row.id === id);
-  return member?.fullName?.trim() || member?.email?.trim() || id;
+  return member?.fullName?.trim() || member?.email?.trim() || "Staff member";
 }
 
 export function MaterialCustodyTransfers({
@@ -55,6 +55,8 @@ export function MaterialCustodyTransfers({
   const [returnItemId, setReturnItemId] = useState("");
   const [returnSerialId, setReturnSerialId] = useState("");
   const [returnQuantity, setReturnQuantity] = useState("");
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [returnOpen, setReturnOpen] = useState(false);
   const transfers = useQuery({
     queryKey: ["inventory", tenantId, "material-transfers"],
     queryFn: () => listMaterialTransfers(tenantId, 0, 50),
@@ -123,15 +125,21 @@ export function MaterialCustodyTransfers({
   return (
     <>
       {canRequest ? (
-        <section className="panel space-y-3">
-          <h2 className="font-semibold">Transfer held material</h2>
-          <p className="text-sm text-slate-600">
-            Send items from your custody to another member. Stock stays reserved with you until they accept.
-          </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button className="control" type="button" onClick={() => setTransferOpen(true)}>Transfer</button>
+          {canReturn ? <button className="control" type="button" onClick={() => setReturnOpen(true)}>Return to store</button> : null}
+        </div>
+      ) : canReturn ? (
+        <div className="flex justify-end">
+          <button className="control" type="button" onClick={() => setReturnOpen(true)}>Return to store</button>
+        </div>
+      ) : null}
+      {canRequest && transferOpen ? (
+        <DetailDrawer open title="Transfer" onClose={() => { if (!submit.isPending) setTransferOpen(false); }}>
           <ErrorAlert message={submit.error?.message} />
           {submit.isSuccess ? <SuccessBanner message="Transfer sent. Waiting for the recipient to accept." /> : null}
           {!quantityOptions.length && !serialOptions.length ? (
-            <p className="text-sm text-slate-600">Receive material into your custody before transferring it.</p>
+            <p className="text-sm text-slate-600">No held material to transfer.</p>
           ) : (
             <form
               className="grid gap-3 sm:grid-cols-2"
@@ -146,7 +154,7 @@ export function MaterialCustodyTransfers({
                   <option value="">Select…</option>
                   {recipients.map((member) => (
                     <option key={member.id} value={member.id}>
-                      {member.fullName?.trim() || member.email?.trim() || member.id}
+                      {member.fullName?.trim() || member.email?.trim() || "Staff member"}
                     </option>
                   ))}
                 </select>
@@ -203,15 +211,11 @@ export function MaterialCustodyTransfers({
               </button>
             </form>
           )}
-        </section>
+        </DetailDrawer>
       ) : null}
 
-      {canReturn ? (
-        <section className="panel space-y-3">
-          <h2 className="font-semibold">Return held material to store</h2>
-          <p className="text-sm text-slate-600">
-            Return unused items from your custody, including material you accepted from another person.
-          </p>
+      {canReturn && returnOpen ? (
+        <DetailDrawer open title="Return to store" onClose={() => { if (!giveBack.isPending) setReturnOpen(false); }}>
           <ErrorAlert message={giveBack.error?.message} />
           {giveBack.isSuccess ? <SuccessBanner message="Material returned to store." /> : null}
           {!quantityOptions.length && !serialOptions.length ? (
@@ -291,13 +295,12 @@ export function MaterialCustodyTransfers({
               </button>
             </form>
           )}
-        </section>
+        </DetailDrawer>
       ) : null}
 
       {incoming.length ? (
         <section className="panel space-y-3">
           <h2 className="font-semibold">Incoming transfers</h2>
-          <p className="text-sm text-slate-600">Accept to take custody, or reject to leave the items with the sender.</p>
           <ErrorAlert message={act.error?.message} />
           <ul className="space-y-2 text-sm">
             {incoming.map((row) => (

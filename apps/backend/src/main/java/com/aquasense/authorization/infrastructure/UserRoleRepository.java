@@ -48,6 +48,8 @@ public interface UserRoleRepository extends JpaRepository<UserRoleEntity, UUID> 
                     INNER JOIN role_permissions rp ON rp.role_id = r.id
                     INNER JOIN permissions p ON p.id = rp.permission_id
                     WHERE ur.user_id = :userId AND ur.tenant_id = :tenantId
+                      AND ur.valid_from <= now()
+                      AND (ur.valid_until IS NULL OR ur.valid_until > now())
                     """,
             nativeQuery = true)
     List<String> findPermissionCodesForUser(@Param("userId") UUID userId, @Param("tenantId") UUID tenantId);

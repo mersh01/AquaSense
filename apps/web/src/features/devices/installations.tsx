@@ -2,7 +2,7 @@
 
 import { DataTable, DynamicForm, EmptyState, ErrorAlert, LoadingState, StatusBadge, SuccessBanner } from "@/components/shared";
 import { listConnections } from "@/lib/api/connections";
-import { installDevice, type Device, type DeviceInstallation } from "@/lib/api/devices";
+import { installDevice, listDevices, type Device, type DeviceInstallation } from "@/lib/api/devices";
 import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -17,12 +17,18 @@ const installSchema = z.object({
 
 export function InstallMeter({ tenantId, devices }: { tenantId: string; devices: Device[] }) {
   const client = useQueryClient();
-  const [page, setPage] = useState(0);
+  const [deviceSearch, setDeviceSearch] = useState("");
+  const [connectionSearch, setConnectionSearch] = useState("");
   const [lastInstallation, setLastInstallation] = useState("");
-  const connections = useQuery({
-    queryKey: ["connections", tenantId, "install-picker", page],
-    queryFn: () => listConnections(tenantId, page, 50),
+  const searchedDevices = useQuery({
+    queryKey: ["devices", tenantId, "install-picker", deviceSearch],
+    queryFn: () => listDevices(tenantId, 0, 50, deviceSearch),
   });
+  const connections = useQuery({
+    queryKey: ["connections", tenantId, "install-picker", connectionSearch],
+    queryFn: () => listConnections(tenantId, 0, 50, { q: connectionSearch }),
+  });
+  const deviceRows = searchedDevices.data?.content ?? devices;
   const install = useMutation({
     mutationFn: (values: z.infer<typeof installSchema>) =>
       installDevice(tenantId, values.deviceId, values.serviceConnectionId, values.notes || undefined),
@@ -37,24 +43,24 @@ export function InstallMeter({ tenantId, devices }: { tenantId: string; devices:
   return (
     <section className="panel space-y-3">
       <h2 className="font-semibold">Install on connection</h2>
-      <p className="text-sm text-slate-600">Choose a device from the current registry page and its service connection.</p>
-      <ErrorAlert message={connections.error?.message} onRetry={() => void connections.refetch()} />
+      <p className="text-sm text-slate-600">Search for a device and its service connection.</p>
+      <ErrorAlert message={connections.error?.message ?? searchedDevices.error?.message} onRetry={() => {
+        void connections.refetch();
+        void searchedDevices.refetch();
+      }} />
       <ErrorAlert message={install.error?.message} />
       <SuccessBanner message={install.isSuccess ? "Meter installed." : null} />
-      {connections.isLoading && <LoadingState />}
-      {connections.data && connections.data.totalPages > 1 && (
-        <div className="flex items-center gap-3 text-xs">
-          <button disabled={install.isPending || page === 0} onClick={() => setPage(page - 1)}>Previous connections</button>
-          <span>{page + 1} / {connections.data.totalPages}</span>
-          <button disabled={install.isPending || page + 1 >= connections.data.totalPages} onClick={() => setPage(page + 1)}>Next connections</button>
-        </div>
-      )}
-      {connections.data && (connections.data.content.length === 0 ? <EmptyState title="No service connections available." />
-        : <DynamicForm key={`${page}-${lastInstallation}`} schema={installSchema} busy={install.isPending}
+      {(connections.isLoading || searchedDevices.isLoading) && <LoadingState />}
+      {connections.data && (connections.data.content.length === 0 && !connectionSearch ? <EmptyState title="No service connections available." />
+        : <DynamicForm key={lastInstallation} schema={installSchema} busy={install.isPending}
           submitLabel="Install meter" onSubmit={(values) => install.mutate(values)} fields={[
             { name: "deviceId", label: "Device", type: "searchable-select", placeholder: "Select device",
-              options: devices.map((d) => ({ value: d.id, label: `${d.serialNumber} (${d.externalDeviceId})` })) },
+              onSearch: setDeviceSearch, loading: searchedDevices.isFetching, error: searchedDevices.error?.message,
+              emptyMessage: "No devices match",
+              options: deviceRows.map((d) => ({ value: d.id, label: `${d.serialNumber} (${d.externalDeviceId})` })) },
             { name: "serviceConnectionId", label: "Service connection", type: "searchable-select", placeholder: "Select connection",
+              onSearch: setConnectionSearch, loading: connections.isFetching, error: connections.error?.message,
+              emptyMessage: "No connections match",
               options: connections.data.content.map((c) => ({ value: c.id, label: `${c.connectionNumber} — ${c.serviceAddress ?? c.id.slice(0, 8)}` })) },
             { name: "notes", type: "text", label: "Installation notes (optional)", colSpan: 2 },
           ]} />)}

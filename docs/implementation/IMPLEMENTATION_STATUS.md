@@ -21,6 +21,9 @@
 ## Completed (this iteration)
 
 - **Material custody:** every user, including an administrator, requests material only for themselves. Held stock can be transferred to another member; the recipient must accept before custody moves. `V093`/`V094` add transfer tables and line holder accounting. Current holders can return accepted transferred stock to store.
+- **Phase 1 broken logic:** work order evidence issues parts only from the assigned technician's holdings; warehouse Issue is removed from stock operations; `CUSTOMER_WORK_ORDER` requests require an open work order in the same tenant and unit assigned to the recipient. `V095` adds the material-request work-order foreign key.
+- **Phase 2 work order numbers:** `V096` adds tenant-unique `WO-YYYY-00001` numbers, backfilled in creation order. Work order APIs return number, issue type and connection address. Material requests use a searchable list of the caller's open assigned work orders and still submit the work order ID.
+- **Phase 3 searchable lists:** `SearchableSelect` accepts optional server search with debounce, loading, empty and error states, and keeps a saved selection label when it is missing from the current results. Pickers that previously loaded only the first 50 or 100 customers, connections, devices, invoices, work orders, inventory items, locations, serials or service boundaries now search on the server. List APIs accept an additive `q` parameter.
 
 ## Completed (this iteration)
 

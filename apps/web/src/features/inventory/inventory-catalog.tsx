@@ -42,11 +42,7 @@ export function ItemRegistration({ tenantId }: { tenantId: string }) {
     },
   });
   return (
-    <section className="panel space-y-3">
-      <h2 className="font-semibold">New item</h2>
-      <p className="text-sm text-slate-600">
-        Meters and individual units: turn on <strong>Track by serial number</strong>, then receive each serial under Stock operations.
-      </p>
+    <section className="space-y-3">
       <SuccessBanner message={create.data && `Added ${create.data.name} (${create.data.itemCode}).`} />
       <ErrorAlert message={create.error?.message} />
       <DynamicForm key={revision} schema={itemSchema} defaultValues={{ tracksSerial: false, minimumStock: "" }}
@@ -82,8 +78,7 @@ export function LocationRegistration({ tenantId }: { tenantId: string }) {
     },
   });
   return (
-    <section className="panel space-y-3">
-      <h2 className="font-semibold">New stock location</h2>
+    <section className="space-y-3">
       <SuccessBanner message={create.data && `Added ${create.data.name}.`} />
       <ErrorAlert message={units.error?.message} onRetry={() => void units.refetch()} />
       <ErrorAlert message={create.error?.message} />

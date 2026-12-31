@@ -45,8 +45,11 @@ export async function listDeviceModels(tenantId: string): Promise<DeviceModel[]>
   return response.json() as Promise<DeviceModel[]>;
 }
 
-export async function listDevices(tenantId: string, page = 0, size = 50): Promise<PagedDevices> {
+export async function listDevices(tenantId: string, page = 0, size = 50, q?: string): Promise<PagedDevices> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (q?.trim()) {
+    params.set("q", q.trim());
+  }
   const response = await tenantFetch(tenantId, `devices?${params}`);
   if (!response.ok) {
     throw new Error(`Failed to load devices (${response.status})`);

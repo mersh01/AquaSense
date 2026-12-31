@@ -71,8 +71,14 @@ public class ServiceConnectionManagementService {
     @Transactional(readOnly = true)
     public Page<ServiceConnectionEntity> list(
             String status, UUID customerId, UUID organizationUnitId, Pageable pageable) {
+        return list(status, customerId, organizationUnitId, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ServiceConnectionEntity> list(
+            String status, UUID customerId, UUID organizationUnitId, String q, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
-        return connectionRepository.search(tenantId, status, customerId, organizationUnitId, pageable);
+        return connectionRepository.search(tenantId, status, customerId, organizationUnitId, q, pageable);
     }
 
     @Transactional(readOnly = true)
