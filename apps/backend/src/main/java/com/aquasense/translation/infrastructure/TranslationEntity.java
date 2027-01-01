@@ -72,4 +72,24 @@ public class TranslationEntity {
     public String getStatus() {
         return status;
     }
+
+    public void setTenantId(UUID tenantId) {
+        this.tenantId = tenantId;
+    }
+
+    public void setLanguageCode(String languageCode) {
+        this.languageCode = languageCode;
+    }
+
+    public void setTranslationKey(String translationKey) {
+        this.translationKey = translationKey;
+    }
+
+    public void setValue(String value) {
+        this.value = value;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
 }

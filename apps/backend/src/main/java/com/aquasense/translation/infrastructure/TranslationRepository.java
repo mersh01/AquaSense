@@ -13,4 +13,9 @@ public interface TranslationRepository extends JpaRepository<TranslationEntity, 
 
     Optional<TranslationEntity> findByTenantIdAndLanguageCodeAndTranslationKeyAndStatus(
             UUID tenantId, String languageCode, String translationKey, String status);
+
+    List<TranslationEntity> findByTenantIdAndLanguageCode(UUID tenantId, String languageCode);
+
+    Optional<TranslationEntity> findByTenantIdAndLanguageCodeAndTranslationKey(
+            UUID tenantId, String languageCode, String translationKey);
 }

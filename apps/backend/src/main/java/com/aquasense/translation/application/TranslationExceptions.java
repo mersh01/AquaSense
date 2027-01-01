@@ -21,4 +21,32 @@ public final class TranslationExceptions {
             super("Language is not enabled: " + language);
         }
     }
+
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public static class UnknownTranslationKeyException extends RuntimeException {
+        public UnknownTranslationKeyException(String key) {
+            super("Unknown translation key: " + key);
+        }
+    }
+
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public static class InvalidTranslationValueException extends RuntimeException {
+        public InvalidTranslationValueException(String message) {
+            super(message);
+        }
+    }
+
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public static class TranslationLanguageConflictException extends RuntimeException {
+        public TranslationLanguageConflictException(String message) {
+            super(message);
+        }
+    }
+
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public static class InvalidTranslationImportException extends RuntimeException {
+        public InvalidTranslationImportException(String message) {
+            super(message);
+        }
+    }
 }
