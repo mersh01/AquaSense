@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'i18n/i18n.dart';
 import 'network/aqua_api.dart';
 import 'security/keycloak.dart';
 export 'network/aqua_api.dart';
@@ -124,8 +125,7 @@ class Session extends ChangeNotifier {
       if (generation == _generation) {
         _stage(
           Stage.login,
-          'Sign-in was not completed. Finish login in the browser until AquaSense opens again, '
-          'or clear the Keycloak user\'s required action "Update Password" (set a non-temporary password).',
+          t('mobile.signIn.incompleteBrowser'),
         );
       }
     } on FlutterAppAuthPlatformException catch (e) {
@@ -136,8 +136,8 @@ class Session extends ChangeNotifier {
         _stage(
           Stage.login,
           detail ??
-              'Sign-in failed. Check PC server address, Wi‑Fi, and that Keycloak allows '
-              'redirect ${DeploymentDefaults.redirect}.',
+              t('mobile.signIn.failedRedirect',
+                  {'redirect': DeploymentDefaults.redirect}),
         );
       }
     } catch (e) {
@@ -145,9 +145,8 @@ class Session extends ChangeNotifier {
         _stage(
           login ? Stage.login : Stage.error,
           login
-              ? 'Could not finish sign-in ($e). If Keycloak asked to change your password, '
-                  'complete that in the browser, then try again.'
-              : 'Could not open your account. Check your connection or sign in again.',
+              ? t('mobile.signIn.failedPassword', {'error': e})
+              : t('mobile.signIn.accountOpenFailed'),
         );
       }
     }
@@ -181,7 +180,7 @@ class Session extends ChangeNotifier {
     } catch (e) {
       if (generation == _generation) {
         _stage(Stage.error,
-            e is ApiFailure ? '$e' : 'Could not load permissions.');
+            e is ApiFailure ? '$e' : t('mobile.signIn.permissionsFailed'));
       }
     }
   }
@@ -231,7 +230,7 @@ class Session extends ChangeNotifier {
     _stage(
         Stage.login,
         failed
-            ? 'Sign-out was incomplete. Check device storage and end your browser session.'
+            ? t('mobile.signIn.signOutIncomplete')
             : expired
                 ? const ApiFailure(401).toString()
                 : null);

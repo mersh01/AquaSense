@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'i18n/i18n.dart';
+
 /// Compile-time defaults from `--dart-define` (production or local file).
 class DeploymentDefaults {
   static const origin = String.fromEnvironment('AQUASENSE_API');
@@ -134,7 +136,7 @@ class DeploymentSettings extends ChangeNotifier {
   Future<void> saveServerHost(String input) async {
     final host = _normalizeHost(input);
     if (host.isEmpty) {
-      throw const FormatException('Enter your PC IPv4 address or hostname.');
+      throw FormatException(t('mobile.server.enterAddress'));
     }
     _validateHost(host);
     _serverHost = host;
@@ -183,13 +185,13 @@ class DeploymentSettings extends ChangeNotifier {
       r'^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$',
     );
     if (!ipv4.hasMatch(host) && !name.hasMatch(host)) {
-      throw const FormatException('Enter a valid IPv4 address or hostname.');
+      throw FormatException(t('mobile.server.invalidHost'));
     }
     if (ipv4.hasMatch(host)) {
       for (final part in host.split('.')) {
         final n = int.parse(part);
         if (n > 255) {
-          throw const FormatException('Enter a valid IPv4 address.');
+          throw FormatException(t('mobile.server.invalidIpv4'));
         }
       }
     }

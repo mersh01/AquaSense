@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   flutter_riverpod: ^2.5.1
   dio: ^5.7.0
   go_router: ^14.2.0
@@ -32,3 +34,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/reservoir.svg
+    - assets/messages/en.json

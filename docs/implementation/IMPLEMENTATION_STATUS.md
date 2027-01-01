@@ -26,6 +26,7 @@
 - **Translation Phase 1:** `V097` adds tenant languages, translations, and read-only platform packs. Lookup order is tenant translation, platform pack, then English.
 - **Translation Phase 3:** The web app uses `next-intl` with English keys for sign-in, registration, inventory, maintenance, support, alerts, and shared chrome. Users save a language on their profile. Dates and numbers follow the active locale. A catalog test fails when a referenced English key is missing. `V098` stores `preferred_language`. `V099` seeds the English UI keys.
 - **Translation Phase 4:** Error responses keep `detail` and add `message`, a stable `code`, and `parameters`. OTP and staff-invite SMS, plus system consumption and leak alerts, render in the recipient language. `V100` seeds those templates and stores alert message keys.
+- **Translation Phase 5:** The Flutter app uses the same keys as the web catalog, bundles English, and caches downloaded translations for offline use. Users can change language on sign-in and profile. `V101` seeds the new mobile English keys.
 - **Phase 3 searchable lists:** `SearchableSelect` accepts optional server search with debounce, loading, empty and error states, and keeps a saved selection label when it is missing from the current results. Pickers that previously loaded only the first 50 or 100 customers, connections, devices, invoices, work orders, inventory items, locations, serials or service boundaries now search on the server. List APIs accept an additive `q` parameter.
 
 ## Completed (this iteration)

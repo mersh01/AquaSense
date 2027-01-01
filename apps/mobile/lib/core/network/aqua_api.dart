@@ -3,23 +3,23 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:http_parser/http_parser.dart';
 
+import '../i18n/i18n.dart';
+
 class ApiFailure implements Exception {
   final int? status;
   const ApiFailure(this.status);
 
   @override
   String toString() => switch (status) {
-        null => 'Cannot reach AquaSense. Check your connection and try again.',
-        400 || 422 => 'Check the information and try again.',
-        401 => 'Your session has expired. Please sign in again.',
-        403 => 'Access denied. Check your utility and permissions.',
-        404 => 'This record is no longer available.',
-        409 ||
-        412 =>
-          'This record changed. Refresh and review before retrying.',
-        413 => 'The file is too large. Try a smaller photo.',
-        429 => 'Too many requests. Please try again later.',
-        _ => 'AquaSense could not complete this request.',
+        null => t('mobile.errors.unreachable'),
+        400 || 422 => t('mobile.errors.checkInput'),
+        401 => t('mobile.errors.sessionExpired'),
+        403 => t('mobile.errors.accessDenied'),
+        404 => t('mobile.errors.missing'),
+        409 || 412 => t('mobile.errors.conflict'),
+        413 => t('mobile.errors.fileTooLarge'),
+        429 => t('mobile.errors.rateLimited'),
+        _ => t('mobile.errors.requestFailed'),
       };
 }
 

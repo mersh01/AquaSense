@@ -1,3 +1,4 @@
+import 'package:aquasense_mobile/core/i18n/i18n.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -19,7 +20,7 @@ class FieldVault {
       : _directory = directory ?? getApplicationSupportDirectory,
         _scope = jsonEncode([userId, tenantId]) {
     if (userId.isEmpty || tenantId.isEmpty) {
-      throw StateError('Sign in to use field storage.');
+      throw StateError(t('mobile.field.signInStorage'));
     }
     _generation = _generations[_scope] ?? 0;
   }
@@ -44,7 +45,7 @@ class FieldVault {
 
   void checkActive() {
     if ((_generations[_scope] ?? 0) != _generation) {
-      throw StateError('Field session expired.');
+      throw StateError(t('mobile.field.sessionExpired'));
     }
   }
 
@@ -77,7 +78,7 @@ class FieldVault {
         final SecretKey key;
         if (encoded == null) {
           if (await File('${folder.path}/index').exists()) {
-            throw StateError('Offline key unavailable. Sign out to reset.');
+            throw StateError(t('mobile.field.offlineKey'));
           }
           key = await _cipher.newSecretKey();
           await _keys.write(
@@ -120,7 +121,7 @@ class _Files {
 
   File file(String id) {
     if (!RegExp(r'^[a-zA-Z0-9-]+$').hasMatch(id)) {
-      throw ArgumentError('Invalid offline identifier');
+      throw ArgumentError(t('mobile.field.invalidId'));
     }
     return File('${folder.path}/$id');
   }

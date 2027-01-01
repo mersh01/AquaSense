@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/brand.dart';
+import '../../core/i18n/i18n.dart';
+import '../../core/i18n/language_picker.dart';
 import '../../core/session.dart';
 import '../../core/widgets.dart';
 import 'customer_register.dart';
@@ -32,8 +34,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
       if (mounted) {
         setState(() {
           _apiOnline = null;
-          _healthProbeHint =
-              'Enter your PC IPv4 on this Wi‑Fi, tap Save server address, then try again.';
+          _healthProbeHint = t('mobile.signIn.enterPcAddress');
         });
       }
       return;
@@ -51,7 +52,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
         _apiOnline = up;
         _healthProbeHint = up
             ? null
-            : 'Open $url in the phone browser (not :8080/ alone — that shows 401).';
+            : t('mobile.signIn.openHealth', {'url': url});
       });
     } on DioException catch (e) {
       if (!mounted) return;
@@ -59,11 +60,10 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
         DioExceptionType.connectionTimeout ||
         DioExceptionType.receiveTimeout ||
         DioExceptionType.sendTimeout =>
-          'Timed out reaching $url. Allow TCP 8080 in Windows Firewall and use Private Wi‑Fi.',
+          t('mobile.signIn.healthTimeout', {'url': url}),
         DioExceptionType.connectionError =>
-          'No route to ${deployment.serverHost}:8080. Same Wi‑Fi as the PC? Do not use localhost on the phone.',
-        _ =>
-          'Could not load $url. In Chrome on the phone you should see {"status":"UP"}.',
+          t('mobile.signIn.healthNoRoute', {'host': deployment.serverHost}),
+        _ => t('mobile.signIn.healthBrowser', {'url': url}),
       };
       setState(() {
         _apiOnline = false;
@@ -73,7 +73,7 @@ class _AccessScreenState extends ConsumerState<AccessScreen> {
       if (mounted) {
         setState(() {
           _apiOnline = false;
-          _healthProbeHint = 'Open $url in the phone browser.';
+          _healthProbeHint = t('mobile.signIn.healthOpen', {'url': url});
         });
       }
     }
@@ -156,6 +156,8 @@ class _SignInPage extends ConsumerWidget {
                   const SizedBox(height: 20),
                   ServerHostPanel(onSaved: onRetryHealth),
                   const SizedBox(height: 18),
+                  const LanguagePicker(compact: true),
+                  const SizedBox(height: 18),
                   _SignInCopy(session: session),
                   const SizedBox(height: 22),
                   _SignInActions(
@@ -176,7 +178,7 @@ class _SignInPage extends ConsumerWidget {
                               ),
                             )
                         : null,
-                    child: const Text('Create customer account'),
+                    child: Text(t('public.mobile.createAccount')),
                   ),
                 ],
               ),
@@ -201,7 +203,7 @@ class _SignInCopy extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Water management',
+          t('public.signIn.eyebrow'),
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: AquaColors.overline,
                 fontWeight: FontWeight.w600,
@@ -210,7 +212,7 @@ class _SignInCopy extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          'Welcome to\nAquaSense',
+          '${t('public.signIn.welcome')}\n${t('public.app.name')}',
           style: Theme.of(context).textTheme.headlineLarge?.copyWith(
                 color: AquaColors.ink,
                 fontWeight: FontWeight.w600,
@@ -220,8 +222,8 @@ class _SignInCopy extends StatelessWidget {
               ),
         ),
         const SizedBox(height: 16),
-        const Text(
-          'Sign in to manage your water services, monitor your network, or view your account.',
+        Text(
+          t('public.signIn.subtitle'),
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
@@ -283,10 +285,8 @@ class _SignInActionsState extends ConsumerState<_SignInActions> {
             children: [
               const Center(child: CircularProgressIndicator()),
               const SizedBox(height: 12),
-              const Text(
-                'Complete sign-in in the browser window. '
-                'If Keycloak asks to update your password, finish that first, '
-                'then wait until you return to AquaSense.',
+              Text(
+                t('public.mobile.completeInBrowser'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AquaColors.body, fontSize: 13, height: 1.4),
               ),
@@ -299,20 +299,20 @@ class _SignInActionsState extends ConsumerState<_SignInActions> {
             onPressed: _signIn,
           ),
         const SizedBox(height: 14),
-        const Row(
+        Row(
           children: [
-            Icon(Icons.verified_user_outlined,
+            const Icon(Icons.verified_user_outlined,
                 size: 17, color: AquaColors.muted),
-            SizedBox(width: 8),
-            Text('Secure single sign-on',
-                style: TextStyle(color: AquaColors.muted, fontSize: 14)),
+            const SizedBox(width: 8),
+            Text(t('public.signIn.sso'),
+                style: const TextStyle(color: AquaColors.muted, fontSize: 14)),
           ],
         ),
         if (widget.apiOnline == false) ...[
           const SizedBox(height: 16),
           ErrorNotice(
             widget.healthProbeHint ??
-                'Cannot reach the water services API. Check your connection.',
+                t('public.mobile.cannotReachApi'),
             widget.onRetryHealth,
           ),
         ],
@@ -346,7 +346,7 @@ class _SignInButton extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    pending ? 'Connecting…' : 'Sign in',
+                    pending ? t('public.signIn.connecting') : t('public.signIn.title'),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 16,
@@ -387,8 +387,8 @@ class _ApiStatus extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             online
-                ? 'Water services API online'
-                : 'Water services API unavailable',
+                ? t('public.signIn.apiOnline')
+                : t('public.signIn.apiOffline'),
             style: const TextStyle(color: AquaColors.muted, fontSize: 12),
           ),
         ],
@@ -409,11 +409,10 @@ class _PostSignInPanel extends StatelessWidget {
         const SizedBox(height: 24),
         if (stage == Stage.tenant)
           SectionCard(
-            title: 'Choose your utility',
+            title: t('public.mobile.chooseUtility'),
             child: Column(children: [
               if (session.tenants.isEmpty)
-                const EmptyNotice(
-                    'No active membership. Ask your utility to link your account.'),
+                EmptyNotice(t('public.mobile.noMembership')),
               for (final t in session.tenants)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -428,12 +427,11 @@ class _PostSignInPanel extends StatelessWidget {
           SectionCard(
             title: session.utility,
             child: Column(children: [
-              const Text('How would you like to use AquaSense?',
-                  style: TextStyle(color: AquaColors.body)),
+              Text(t('public.mobile.chooseWorkspace'),
+                  style: const TextStyle(color: AquaColors.body)),
               const SizedBox(height: 8),
               if (session.roles.isEmpty)
-                const EmptyNotice(
-                    'No mobile access for this utility. Contact your administrator.'),
+                EmptyNotice(t('public.mobile.noMobileAccess')),
               for (final role in session.roles)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -442,8 +440,9 @@ class _PostSignInPanel extends StatelessWidget {
                           ? Icons.home_outlined
                           : Icons.engineering_outlined,
                       color: AquaColors.brand),
-                  title: Text(
-                      role == Workspace.customer ? 'Customer' : 'Technician'),
+                  title: Text(role == Workspace.customer
+                      ? t('public.mobile.customer')
+                      : t('public.mobile.technician')),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => session.selectRole(role),
                 ),
@@ -455,10 +454,10 @@ class _PostSignInPanel extends StatelessWidget {
           const SizedBox(height: 16),
           OutlinedButton(
               onPressed: () => session.start(choose: true),
-              child: const Text('Reload utilities')),
+              child: Text(t('public.mobile.reloadUtilities'))),
           TextButton(
               onPressed: () => session.logout(),
-              child: const Text('Sign out')),
+              child: Text(t('common.signOut'))),
         ],
       ],
     );

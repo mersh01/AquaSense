@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/i18n/i18n.dart';
 import '../../core/session.dart';
 import '../../core/widgets.dart';
 import 'portal.dart';
 import 'ticket_thread.dart';
 
 String label(dynamic raw) {
-  if (raw == null || raw == '') return 'Not available';
+  if (raw == null || raw == '') return t('mobile.portal.notRecorded');
   final text = raw.toString().replaceAll('_', ' ').toLowerCase();
   return '${text[0].toUpperCase()}${text.substring(1)}';
 }
 
 String _date(dynamic value) {
-  if (value == null) return 'Not recorded';
+  if (value == null) return t('mobile.portal.notRecorded');
   final text = value.toString();
   // An invoice due date is a business date, not a UTC instant.
   if (!text.contains('T')) return text;
@@ -37,7 +38,7 @@ class RecordTile extends StatelessWidget {
     final (icon, title, subtitle) = switch (source) {
       Resource.meters => (
           Icons.speed,
-          '${connection?['connectionNumber']} · ${meter?['serialNumber'] ?? 'No meter installed'}',
+          '${connection?['connectionNumber']} · ${meter?['serialNumber'] ?? t('mobile.records.noMeter')}',
           [
             if (meter != null) label(meter['status']),
             connection?['serviceAddress']
@@ -45,8 +46,14 @@ class RecordTile extends StatelessWidget {
         ),
       Resource.invoices => (
           Icons.receipt_long_outlined,
-          'Invoice ${row['invoiceNumber']} · ${label(row['status'])}',
-          'Balance ${_amount(row, 'balanceDue')} · Due ${_date(row['dueDate'])}',
+          t('mobile.records.invoiceLine', {
+            'number': row['invoiceNumber'],
+            'status': label(row['status'])
+          }),
+          t('mobile.records.balanceDueLine', {
+            'amount': _amount(row, 'balanceDue'),
+            'date': _date(row['dueDate'])
+          }),
         ),
       Resource.payments => (
           Icons.payments_outlined,
@@ -59,7 +66,8 @@ class RecordTile extends StatelessWidget {
           [
             label(row['status']),
             if (row['workOrderStatus'] != null)
-              'Work: ${label(row['workOrderStatus'])}'
+              t('mobile.records.workLine',
+                  {'status': label(row['workOrderStatus'])})
           ].join(' · '),
         ),
       Resource.tickets => (
@@ -78,7 +86,9 @@ class RecordTile extends StatelessWidget {
       subtitle: Text([
         if (subtitle.isNotEmpty) subtitle,
         if (showTime)
-          '${row['updatedAt'] != null ? 'Updated' : 'Recorded'} ${_date(statusTime)}'
+          row['updatedAt'] != null
+              ? t('mobile.records.updated', {'date': _date(statusTime)})
+              : t('mobile.records.recorded', {'date': _date(statusTime)})
       ].join('\n')),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => Navigator.push(
@@ -87,11 +97,11 @@ class RecordTile extends StatelessWidget {
             builder: (_) => Scaffold(
               appBar: AppBar(
                   title: Text(switch (source) {
-                Resource.invoices => 'Invoice',
-                Resource.payments => 'Payment record',
-                Resource.meters => 'Meter details',
-                Resource.requests => 'Service request',
-                Resource.tickets => 'Support ticket',
+                Resource.invoices => t('mobile.records.invoice'),
+                Resource.payments => t('mobile.records.payment'),
+                Resource.meters => t('mobile.records.meterDetails'),
+                Resource.requests => t('mobile.records.serviceRequest'),
+                Resource.tickets => t('mobile.records.supportTicket'),
               })),
               body: SafeArea(
                   child: switch (source) {
@@ -101,12 +111,12 @@ class RecordTile extends StatelessWidget {
                     SectionCard(
                         title: _amount(row, 'amount'),
                         child: _Facts({
-                          'Status': label(row['status']),
-                          'Provider': row['provider'],
-                          'Reference': row['providerReference'],
-                          'Received': _date(row['receivedAt']),
-                          'Verified': _date(row['verifiedAt']),
-                          'Transaction ID': row['id'],
+                          t('mobile.records.status'): label(row['status']),
+                          t('mobile.records.provider'): row['provider'],
+                          t('mobile.records.reference'): row['providerReference'],
+                          t('mobile.records.received'): _date(row['receivedAt']),
+                          t('mobile.records.verified'): _date(row['verifiedAt']),
+                          t('mobile.records.transactionId'): row['id'],
                         })),
                   ]),
                 _ => _Detail(source, row['id'] as String),
@@ -175,28 +185,32 @@ class _Detail extends ConsumerWidget {
                               ? label(row['issueType'])
                               : '${row['ticketNumber']} · ${row['subject']}',
                           child: _Facts({
-                            'Status': label(row['status']),
+                            t('mobile.records.status'): label(row['status']),
                             if (row['category'] != null)
-                              'Category': label(row['category']),
-                            'Priority': label(row['priority']),
-                            'Description': row['description'],
-                            'Connection ID': row['serviceConnectionId'],
-                            'Created': _date(row['createdAt']),
-                            'Last update': _date(row['updatedAt']),
+                              t('mobile.records.category'): label(row['category']),
+                            t('mobile.records.priority'): label(row['priority']),
+                            t('mobile.records.description'): row['description'],
+                            t('mobile.records.connectionId'):
+                                row['serviceConnectionId'],
+                            t('mobile.records.created'): _date(row['createdAt']),
+                            t('mobile.records.lastUpdate'):
+                                _date(row['updatedAt']),
                             if (row['workOrderStatus'] != null)
-                              'Work order': label(row['workOrderStatus']),
-                            for (final entry in const {
-                              'workOrderScheduledAt': 'Scheduled',
-                              'workOrderCompletedAt': 'Completed',
-                              'slaResponseDueAt': 'Response due',
-                              'slaResolutionDueAt': 'Resolution due',
-                              'firstRespondedAt': 'First response',
-                              'resolvedAt': 'Resolved',
-                              'closedAt': 'Closed',
+                              t('mobile.records.workOrder'):
+                                  label(row['workOrderStatus']),
+                            for (final entry in {
+                              'workOrderScheduledAt': t('mobile.records.scheduled'),
+                              'workOrderCompletedAt': t('mobile.records.completed'),
+                              'slaResponseDueAt': t('mobile.records.responseDue'),
+                              'slaResolutionDueAt':
+                                  t('mobile.records.resolutionDue'),
+                              'firstRespondedAt': t('mobile.records.firstResponse'),
+                              'resolvedAt': t('mobile.records.resolved'),
+                              'closedAt': t('mobile.records.closed'),
                             }.entries)
                               if (row[entry.key] != null)
                                 entry.value: _date(row[entry.key]),
-                            'Reference': row['id'],
+                            t('mobile.records.reference'): row['id'],
                           }),
                         ),
                         if (source == Resource.tickets)
@@ -219,30 +233,39 @@ class _Invoice extends StatelessWidget {
         SectionCard(
             title: '${row['invoiceNumber']} · ${label(row['status'])}',
             child: _Facts({
-              'Balance due': _amount(row, 'balanceDue'),
-              'Issued': _date(row['issueDate']),
-              'Due date': _date(row['dueDate']),
-              'Measurement period':
-                  '${_date(row['measuredFrom'])} – ${_date(row['measuredTo'])}',
-              'Billable consumption':
-                  '${row['billableConsumption']} ${row['consumptionUnit'] ?? ''}',
-              'Tariff': row['tariffName'],
+              t('mobile.records.balanceDue'): _amount(row, 'balanceDue'),
+              t('mobile.records.issued'): _date(row['issueDate']),
+              t('mobile.records.dueDate'): _date(row['dueDate']),
+              t('mobile.records.measurementPeriod'): t('mobile.records.periodRange', {
+                'from': _date(row['measuredFrom']),
+                'to': _date(row['measuredTo'])
+              }),
+              t('mobile.records.billableConsumption'):
+                  t('mobile.records.consumptionLine', {
+                'value': row['billableConsumption'],
+                'unit': row['consumptionUnit'] ?? ''
+              }),
+              t('mobile.records.tariff'): row['tariffName'],
             })),
         SectionCard(
-            title: 'Charges',
+            title: t('mobile.records.charges'),
             child: Column(children: [
               for (final item in records(row['items']))
                 ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text('${item['description']}'),
-                    subtitle: Text(
-                        '${item['quantity']} × ${item['unitPrice']}\n${item['amount']} ${row['currencyCode']}')),
+                    subtitle: Text(t('mobile.records.chargeLine', {
+                      'quantity': item['quantity'],
+                      'price': item['unitPrice'],
+                      'amount': item['amount'],
+                      'currency': row['currencyCode']
+                    }))),
               const Divider(),
               _Facts({
-                'Subtotal': _amount(row, 'subtotal'),
-                'Tax': _amount(row, 'taxAmount'),
-                'Total': _amount(row, 'totalAmount'),
-                'Paid': _amount(row, 'paidAmount'),
+                t('mobile.records.subtotal'): _amount(row, 'subtotal'),
+                t('mobile.records.tax'): _amount(row, 'taxAmount'),
+                t('mobile.records.total'): _amount(row, 'totalAmount'),
+                t('mobile.records.paid'): _amount(row, 'paidAmount'),
               }),
             ])),
       ]);
@@ -263,14 +286,14 @@ class _MeterState extends ConsumerState<_Meter> {
   Widget _usage(Json meter) {
     final query = usageProvider((widget.connection['id'] as String, days));
     return SectionCard(
-        title: 'Your water use',
+        title: t('mobile.records.waterUse'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(spacing: 8, children: [
               for (final duration in [7, 30, 90, 365])
                 ChoiceChip(
-                    label: Text('$duration days'),
+                    label: Text(t('mobile.records.days', {'count': duration})),
                     selected: duration == days,
                     onSelected: (_) => setState(() => days = duration)),
             ]),
@@ -281,32 +304,43 @@ class _MeterState extends ConsumerState<_Meter> {
                       ErrorNotice(error, () => ref.invalidate(query)),
                   data: (data) {
                     if (data['installationId'] != meter['installationId']) {
-                      return const EmptyNotice(
-                          'The meter has changed. Return to your meters and refresh.');
+                      return EmptyNotice(t('mobile.records.meterChanged'));
                     }
                     final latest = data['latest'] as Json?;
                     final totals = data['consumption'] as Json;
                     final unit = totals['unit'] ?? '';
                     return _Facts({
-                      'Latest register': latest == null
-                          ? 'No eligible reading yet'
-                          : '${latest['readingValue']} ${latest['readingUnit']} · ${_date(latest['measuredAt'])}',
-                      'Period':
-                          '${_date(totals['measuredFrom'])} – ${_date(totals['measuredTo'])}',
-                      'Billable consumption':
+                      t('mobile.records.latestRegister'): latest == null
+                          ? t('mobile.records.noReading')
+                          : t('mobile.records.readingLine', {
+                              'value': latest['readingValue'],
+                              'unit': latest['readingUnit'],
+                              'date': _date(latest['measuredAt'])
+                            }),
+                      t('mobile.records.period'): t('mobile.records.periodRange', {
+                        'from': _date(totals['measuredFrom']),
+                        'to': _date(totals['measuredTo'])
+                      }),
+                      t('mobile.records.billableConsumption'):
                           totals['billableIntervalCount'] == 0
-                              ? 'No billable intervals in this period'
-                              : '${totals['billableConsumption']} $unit',
+                              ? t('mobile.records.noIntervals')
+                              : t('mobile.records.consumptionLine', {
+                                  'value': totals['billableConsumption'],
+                                  'unit': unit
+                                }),
                       if (totals['anomalyIntervalCount'] != 0)
-                        'Excluded volume':
-                            '${totals['excludedAnomalyVolume']} $unit',
+                        t('mobile.records.excludedVolume'):
+                            t('mobile.records.consumptionLine', {
+                          'value': totals['excludedAnomalyVolume'],
+                          'unit': unit
+                        }),
                     });
                   },
                 ),
             TextButton.icon(
                 onPressed: () => ref.invalidate(query),
                 icon: const Icon(Icons.refresh),
-                label: const Text('Refresh usage')),
+                label: Text(t('mobile.records.refreshUsage'))),
           ],
         ));
   }
@@ -317,33 +351,42 @@ class _MeterState extends ConsumerState<_Meter> {
     final connection = widget.connection;
     return ListView(padding: const EdgeInsets.all(16), children: [
       if (meter == null)
-        const EmptyNotice('No meter installed on this connection.')
+        EmptyNotice(t('mobile.records.noMeterOnConnection'))
       else ...[
         if (ref.watch(sessionProvider).can(usagePermission)) _usage(meter),
         SectionCard(
             title: '${meter['serialNumber']}',
             child: _Facts({
-              'Meter status': label(meter['status']),
-              'Manufacturer': meter['manufacturer'],
-              'Model': meter['modelName'],
-              'Meter identifier': meter['externalDeviceId'],
-              'Installation': label(meter['installationStatus']),
-              'Installed': _date(meter['installedAt']),
+              t('mobile.records.meterStatus'): label(meter['status']),
+              t('mobile.records.manufacturer'): meter['manufacturer'],
+              t('mobile.records.model'): meter['modelName'],
+              t('mobile.records.meterIdentifier'): meter['externalDeviceId'],
+              t('mobile.records.installation'):
+                  label(meter['installationStatus']),
+              t('mobile.records.installed'): _date(meter['installedAt']),
               if (meter['installLatitude'] != null &&
                   meter['installLongitude'] != null)
-                'Meter coordinates':
-                    '${meter['installLatitude']}, ${meter['installLongitude']}',
+                t('mobile.records.meterCoordinates'):
+                    t('mobile.records.coordinates', {
+                  'lat': meter['installLatitude'],
+                  'lng': meter['installLongitude']
+                }),
             })),
       ],
       SectionCard(
-          title: 'Connection ${connection['connectionNumber']}',
+          title: t('mobile.records.connectionTitle',
+              {'number': connection['connectionNumber']}),
           child: _Facts({
-            'Connection status': label(connection['status']),
-            'Service address': connection['serviceAddress'] ?? 'Not recorded',
+            t('mobile.records.connectionStatus'): label(connection['status']),
+            t('mobile.records.serviceAddress'):
+                connection['serviceAddress'] ?? t('mobile.portal.notRecorded'),
             if (connection['serviceLatitude'] != null &&
                 connection['serviceLongitude'] != null)
-              'Service coordinates':
-                  '${connection['serviceLatitude']}, ${connection['serviceLongitude']}',
+              t('mobile.records.serviceCoordinates'):
+                  t('mobile.records.coordinates', {
+                'lat': connection['serviceLatitude'],
+                'lng': connection['serviceLongitude']
+              }),
           })),
     ]);
   }

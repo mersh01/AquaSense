@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'brand.dart';
+import 'i18n/i18n.dart';
 import 'network/aqua_api.dart';
 
 ThemeData aquaTheme() {
@@ -65,11 +66,11 @@ class ErrorNotice extends StatelessWidget {
       Column(mainAxisSize: MainAxisSize.min, children: [
         EmptyNotice(error is ApiFailure || error is String
             ? '$error'
-            : 'Unable to load this information.'),
+            : t('mobile.errors.unableToLoad')),
         OutlinedButton.icon(
             onPressed: retry,
             icon: const Icon(Icons.refresh),
-            label: const Text('Try again'))
+            label: Text(t('mobile.errors.tryAgain')))
       ]);
 }
 
@@ -81,9 +82,9 @@ Future<bool> confirmAction(
             AlertDialog(title: Text(title), content: Text(message), actions: [
               TextButton(
                   onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Cancel')),
+                  child: Text(t('common.cancel'))),
               FilledButton(
                   onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Confirm')),
+                  child: Text(t('common.confirm'))),
             ])) ??
     false;

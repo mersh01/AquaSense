@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import '../i18n/i18n.dart';
+
 class PublicUtility {
   PublicUtility({required this.tenantId, required this.name, required this.code});
 
@@ -127,12 +129,12 @@ class PublicOnboardingApi {
     if (error is DioException) {
       if (error.type == DioExceptionType.connectionError ||
           error.type == DioExceptionType.connectionTimeout) {
-        return 'Cannot reach AquaSense. Check the PC address and Wi‑Fi.';
+        return t('mobile.registration.cannotReach');
       }
       if (error.response?.statusCode == 429) {
-        return 'Too many attempts. Wait a few minutes and try again.';
+        return t('mobile.registration.tooManyAttempts');
       }
     }
-    return 'We could not complete registration. Check your details and try again.';
+    return t('mobile.registration.failed');
   }
 }

@@ -22,3 +22,4 @@ Local HTTP Basic users require `SPRING_PROFILES_ACTIVE=dev`. Production uses `pr
 - Public language list: `GET /api/v1/public/languages`
 - Signed-in language choice: `GET/PATCH /api/v1/users/me` with `preferredLanguage`. `V098` stores the preference. `V099` seeds the English web catalog keys.
 - Error bodies keep `detail` and add `message`, `code`, and `parameters`. `V100` seeds SMS and system alert templates and stores alert message keys.
+- Mobile uses the same keys, bundled English, and cached published catalogs. `V101` seeds the mobile English keys.

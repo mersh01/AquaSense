@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/deployment.dart';
 import '../../core/brand.dart';
+import '../../core/i18n/i18n.dart';
 
 final deploymentSettingsProvider =
     ChangeNotifierProvider<DeploymentSettings>((ref) {
@@ -53,7 +54,7 @@ class _ServerHostPanelState extends ConsumerState<ServerHostPanel> {
     } on FormatException catch (e) {
       setState(() => _error = e.message);
     } catch (_) {
-      setState(() => _error = 'Could not save server address.');
+      setState(() => _error = t('mobile.server.saveFailed'));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -68,20 +69,16 @@ class _ServerHostPanelState extends ConsumerState<ServerHostPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Developer PC on your Wi‑Fi',
+          t('mobile.server.title'),
           style: Theme.of(context).textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: AquaColors.ink,
               ),
         ),
         const SizedBox(height: 6),
-        const Text(
-          'Enter your computer’s IPv4 on this network (same Wi‑Fi as the phone). '
-          'API uses port 8080 and sign-in uses 8180.\n\n'
-          'After a new Wi‑Fi changes your PC’s IP, you must also run on the PC '
-          '(PowerShell, repo): apps/mobile/scripts/sync-keycloak-lan-host.ps1 '
-          'and restart the backend — Keycloak keeps the old IP until you do.',
-          style: TextStyle(color: AquaColors.body, fontSize: 13, height: 1.45),
+        Text(
+          '${t('mobile.server.help')}\n\n${t('mobile.server.syncHelp')}',
+          style: const TextStyle(color: AquaColors.body, fontSize: 13, height: 1.45),
         ),
         const SizedBox(height: 10),
         TextField(
@@ -90,8 +87,8 @@ class _ServerHostPanelState extends ConsumerState<ServerHostPanel> {
           textInputAction: TextInputAction.done,
           autocorrect: false,
           decoration: InputDecoration(
-            labelText: 'PC address',
-            hintText: 'e.g. 192.168.11.32',
+            labelText: t('mobile.server.address'),
+            hintText: t('mobile.server.example'),
             errorText: _error,
             border: const OutlineInputBorder(),
           ),
@@ -113,7 +110,7 @@ class _ServerHostPanelState extends ConsumerState<ServerHostPanel> {
                     color: Colors.white,
                   ),
                 )
-              : const Text('Save server address'),
+              : Text(t('mobile.server.save')),
         ),
         if (DeploymentDefaults.origin.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -127,7 +124,7 @@ class _ServerHostPanelState extends ConsumerState<ServerHostPanel> {
                     widget.onSaved();
                   },
             child: Text(
-              'Reset to ${DeploymentDefaults.origin}',
+              t('mobile.server.reset', {'origin': DeploymentDefaults.origin}),
               style: const TextStyle(fontSize: 12),
             ),
           ),
@@ -136,7 +133,8 @@ class _ServerHostPanelState extends ConsumerState<ServerHostPanel> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'API: ${deployment.origin}\nSign-in: ${deployment.issuer}',
+              t('mobile.server.current',
+                  {'api': deployment.origin, 'issuer': deployment.issuer}),
               style: const TextStyle(color: AquaColors.muted, fontSize: 12, height: 1.35),
             ),
           ),

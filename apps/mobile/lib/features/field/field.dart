@@ -1,3 +1,4 @@
+import 'package:aquasense_mobile/core/i18n/i18n.dart';
 import 'package:aquasense_mobile/core/session.dart';
 import 'package:aquasense_mobile/core/widgets.dart';
 import 'package:flutter/material.dart';
@@ -40,7 +41,7 @@ class FieldPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final repo = ref.watch(_repository);
-    if (repo == null) return const EmptyNotice('Technician access required.');
+    if (repo == null) return EmptyNotice(t('mobile.field.accessRequired'));
     return _Orders(
         key: ValueKey((repo, tab)),
         repo: repo,
@@ -93,9 +94,9 @@ class _OrdersState extends State<_Orders> {
         MaterialPageRoute(
             builder: (context) => Consumer(builder: (context, ref, _) {
                   if (ref.watch(_repository) != repo) {
-                    return const Scaffold(
+                    return Scaffold(
                         body: SafeArea(
-                            child: EmptyNotice('Field session closed.')));
+                            child: EmptyNotice(t('mobile.field.sessionClosed'))));
                   }
                   return OrderDetail(repo: repo, id: work.id);
                 })));
@@ -139,8 +140,8 @@ class _OrdersState extends State<_Orders> {
                                 const SizedBox(height: 14),
                                 Text(
                                     result.offline
-                                        ? 'On this device'
-                                        : 'My workload',
+                                        ? t('mobile.field.onDevice')
+                                        : t('mobile.field.workload'),
                                     style: TextStyle(color: scheme.onPrimary)),
                                 const SizedBox(height: 6),
                                 Wrap(spacing: 12, runSpacing: 8, children: [
@@ -157,21 +158,21 @@ class _OrdersState extends State<_Orders> {
                                   ActionChip(
                                       avatar: const Icon(Icons.edit_note),
                                       label: Text(
-                                          '${result.drafts.length} drafts'),
+                                          t('mobile.field.draftsCount', {
+                                            'count': result.drafts.length
+                                          })),
                                       onPressed: () => _filter('DRAFTS')),
                                 ]),
                               ]),
                         )),
                   if (widget.tab == 2)
-                    const SectionCard(
-                        title: 'Inspections & maintenance',
-                        child: Text(
-                            'Open an order to record site evidence, readings or a repair. Start assigned work from My tasks.')),
+                    SectionCard(
+                        title: t('mobile.field.inspections'),
+                        child: Text(t('mobile.field.inspectionsHint'))),
                   if (updates)
-                    const SectionCard(
-                        title: 'Assignment updates',
-                        child: Text(
-                            'Latest status for each assigned order. Pull down to refresh.')),
+                    SectionCard(
+                        title: t('mobile.field.assignmentUpdates'),
+                        child: Text(t('mobile.field.assignmentHint'))),
                   if (!updates)
                     SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
@@ -189,7 +190,9 @@ class _OrdersState extends State<_Orders> {
                                 padding: const EdgeInsets.only(right: 8),
                                 child: ChoiceChip(
                                     label: Text(
-                                        value == null ? 'All' : label(value)),
+                                        value == null
+                                            ? t('mobile.field.all')
+                                            : label(value)),
                                     selected:
                                         (drafts ? 'DRAFTS' : status) == value,
                                     onSelected: (_) => _filter(value))),
@@ -197,21 +200,27 @@ class _OrdersState extends State<_Orders> {
                   if (result.offline)
                     SectionCard(
                         child: Text(drafts
-                            ? 'Saved on this device. Open a draft to review and send.'
-                            : 'Offline • showing saved assignments only. No changes are sent automatically.')),
+                            ? t('mobile.field.draftsHint')
+                            : t('mobile.offline.assignmentsOnly'))),
                   Row(children: [
                     Expanded(
                         child: Text(
-                            '${result.total} ${updates ? 'updates' : 'orders'}',
+                            updates
+                                ? t('mobile.field.updatesCount',
+                                    {'count': result.total})
+                                : t('mobile.field.ordersCount',
+                                    {'count': result.total}),
                             style: Theme.of(context).textTheme.titleMedium)),
                     IconButton(
                         onPressed: _load,
                         icon: const Icon(Icons.refresh),
-                        tooltip: 'Refresh'),
+                        tooltip: t('mobile.field.refresh')),
                   ]),
                   if (result.orders.isEmpty)
                     EmptyNotice(
-                        drafts ? 'No saved drafts.' : 'No assignments here.'),
+                        drafts
+                            ? t('mobile.field.noDrafts')
+                            : t('mobile.field.noAssignments')),
                   for (final work in result.orders)
                     Card(
                         child: ListTile(
@@ -231,14 +240,17 @@ class _OrdersState extends State<_Orders> {
                           Text('${label(work.type)} • ${label(work.status)}'),
                       subtitle: Text([
                         if (updates)
-                          'Updated ${localTime(context, work.version)}',
+                          t('mobile.field.updated',
+                              {'time': localTime(context, work.version)}),
                         if (work.address.isNotEmpty) work.address,
                         if (!updates && work.data['scheduledAt'] != null)
                           localTime(context, work.data['scheduledAt']),
                         if (work.data['priority'] != null)
-                          '${label(work.data['priority'])} priority',
-                        if (work.assigned && work.accepted) 'Accepted',
-                        if (result.drafts.contains(work.id)) 'Draft on device',
+                          t('mobile.field.priority',
+                              {'priority': label(work.data['priority'])}),
+                        if (work.assigned && work.accepted) t('mobile.field.accepted'),
+                        if (result.drafts.contains(work.id))
+                          t('mobile.field.draftOnDevice'),
                       ].join('\n')),
                       trailing: const Icon(Icons.chevron_right),
                     )),
@@ -247,7 +259,7 @@ class _OrdersState extends State<_Orders> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           IconButton(
-                              tooltip: 'Previous',
+                              tooltip: t('mobile.field.previous'),
                               onPressed: page > 0
                                   ? () {
                                       page--;
@@ -255,9 +267,10 @@ class _OrdersState extends State<_Orders> {
                                     }
                                   : null,
                               icon: const Icon(Icons.arrow_back)),
-                          Text('Page ${page + 1} of ${result.pages}'),
+                          Text(t('mobile.field.pageOf',
+                              {'page': page + 1, 'pages': result.pages})),
                           IconButton(
-                              tooltip: 'Next',
+                              tooltip: t('mobile.field.next'),
                               onPressed: page + 1 < result.pages
                                   ? () {
                                       page++;

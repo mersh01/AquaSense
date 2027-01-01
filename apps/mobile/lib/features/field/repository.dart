@@ -1,3 +1,4 @@
+import 'package:aquasense_mobile/core/i18n/i18n.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -51,7 +52,7 @@ class FieldRepository {
 
   void _check() {
     vault.checkActive();
-    if (!authorized()) throw const AccessLost();
+    if (!authorized()) throw AccessLost();
   }
 
   // A negative authorization result must never be converted into offline
@@ -65,7 +66,7 @@ class FieldRepository {
     } on ApiFailure catch (error) {
       if (![401, 403, 404].contains(error.status)) rethrow;
       await _quarantine(error.status == 401 ? null : id);
-      throw const AccessLost();
+      throw AccessLost();
     } on AccessLost {
       await _quarantine(id);
       rethrow;
@@ -175,7 +176,7 @@ class FieldRepository {
           try {
             review = await get('me/field-work/$pathId') as Json;
             if (review['status'] is! String) {
-              throw const FieldIssue('Unable to verify review status.');
+              throw FieldIssue(t('mobile.field.verifyReview'));
             }
           } on ApiFailure catch (e) {
             if (e.status != 404) rethrow;
@@ -195,8 +196,8 @@ class FieldRepository {
           final entry =
               await vault.read((index) => index['order/$id'] as Json?);
           if (entry == null) {
-            throw const FieldIssue(
-                'No offline copy. Reconnect to open this assignment.');
+            throw FieldIssue(
+                t('mobile.offline.noCopy'));
           }
           final work = Work(entry['work']);
           work.verify(user, id);
@@ -218,7 +219,7 @@ class FieldRepository {
 
   Future<FieldDraft?> draft(String id) => vault.read((index) {
         _check();
-        if (!index.containsKey('order/$id')) throw const AccessLost();
+        if (!index.containsKey('order/$id')) throw AccessLost();
         final value = index['draft/$id'] as Json?;
         return value == null ? null : FieldDraft.fromJson(value);
       });
@@ -227,7 +228,7 @@ class FieldRepository {
     final snapshot = jsonDecode(jsonEncode(draft.data));
     return vault.update((index) {
       _check();
-      if (!index.containsKey('order/$id')) throw const AccessLost();
+      if (!index.containsKey('order/$id')) throw AccessLost();
       index['draft/$id'] = snapshot;
     });
   }
@@ -257,20 +258,20 @@ class FieldRepository {
             draft.data['attempted'] == true;
         if ((action == 'SUBMIT' && !canSubmit(work)) ||
             (draft.photos.isNotEmpty && !canUpload)) {
-          throw const FieldIssue('Required field permissions are unavailable.');
+          throw FieldIssue(t('mobile.field.permissionsMissing'));
         }
         if (!receipt) draft.prepare(work, review, action);
         await save(id, draft);
         final fresh = await detail(id, requireOnline: true);
         if (fresh.review != null && fresh.review!['status'] != 'REJECTED') {
-          throw const FieldIssue(
-              'This submission is already recorded. Refresh to see its status.');
+          throw FieldIssue(
+              t('mobile.field.alreadyRecorded'));
         }
         if (!receipt) draft.check(fresh.work, fresh.review, action);
         if (action == 'SUBMIT' &&
             draft.data['confirmedAddress'] != fresh.work.address) {
-          throw const FieldIssue(
-              'The service address changed. Refresh and reconfirm it.');
+          throw FieldIssue(
+              t('mobile.field.addressChanged'));
         }
         final payload = draft.payload!;
         final uris = payload['photoUris'] as List?;
@@ -280,7 +281,7 @@ class FieldRepository {
             _check();
             final uri = await upload(bytes);
             if (uri.isEmpty) {
-              throw const FieldIssue('Photo upload was not acknowledged.');
+              throw FieldIssue(t('mobile.field.photoNotAcked'));
             }
             uris.add(uri);
             await save(id, draft);

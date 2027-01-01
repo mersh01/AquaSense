@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:aquasense_mobile/core/i18n/i18n.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,7 +12,7 @@ import 'work.dart';
 
 Future<Json> capturePosition() async {
   if (!await Geolocator.isLocationServiceEnabled()) {
-    throw const FieldIssue('Turn on location services, then try again.');
+    throw FieldIssue(t('mobile.field.locationServices'));
   }
   var permission = await Geolocator.checkPermission();
   if (permission == LocationPermission.denied) {
@@ -19,8 +20,7 @@ Future<Json> capturePosition() async {
   }
   if (permission != LocationPermission.whileInUse &&
       permission != LocationPermission.always) {
-    throw const FieldIssue(
-        'Allow location while using AquaSense in device settings.');
+    throw FieldIssue(t('mobile.field.locationPermission'));
   }
   try {
     final position = await Geolocator.getCurrentPosition(
@@ -30,7 +30,7 @@ Future<Json> capturePosition() async {
         position.latitude.abs() > 90 ||
         !position.longitude.isFinite ||
         position.longitude.abs() > 180) {
-      throw const FieldIssue('Invalid coordinates.');
+      throw FieldIssue(t('mobile.field.invalidCoordinates'));
     }
     return {
       'latitude': position.latitude,
@@ -39,8 +39,7 @@ Future<Json> capturePosition() async {
         'accuracyMeters': position.accuracy,
     };
   } catch (_) {
-    throw const FieldIssue(
-        'Location unavailable. Check permissions and try again outdoors.');
+    throw FieldIssue(t('mobile.field.locationUnavailable'));
   }
 }
 
@@ -54,17 +53,16 @@ Future<Uint8List?> capturePhoto() async {
         imageQuality: 85,
         requestFullMetadata: false);
   } catch (_) {
-    throw const FieldIssue(
-        'Camera unavailable. Check the camera permission in settings.');
+    throw FieldIssue(t('mobile.field.cameraUnavailable'));
   }
   if (image == null) return null;
   try {
     if (await image.length() > 10 * 1024 * 1024) {
-      throw const FieldIssue('Photo exceeds 10 MB.');
+      throw FieldIssue(t('mobile.field.photoTooLarge'));
     }
     final bytes = await image.readAsBytes();
     if (bytes.length < 3 || bytes[0] != 0xff || bytes[1] != 0xd8) {
-      throw const FieldIssue('The camera must provide a JPEG photo.');
+      throw FieldIssue(t('mobile.field.jpegRequired'));
     }
     return bytes;
   } finally {
@@ -82,7 +80,7 @@ Future<void> openMap(Work work) async {
       ? Uri.https('maps.apple.com', '/', {'q': destination})
       : Uri.parse('geo:0,0?q=${Uri.encodeComponent(destination)}');
   if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-    throw const FieldIssue('No maps app available.');
+    throw FieldIssue(t('mobile.field.noMaps'));
   }
 }
 
@@ -107,7 +105,9 @@ class _PhotoTileState extends State<PhotoTile> {
         FutureBuilder<Uint8List>(
             future: bytes,
             builder: (context, snapshot) {
-              if (snapshot.hasError) return const Text('Photo unavailable');
+              if (snapshot.hasError) {
+                return Text(t('mobile.field.photoUnavailable'));
+              }
               if (!snapshot.hasData) return const LinearProgressIndicator();
               return ClipRRect(
                   borderRadius: BorderRadius.circular(12),
@@ -117,10 +117,13 @@ class _PhotoTileState extends State<PhotoTile> {
                     height: 110,
                     fit: BoxFit.cover,
                     cacheWidth: 260,
-                    errorBuilder: (_, __, ___) => const Text('Cannot preview'),
+                    errorBuilder: (_, __, ___) =>
+                        Text(t('mobile.field.cannotPreview')),
                   ));
             }),
         if (widget.remove != null)
-          TextButton(onPressed: widget.remove, child: const Text('Remove')),
+          TextButton(
+              onPressed: widget.remove,
+              child: Text(t('mobile.field.removePhoto'))),
       ]));
 }

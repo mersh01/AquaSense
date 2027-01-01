@@ -1309,6 +1309,7 @@ Published catalogs:
 - `GET /api/v1/users/me` includes `preferredLanguage`. `PATCH /api/v1/users/me` accepts `{ "preferredLanguage": "am" }` and rejects unknown or disabled platform languages.
 - Error responses keep `detail` and add `message` with the same text, plus a stable `code` and a `parameters` object.
 - SMS and system alert text use the recipient language: saved profile language, then `Accept-Language` for OTP, then the tenant default, then English.
+- The mobile app uses the same keys, ships bundled English, and caches published catalogs for offline use.
 - `translation.manage` is granted to `TENANT_ADMIN`. Platform packs are shared and read-only to tenants.
 37. Shared Frontend API Integration
 All web applications should use a centralized API client.

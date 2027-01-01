@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/i18n/i18n.dart';
 import '../../core/session.dart';
 import '../../core/widgets.dart';
 
@@ -30,11 +31,11 @@ class _ReviewsState extends ConsumerState<ReviewsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Work reviews'), actions: [
+      appBar: AppBar(title: Text(t('mobile.reviews.title')), actions: [
         IconButton(
             onPressed: _refresh,
             icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh')
+            tooltip: t('mobile.reviews.refresh'))
       ]),
       body: FutureBuilder(
           future: _request,
@@ -48,7 +49,7 @@ class _ReviewsState extends ConsumerState<ReviewsScreen> {
             final rows = (snapshot.data['content'] as List).cast<_Row>();
             return ListView(padding: const EdgeInsets.all(16), children: [
               if (rows.isEmpty)
-                const EmptyNotice('No work has been submitted for review.'),
+                EmptyNotice(t('mobile.reviews.none')),
               for (final row in rows)
                 Card(
                     child: ListTile(
@@ -70,8 +71,8 @@ class _ReviewsState extends ConsumerState<ReviewsScreen> {
                             _refresh();
                           }
                         : null,
-                    child: const Text('Previous')),
-                Text('Page ${_page + 1}'),
+                    child: Text(t('mobile.field.previous'))),
+                Text(t('mobile.reviews.page', {'page': _page + 1})),
                 TextButton(
                     onPressed: _page + 1 < snapshot.data['totalPages']
                         ? () {
@@ -79,22 +80,32 @@ class _ReviewsState extends ConsumerState<ReviewsScreen> {
                             _refresh();
                           }
                         : null,
-                    child: const Text('Next')),
+                    child: Text(t('mobile.field.next'))),
               ]),
             ]);
           }));
 }
 
-String _title(_Row row) => row['issueType'].toString().replaceAll('_', ' ');
+String _title(_Row row) => switch (row['issueType'].toString().toUpperCase()) {
+      'METER_INSTALLATION' => t('mobile.portal.issueInstall'),
+      'METER_REPLACEMENT' => t('mobile.portal.issueReplace'),
+      'METER_READING' => t('mobile.portal.issueReading'),
+      'MAINTENANCE' => t('mobile.portal.issueMaintenance'),
+      'LEAK_REPORT' => t('mobile.portal.issueLeak'),
+      'METER_CHECK' => t('mobile.portal.issueCheck'),
+      'RECONNECTION' => t('mobile.portal.issueReconnect'),
+      'OTHER' => t('mobile.portal.issueOther'),
+      _ => row['issueType'].toString().replaceAll('_', ' '),
+    };
 String _time(_Row row) =>
     DateTime.parse(row['measuredAt']).toLocal().toString().split('.').first;
 String _status(_Row row) => switch (row['status']) {
-      'PENDING_REVIEW' => 'Your review is needed',
-      'REJECTED' => 'Returned for correction',
-      'APPROVED' => 'Approved • awaiting utility processing',
-      'PROCESSED' => 'Processed by utility',
-      'SUBMITTED' => 'Reading submitted',
-      _ => 'Check with the utility',
+      'PENDING_REVIEW' => t('mobile.reviews.needed'),
+      'REJECTED' => t('mobile.reviews.returned'),
+      'APPROVED' => t('mobile.reviews.approved'),
+      'PROCESSED' => t('mobile.reviews.processed'),
+      'SUBMITTED' => t('mobile.reviews.readingSubmitted'),
+      _ => t('mobile.reviews.checkUtility'),
     };
 
 class WorkEvidence extends ConsumerStatefulWidget {
@@ -128,15 +139,13 @@ class _EvidenceState extends ConsumerState<WorkEvidence> {
   Future<void> _decide(bool approve) async {
     final reason = _reason.text.trim();
     if (!approve && reason.isEmpty) {
-      setState(() => _error = 'Explain what needs to be corrected.');
+      setState(() => _error = t('mobile.reviews.explain'));
       return;
     }
     final ok = await confirmAction(
         context,
-        approve ? 'Approve this work?' : 'Return for correction?',
-        approve
-            ? 'Your utility still needs to verify and process this work. This will not activate a meter.'
-            : reason);
+        approve ? t('mobile.reviews.approveTitle') : t('mobile.reviews.rejectTitle'),
+        approve ? t('mobile.reviews.approveBody') : reason);
     if (!ok || !mounted || _sending) return;
     setState(() {
       _sending = true;
@@ -154,7 +163,7 @@ class _EvidenceState extends ConsumerState<WorkEvidence> {
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _error = e is ApiFailure ? '$e' : 'Refresh to check your decision.';
+        _error = e is ApiFailure ? '$e' : t('mobile.reviews.refreshDecision');
       });
     }
   }
@@ -166,7 +175,7 @@ class _EvidenceState extends ConsumerState<WorkEvidence> {
         ref.read(sessionProvider).can('portal.request.self.create') &&
             row['status'] == 'PENDING_REVIEW';
     return Scaffold(
-        appBar: AppBar(title: const Text('Work details')),
+        appBar: AppBar(title: Text(t('mobile.reviews.details'))),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           SectionCard(
               title: _title(row),
@@ -176,20 +185,25 @@ class _EvidenceState extends ConsumerState<WorkEvidence> {
                     Text(_status(row),
                         style: Theme.of(context).textTheme.titleMedium),
                     Text(_time(row)),
-                    for (final entry in const {
-                      'serialNumber': 'Meter',
-                      'model': 'Model',
-                      'oldReading': 'Previous meter (m³)',
-                      'reading': 'Reading (m³)',
-                      'replacementReason': 'Replacement reason',
-                      'readingStatus': 'Reading status',
-                      'notes': 'Work notes',
-                      'reason': 'Correction requested',
+                    for (final entry in {
+                      'serialNumber': t('mobile.reviews.meter'),
+                      'model': t('mobile.reviews.model'),
+                      'oldReading': t('mobile.reviews.previousMeter'),
+                      'reading': t('mobile.reviews.reading'),
+                      'replacementReason': t('mobile.reviews.replaceReason'),
+                      'readingStatus': t('mobile.reviews.readingStatus'),
+                      'notes': t('mobile.reviews.notes'),
+                      'reason': t('mobile.reviews.correction'),
                     }.entries)
                       if (row[entry.key] != null)
-                        Text('${entry.value}: ${row[entry.key]}'),
-                    SelectableText(
-                        'GPS: ${row['latitude']}, ${row['longitude']}'),
+                        Text(t('mobile.reviews.detailLine', {
+                          'label': entry.value,
+                          'value': row[entry.key]
+                        })),
+                    SelectableText(t('mobile.reviews.gps', {
+                      'lat': row['latitude'],
+                      'lng': row['longitude']
+                    })),
                   ])),
           for (var i = 0; i < _photos.length; i++)
             SizedBox(
@@ -207,15 +221,16 @@ class _EvidenceState extends ConsumerState<WorkEvidence> {
                       return InteractiveViewer(
                           child: Image.memory(snapshot.data!,
                               fit: BoxFit.contain,
-                              semanticLabel: 'Evidence photo ${i + 1}',
-                              errorBuilder: (_, __, ___) => const EmptyNotice(
-                                  'Cannot display this image.')));
+                              semanticLabel:
+                                  t('mobile.reviews.photo', {'n': i + 1}),
+                              errorBuilder: (_, __, ___) =>
+                                  EmptyNotice(t('mobile.reviews.cannotDisplay'))));
                     })),
           if (canDecide) ...[
             const SizedBox(height: 16),
             FilledButton(
                 onPressed: _sending ? null : () => _decide(true),
-                child: const Text('Approve work')),
+                child: Text(t('mobile.reviews.approve'))),
             const SizedBox(height: 18),
             TextField(
                 controller: _reason,
@@ -223,10 +238,10 @@ class _EvidenceState extends ConsumerState<WorkEvidence> {
                 maxLines: 3,
                 enabled: !_sending,
                 decoration:
-                    const InputDecoration(labelText: 'Reason for rejection')),
+                    InputDecoration(labelText: t('mobile.reviews.rejectReason'))),
             OutlinedButton(
                 onPressed: _sending ? null : () => _decide(false),
-                child: const Text('Reject work')),
+                child: Text(t('mobile.reviews.reject'))),
             if (_sending) const LinearProgressIndicator(),
             if (_error != null) EmptyNotice(_error!),
           ],
