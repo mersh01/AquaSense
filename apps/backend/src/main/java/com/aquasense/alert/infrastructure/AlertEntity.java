@@ -6,8 +6,11 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 @Entity
@@ -40,6 +43,16 @@ public class AlertEntity {
 
     @Column
     private String description;
+
+    @Column(name = "title_key", length = 200)
+    private String titleKey;
+
+    @Column(name = "description_key", length = 200)
+    private String descriptionKey;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "message_params", columnDefinition = "jsonb")
+    private Map<String, Object> messageParams;
 
     @Column(name = "source_type", length = 50)
     private String sourceType;
@@ -121,6 +134,12 @@ public class AlertEntity {
     public void setTitle(String title) { this.title = title; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+    public String getTitleKey() { return titleKey; }
+    public void setTitleKey(String titleKey) { this.titleKey = titleKey; }
+    public String getDescriptionKey() { return descriptionKey; }
+    public void setDescriptionKey(String descriptionKey) { this.descriptionKey = descriptionKey; }
+    public Map<String, Object> getMessageParams() { return messageParams; }
+    public void setMessageParams(Map<String, Object> messageParams) { this.messageParams = messageParams; }
     public String getSourceType() { return sourceType; }
     public void setSourceType(String sourceType) { this.sourceType = sourceType; }
     public UUID getSourceId() { return sourceId; }

@@ -6,6 +6,7 @@
             "device :: api",
             "identity :: api",
             "organization :: api",
+            "translation :: api",
             "shared"
         })
 package com.aquasense.alert;

@@ -1307,6 +1307,8 @@ Published catalogs:
 - `GET /api/v1/public/translations?language=en` is unauthenticated, rate-limited, and returns only `public.*` keys for login and registration.
 - `GET /api/v1/public/languages` is unauthenticated, rate-limited, and lists enabled platform languages.
 - `GET /api/v1/users/me` includes `preferredLanguage`. `PATCH /api/v1/users/me` accepts `{ "preferredLanguage": "am" }` and rejects unknown or disabled platform languages.
+- Error responses keep `detail` and add `message` with the same text, plus a stable `code` and a `parameters` object.
+- SMS and system alert text use the recipient language: saved profile language, then `Accept-Language` for OTP, then the tenant default, then English.
 - `translation.manage` is granted to `TENANT_ADMIN`. Platform packs are shared and read-only to tenants.
 37. Shared Frontend API Integration
 All web applications should use a centralized API client.

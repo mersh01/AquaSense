@@ -63,7 +63,17 @@ public class ConsumptionAnomalyDetectionService {
                                 interval.startRegisterReading(),
                                 interval.endRegisterReading()),
                         "DEVICE",
-                        deviceId));
+                        deviceId,
+                        "alerts.highConsumptionTitle",
+                        "alerts.highConsumptionDescription",
+                        java.util.Map.of(
+                                "consumption", consumption,
+                                "unit", interval.unit(),
+                                "periodStart", String.valueOf(interval.periodStart()),
+                                "periodEnd", String.valueOf(interval.periodEnd()),
+                                "threshold", highThreshold,
+                                "startRegister", interval.startRegisterReading(),
+                                "endRegister", interval.endRegisterReading())));
             }
             long hours = Duration.between(interval.periodStart(), interval.periodEnd()).toHours();
             if (hours >= MIN_SUSTAINED_LEAK_HOURS) {
@@ -83,7 +93,15 @@ public class ConsumptionAnomalyDetectionService {
                                     interval.periodEnd(),
                                     leakMinFlowPerHour),
                             "DEVICE",
-                            deviceId));
+                            deviceId,
+                            "alerts.potentialLeakTitle",
+                            "alerts.potentialLeakDescription",
+                            java.util.Map.of(
+                                    "flowPerHour", flowPerHour,
+                                    "hours", hours,
+                                    "periodStart", String.valueOf(interval.periodStart()),
+                                    "periodEnd", String.valueOf(interval.periodEnd()),
+                                    "threshold", leakMinFlowPerHour)));
                 }
             }
         }

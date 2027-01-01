@@ -13,9 +13,11 @@ import com.aquasense.alert.infrastructure.AlertHistoryEntity;
 import com.aquasense.alert.infrastructure.AlertHistoryRepository;
 import com.aquasense.alert.infrastructure.AlertRepository;
 import com.aquasense.shared.authorization.OrganizationUnitAccessEvaluator;
+import com.aquasense.identity.api.RecipientLanguageApi;
 import com.aquasense.identity.api.TenantMembershipApi;
 import com.aquasense.identity.api.UserIdentityApi;
 import com.aquasense.shared.tenant.TenantContext;
+import com.aquasense.translation.api.MessageCatalogApi;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
@@ -49,6 +51,8 @@ public class AlertManagementService implements AlertRaisingApi {
     private final DeviceQueryApi deviceQueryApi;
     private final DeviceInstallLocationApi deviceInstallLocationApi;
     private final ServiceConnectionQueryApi serviceConnectionQueryApi;
+    private final MessageCatalogApi messageCatalogApi;
+    private final RecipientLanguageApi recipientLanguageApi;
 
     public AlertManagementService(
             AlertRepository alertRepository,
@@ -58,7 +62,9 @@ public class AlertManagementService implements AlertRaisingApi {
             UserIdentityApi userIdentityApi,
             DeviceQueryApi deviceQueryApi,
             DeviceInstallLocationApi deviceInstallLocationApi,
-            ServiceConnectionQueryApi serviceConnectionQueryApi) {
+            ServiceConnectionQueryApi serviceConnectionQueryApi,
+            MessageCatalogApi messageCatalogApi,
+            RecipientLanguageApi recipientLanguageApi) {
         this.alertRepository = alertRepository;
         this.historyRepository = historyRepository;
         this.orgAccessEvaluator = orgAccessEvaluator;
@@ -67,6 +73,8 @@ public class AlertManagementService implements AlertRaisingApi {
         this.deviceQueryApi = deviceQueryApi;
         this.deviceInstallLocationApi = deviceInstallLocationApi;
         this.serviceConnectionQueryApi = serviceConnectionQueryApi;
+        this.messageCatalogApi = messageCatalogApi;
+        this.recipientLanguageApi = recipientLanguageApi;
     }
 
     public record AlertTarget(UUID organizationUnitId, String sourceType, UUID sourceId) {}
@@ -143,6 +151,33 @@ public class AlertManagementService implements AlertRaisingApi {
             String description,
             String sourceType,
             UUID sourceId) {
+        return raiseOrDeduplicateEntity(
+                organizationUnitId,
+                alertType,
+                severity,
+                dedupeKey,
+                title,
+                description,
+                sourceType,
+                sourceId,
+                null,
+                null,
+                null);
+    }
+
+    @Transactional
+    public RaiseResult raiseOrDeduplicateEntity(
+            UUID organizationUnitId,
+            String alertType,
+            String severity,
+            String dedupeKey,
+            String title,
+            String description,
+            String sourceType,
+            UUID sourceId,
+            String titleKey,
+            String descriptionKey,
+            Map<String, Object> messageParams) {
         UUID tenantId = TenantContext.requireTenantId();
         UUID actorId = resolveCurrentUserId();
         if (organizationUnitId != null) {
@@ -179,6 +214,9 @@ public class AlertManagementService implements AlertRaisingApi {
         alert.setDedupeKey(normalizedKey);
         alert.setTitle(title.trim());
         alert.setDescription(description);
+        alert.setTitleKey(titleKey);
+        alert.setDescriptionKey(descriptionKey);
+        alert.setMessageParams(messageParams);
         alert.setSourceType(sourceType != null && !sourceType.isBlank() ? sourceType.trim().toUpperCase() : null);
         alert.setSourceId(sourceId);
         AlertEntity saved = alertRepository.save(alert);
@@ -206,6 +244,55 @@ public class AlertManagementService implements AlertRaisingApi {
                 result.alert().getOccurrenceCount(),
                 result.deduplicated());
     }
+
+    @Override
+    @Transactional
+    public RaisedAlertRef raiseOrDeduplicate(
+            UUID organizationUnitId,
+            String alertType,
+            String severity,
+            String dedupeKey,
+            String title,
+            String description,
+            String sourceType,
+            UUID sourceId,
+            String titleKey,
+            String descriptionKey,
+            Map<String, Object> messageParams) {
+        RaiseResult result = raiseOrDeduplicateEntity(
+                organizationUnitId,
+                alertType,
+                severity,
+                dedupeKey,
+                title,
+                description,
+                sourceType,
+                sourceId,
+                titleKey,
+                descriptionKey,
+                messageParams);
+        return new RaisedAlertRef(
+                result.alert().getId(),
+                result.alert().getStatus(),
+                result.alert().getOccurrenceCount(),
+                result.deduplicated());
+    }
+
+    @Transactional(readOnly = true)
+    public LocalizedAlert localize(AlertEntity alert) {
+        String language = recipientLanguageApi.forCurrentUser(alert.getTenantId());
+        Map<String, ?> params = alert.getMessageParams() == null ? Map.of() : alert.getMessageParams();
+        String title = alert.getTitleKey() == null
+                ? alert.getTitle()
+                : messageCatalogApi.format(alert.getTenantId(), language, alert.getTitleKey(), params);
+        String description = alert.getDescriptionKey() == null
+                ? alert.getDescription()
+                : messageCatalogApi.format(alert.getTenantId(), language, alert.getDescriptionKey(), params);
+        return new LocalizedAlert(title, description);
+    }
+
+    public record LocalizedAlert(String title, String description) {}
+
 
     @Transactional(readOnly = true)
     public Page<AlertEntity> list(String status, String severity, UUID organizationUnitId, Pageable pageable) {

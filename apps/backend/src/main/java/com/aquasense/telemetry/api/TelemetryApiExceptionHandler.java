@@ -3,6 +3,7 @@ package com.aquasense.telemetry.api;
 import com.aquasense.platform.api.UnknownBillingPeriodException;
 import com.aquasense.device.api.NoActiveMeterOnConnectionException;
 import com.aquasense.device.api.UnknownServiceConnectionException;
+import com.aquasense.shared.exception.ApiProblems;
 import com.aquasense.telemetry.application.InvalidTelemetryException;
 import com.aquasense.telemetry.application.UnknownDeviceException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,28 +13,26 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import java.net.URI;
+import java.util.Map;
 
 @RestControllerAdvice(basePackageClasses = {TelemetryController.class, TelemetrySimulatorController.class})
 public class TelemetryApiExceptionHandler {
 
     @ExceptionHandler(InvalidTelemetryException.class)
     ResponseEntity<ProblemDetail> handleInvalidTelemetry(InvalidTelemetryException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-        problem.setTitle(HttpStatus.BAD_REQUEST.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/telemetry.invalid"));
-        problem.setDetail(ex.failureDetail() + " [" + ex.failureCode() + "]");
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+        String detail = ex.failureDetail() + " [" + ex.failureCode() + "]";
+        return ApiProblems.entity(
+                HttpStatus.BAD_REQUEST,
+                "telemetry.invalid",
+                ex.failureCode() == null ? "TELEMETRY_INVALID" : ex.failureCode(),
+                detail,
+                Map.of("failureCode", ex.failureCode() == null ? "" : ex.failureCode()),
+                request);
     }
 
     @ExceptionHandler(UnknownDeviceException.class)
     ResponseEntity<ProblemDetail> handleUnknownDevice(UnknownDeviceException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-        problem.setTitle(HttpStatus.NOT_FOUND.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/telemetry.device_not_found"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+        return ApiProblems.entity(HttpStatus.NOT_FOUND, "telemetry.device_not_found", ex.getMessage(), request);
     }
 
     @ExceptionHandler({
@@ -42,19 +41,11 @@ public class TelemetryApiExceptionHandler {
         UnknownBillingPeriodException.class
     })
     ResponseEntity<ProblemDetail> handleConnectionScope(RuntimeException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-        problem.setTitle(HttpStatus.NOT_FOUND.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/telemetry.connection_scope"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+        return ApiProblems.entity(HttpStatus.NOT_FOUND, "telemetry.connection_scope", ex.getMessage(), request);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ProblemDetail> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-        problem.setTitle(HttpStatus.BAD_REQUEST.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/telemetry.invalid_scope"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+        return ApiProblems.entity(HttpStatus.BAD_REQUEST, "telemetry.invalid_scope", ex.getMessage(), request);
     }
 }

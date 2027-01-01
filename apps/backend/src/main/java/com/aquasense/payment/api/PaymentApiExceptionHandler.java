@@ -19,14 +19,13 @@ import com.aquasense.payment.application.PaymentRefundNotPendingException;
 import com.aquasense.payment.application.PaymentRefundSelfApprovalException;
 import com.aquasense.payment.application.UnknownPaymentRefundException;
 import com.aquasense.payment.application.UnknownPaymentTransactionException;
+import com.aquasense.shared.exception.ApiProblems;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-
-import java.net.URI;
 
 @RestControllerAdvice(
         basePackageClasses = {
@@ -39,143 +38,86 @@ public class PaymentApiExceptionHandler {
     @ExceptionHandler(InvalidPaymentCallbackSignatureException.class)
     ResponseEntity<ProblemDetail> handleInvalidCallbackSignature(
             InvalidPaymentCallbackSignatureException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
-        problem.setTitle(HttpStatus.UNAUTHORIZED.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.callback.invalid_signature"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(problem);
+        return ApiProblems.entity(HttpStatus.UNAUTHORIZED, "payment.callback.invalid_signature", ex.getMessage(), request);
     }
 
     @ExceptionHandler(PaymentSandboxCallbackDisabledException.class)
     ResponseEntity<ProblemDetail> handleSandboxDisabled(
             PaymentSandboxCallbackDisabledException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-        problem.setTitle(HttpStatus.NOT_FOUND.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.callback.disabled"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+        return ApiProblems.entity(HttpStatus.NOT_FOUND, "payment.callback.disabled", ex.getMessage(), request);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ProblemDetail> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-        problem.setTitle(HttpStatus.BAD_REQUEST.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.invalid_request"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+        return ApiProblems.entity(HttpStatus.BAD_REQUEST, "payment.invalid_request", ex.getMessage(), request);
     }
 
     @ExceptionHandler(UnknownPaymentRefundException.class)
     ResponseEntity<ProblemDetail> handleRefundNotFound(UnknownPaymentRefundException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-        problem.setTitle(HttpStatus.NOT_FOUND.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.refund_not_found"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+        return ApiProblems.entity(HttpStatus.NOT_FOUND, "payment.refund_not_found", ex.getMessage(), request);
     }
 
     @ExceptionHandler(PaymentRefundSelfApprovalException.class)
     ResponseEntity<ProblemDetail> handleRefundSelfApproval(
             PaymentRefundSelfApprovalException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.refund_self_approval"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(
+                HttpStatus.UNPROCESSABLE_ENTITY, "payment.refund_self_approval", ex.getMessage(), request);
     }
 
     @ExceptionHandler(PaymentRefundNotPendingException.class)
     ResponseEntity<ProblemDetail> handleRefundNotPending(
             PaymentRefundNotPendingException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.refund_not_pending"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(
+                HttpStatus.UNPROCESSABLE_ENTITY, "payment.refund_not_pending", ex.getMessage(), request);
     }
 
     @ExceptionHandler(UnknownPaymentTransactionException.class)
     ResponseEntity<ProblemDetail> handleNotFound(UnknownPaymentTransactionException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-        problem.setTitle(HttpStatus.NOT_FOUND.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.not_found"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+        return ApiProblems.entity(HttpStatus.NOT_FOUND, "payment.not_found", ex.getMessage(), request);
     }
 
     @ExceptionHandler(DuplicatePaymentStatementException.class)
     ResponseEntity<ProblemDetail> handleDuplicateStatement(
             DuplicatePaymentStatementException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
-        problem.setTitle(HttpStatus.CONFLICT.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.statement_duplicate"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+        return ApiProblems.entity(HttpStatus.CONFLICT, "payment.statement_duplicate", ex.getMessage(), request);
     }
 
     @ExceptionHandler(UnknownPaymentStatementBatchException.class)
     ResponseEntity<ProblemDetail> handleStatementBatchNotFound(
             UnknownPaymentStatementBatchException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-        problem.setTitle(HttpStatus.NOT_FOUND.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.statement_batch_not_found"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+        return ApiProblems.entity(HttpStatus.NOT_FOUND, "payment.statement_batch_not_found", ex.getMessage(), request);
     }
 
     @ExceptionHandler({PaymentAlreadyReconciledException.class, PaymentNotReconcilableException.class})
     ResponseEntity<ProblemDetail> handlePaymentReconcile(RuntimeException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.reconcile_invalid"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(HttpStatus.UNPROCESSABLE_ENTITY, "payment.reconcile_invalid", ex.getMessage(), request);
     }
 
     @ExceptionHandler(DuplicatePaymentReferenceException.class)
     ResponseEntity<ProblemDetail> handleDuplicate(DuplicatePaymentReferenceException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
-        problem.setTitle(HttpStatus.CONFLICT.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.duplicate_reference"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+        return ApiProblems.entity(HttpStatus.CONFLICT, "payment.duplicate_reference", ex.getMessage(), request);
     }
 
     @ExceptionHandler(PaymentNotRefundableException.class)
     ResponseEntity<ProblemDetail> handleNotRefundable(PaymentNotRefundableException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.not_refundable"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(HttpStatus.UNPROCESSABLE_ENTITY, "payment.not_refundable", ex.getMessage(), request);
     }
 
     @ExceptionHandler({RefundExceedsAvailableException.class, InvalidPaymentRefundAllocationException.class})
     ResponseEntity<ProblemDetail> handleRefundValidation(RuntimeException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.refund_invalid"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(HttpStatus.UNPROCESSABLE_ENTITY, "payment.refund_invalid", ex.getMessage(), request);
     }
 
     @ExceptionHandler(PaymentUnappliedBalanceException.class)
     ResponseEntity<ProblemDetail> handleUnapplied(PaymentUnappliedBalanceException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.unapplied_insufficient"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(
+                HttpStatus.UNPROCESSABLE_ENTITY, "payment.unapplied_insufficient", ex.getMessage(), request);
     }
 
     @ExceptionHandler(InvalidPaymentAllocationException.class)
     ResponseEntity<ProblemDetail> handleInvalidAllocation(
             InvalidPaymentAllocationException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.invalid_allocation"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(HttpStatus.UNPROCESSABLE_ENTITY, "payment.invalid_allocation", ex.getMessage(), request);
     }
 
     @ExceptionHandler({
@@ -185,10 +127,6 @@ public class PaymentApiExceptionHandler {
     })
     ResponseEntity<ProblemDetail> handleBillingInvoice(RuntimeException ex, HttpServletRequest request) {
         HttpStatus status = ex instanceof UnknownInvoiceException ? HttpStatus.NOT_FOUND : HttpStatus.UNPROCESSABLE_ENTITY;
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, ex.getMessage());
-        problem.setTitle(status.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/payment.invoice_allocation"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(status).body(problem);
+        return ApiProblems.entity(status, "payment.invoice_allocation", ex.getMessage(), request);
     }
 }
