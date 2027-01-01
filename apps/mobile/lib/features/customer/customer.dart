@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/i18n/i18n.dart';
 import '../../core/session.dart';
 import '../../core/widgets.dart';
 import 'forms.dart';
@@ -122,8 +123,8 @@ class _CustomerPageState extends ConsumerState<CustomerPage>
     ref.invalidate(pagesProvider);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(source == Resource.tickets
-            ? 'Support ticket opened.'
-            : 'Service request submitted.')));
+            ? t('mobile.portal.ticketOpened')
+            : t('mobile.portal.requestSubmitted'))));
   }
 
   Widget _account(Session session) {
@@ -137,8 +138,7 @@ class _CustomerPageState extends ConsumerState<CustomerPage>
         final connections = records(account['connections']);
         if (_support) {
           if (connections.isEmpty) {
-            return const EmptyNotice(
-                'A linked service connection is needed. Contact your utility to link one.');
+            return EmptyNotice(t('mobile.portal.needConnection'));
           }
           return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -147,13 +147,13 @@ class _CustomerPageState extends ConsumerState<CustomerPage>
                   FilledButton.icon(
                     onPressed: () => _create(Resource.requests, account),
                     icon: const Icon(Icons.add),
-                    label: const Text('Request a meter or service'),
+                    label: Text(t('mobile.portal.requestService')),
                   ),
                 if (session.can(Resource.tickets.create!))
                   OutlinedButton.icon(
                     onPressed: () => _create(Resource.tickets, account),
                     icon: const Icon(Icons.support_agent),
-                    label: const Text('New support ticket'),
+                    label: Text(t('mobile.portal.newTicket')),
                   ),
               ]);
         }
@@ -171,12 +171,18 @@ class _CustomerPageState extends ConsumerState<CustomerPage>
                     Text('${customer['fullName']}',
                         style: Theme.of(context).textTheme.headlineSmall),
                     Text(
-                        'Customer ${customer['customerNumber']} · ${label(customer['status'])}'),
+                        t('mobile.portal.customerLine', {
+                          'number': customer['customerNumber'],
+                          'status': label(customer['status'])
+                        })),
                     for (final row in records(account['accounts']))
                       Padding(
                           padding: const EdgeInsets.only(top: 10),
                           child: Text(
-                              'Account ${row['accountNumber']} · ${label(row['status'])}')),
+                              t('mobile.portal.accountLine', {
+                                'number': row['accountNumber'],
+                                'status': label(row['status'])
+                              }))),
                   ]),
             ));
       },
@@ -189,9 +195,9 @@ class _CustomerPageState extends ConsumerState<CustomerPage>
     final state = ref.watch(provider);
     final title = _home
         ? switch (source) {
-            Resource.invoices => 'Latest invoice',
-            Resource.meters => 'First meter connection',
-            _ => 'Latest service request',
+            Resource.invoices => t('mobile.portal.latestInvoice'),
+            Resource.meters => t('mobile.portal.firstMeter'),
+            _ => t('mobile.portal.latestRequest'),
           }
         : source.title;
     return SectionCard(
@@ -203,20 +209,23 @@ class _CustomerPageState extends ConsumerState<CustomerPage>
               ErrorNotice(error, () => ref.invalidate(provider)),
           data: (page) => Column(children: [
             if (page.rows.isEmpty)
-              EmptyNotice('No ${source.title.toLowerCase()} here.'),
+              EmptyNotice(t('mobile.portal.noneHere',
+                  {'title': source.title.toLowerCase()})),
             for (final row in page.rows)
               RecordTile(source, row, update: _updates),
             if (!_home && (page.total > 1 || page.page > 0))
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 IconButton(
-                    tooltip: 'Previous ${source.title.toLowerCase()}',
+                    tooltip: t('mobile.portal.previous',
+                        {'title': source.title.toLowerCase()}),
                     icon: const Icon(Icons.chevron_left),
                     onPressed: page.page == 0
                         ? null
                         : () => setState(() => _pages[source] = page.page - 1)),
                 Text('${page.page + 1} / ${page.total}'),
                 IconButton(
-                    tooltip: 'Next ${source.title.toLowerCase()}',
+                    tooltip:
+                        t('mobile.portal.next', {'title': source.title.toLowerCase()}),
                     icon: const Icon(Icons.chevron_right),
                     onPressed: page.page + 1 >= page.total
                         ? null
@@ -230,7 +239,7 @@ class _CustomerPageState extends ConsumerState<CustomerPage>
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
     if (!session.can(accountPermission)) {
-      return const EmptyNotice('Customer access is not available.');
+      return EmptyNotice(t('mobile.portal.noAccess'));
     }
     final keys = _keys(session);
     final create = _canCreate(session);
@@ -242,11 +251,9 @@ class _CustomerPageState extends ConsumerState<CustomerPage>
           children: [
             if (_home || create) _account(session),
             if (_updates && keys.isNotEmpty)
-              const Text(
-                  'Current statuses by category. Updates every minute while open.'),
+              Text(t('mobile.portal.updatesHint')),
             if (keys.isEmpty && !create)
-              const EmptyNotice(
-                  'No records are available with your permissions.'),
+              EmptyNotice(t('mobile.portal.noRecords')),
             for (final key in keys) _section(key),
           ],
         ));
@@ -261,7 +268,7 @@ class CustomerContactPanel extends ConsumerWidget {
     final session = ref.watch(sessionProvider);
     if (!session.can(accountPermission)) return const SizedBox.shrink();
     return SectionCard(
-        title: 'Utility contact details',
+        title: t('mobile.portal.contactDetails'),
         child: ref.watch(accountProvider).when(
               skipLoadingOnRefresh: false,
               loading: () => const LinearProgressIndicator(),
@@ -274,9 +281,13 @@ class CustomerContactPanel extends ConsumerWidget {
                     children: [
                       Text(
                           '${customer['fullName']} · ${customer['customerNumber']}'),
-                      for (final field in ['phone', 'email', 'address'])
+                      for (final field in {
+                        'phone': t('mobile.forms.phone'),
+                        'email': t('mobile.forms.email'),
+                        'address': t('mobile.forms.address'),
+                      }.entries)
                         Text(
-                            '${label(field)}: ${customer[field] ?? 'Not recorded'}'),
+                            '${field.value}: ${customer[field.key] ?? t('mobile.portal.notRecorded')}'),
                       if (session.can(contactPermission))
                         OutlinedButton(
                             onPressed: () async {
@@ -288,15 +299,14 @@ class CustomerContactPanel extends ConsumerWidget {
                                 ref.invalidate(accountProvider);
                               }
                             },
-                            child: const Text('Edit contact details'))
+                            child: Text(t('mobile.portal.editContact')))
                       else
-                        const Padding(
-                            padding: EdgeInsets.only(top: 10),
-                            child: Text(
-                                'Contact your utility to change these details.')),
+                        Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Text(t('mobile.portal.contactUtility'))),
                       TextButton(
                           onPressed: () => ref.invalidate(accountProvider),
-                          child: const Text('Refresh details')),
+                          child: Text(t('mobile.portal.refreshDetails'))),
                     ]);
               },
             ));

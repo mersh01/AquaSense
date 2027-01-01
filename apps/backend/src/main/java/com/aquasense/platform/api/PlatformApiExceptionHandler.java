@@ -6,14 +6,13 @@ import com.aquasense.platform.application.PendingTenantLifecycleRequestException
 import com.aquasense.platform.application.PlatformTenantLifecycleSelfApprovalException;
 import com.aquasense.platform.application.TenantNotFoundException;
 import com.aquasense.platform.api.TenantQuotaExceededException;
+import com.aquasense.shared.exception.ApiProblems;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-
-import java.net.URI;
 
 @RestControllerAdvice(
         basePackageClasses = {
@@ -59,10 +58,6 @@ public class PlatformApiExceptionHandler {
 
     private ResponseEntity<ProblemDetail> problem(
             HttpStatus status, String typeSuffix, String detail, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
-        problem.setTitle(status.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/" + typeSuffix));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(status).body(problem);
+        return ApiProblems.entity(status, typeSuffix, detail, request);
     }
 }

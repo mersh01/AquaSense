@@ -1,7 +1,10 @@
+"use client";
+
 import { DetailDrawer, DynamicForm, ErrorAlert, SearchableSelect, SuccessBanner } from "@/components/shared";
 import { listConnections } from "@/lib/api/connections";
 import { createMaintenanceRequest, createPreventiveSchedule } from "@/lib/api/maintenance";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { z } from "zod";
 import { MAINTENANCE_ISSUE_TYPES } from "./issue-types";
@@ -16,6 +19,7 @@ const scheduleSchema = z.object({
 });
 
 export function NewVisit({ tenantId, kind }: { tenantId: string; kind: "request" | "schedule" }) {
+  const t = useTranslations();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [connection, setConnection] = useState<string | null>(null);
@@ -28,7 +32,7 @@ export function NewVisit({ tenantId, kind }: { tenantId: string; kind: "request"
   });
   const save = useMutation({
     mutationFn: async (values: z.infer<typeof requestSchema> | z.infer<typeof scheduleSchema>) => {
-      if (!connection) throw new Error("Choose a service connection.");
+      if (!connection) throw new Error(t("maintenance.chooseConnection"));
       if ("issueType" in values) {
         await createMaintenanceRequest(tenantId, { ...values, serviceConnectionId: connection });
       } else {
@@ -43,17 +47,17 @@ export function NewVisit({ tenantId, kind }: { tenantId: string; kind: "request"
       setOpen(false);
     },
   });
-  const title = kind === "request" ? "New maintenance request" : "New preventive schedule";
+  const title = kind === "request" ? t("maintenance.newRequest") : t("maintenance.newSchedule");
   return (
     <>
       <button className="control" onClick={() => { save.reset(); setSearch(""); setConnection(null); setSelected(null); setOpen(true); }}>{title}</button>
-      <SuccessBanner message={save.isSuccess ? `Created ${kind}.` : null} />
+      <SuccessBanner message={save.isSuccess ? t("maintenance.createdKind", { kind }) : null} />
       <DetailDrawer open={open} title={title} onClose={() => { if (!save.isPending) setOpen(false); }}>
         <div className="space-y-4">
           <SearchableSelect value={connection} disabled={save.isPending}
-            placeholder="Choose service connection" searchPlaceholder="Search connections"
+            placeholder={t("maintenance.chooseServiceConnection")} searchPlaceholder={t("maintenance.searchConnections")}
             onSearch={setSearch} loading={connections.isFetching} error={connections.error?.message}
-            selectedOption={selected} emptyMessage="No connections match"
+            selectedOption={selected} emptyMessage={t("maintenance.noConnectionsMatch")}
             onChange={(id) => {
               setConnection(id);
               setSelected(id ? (connections.data?.content ?? [])
@@ -66,24 +70,24 @@ export function NewVisit({ tenantId, kind }: { tenantId: string; kind: "request"
           <ErrorAlert message={save.error?.message} />
           {kind === "request" ? (
             <DynamicForm schema={requestSchema} defaultValues={{ issueType: "LEAK", priority: "NORMAL" }}
-              submitLabel="Create request" busy={save.isPending} onSubmit={(v) => save.mutate(v)}
+              submitLabel={t("maintenance.createRequest")} busy={save.isPending} onSubmit={(v) => save.mutate(v)}
               fields={[
-                { name: "issueType", type: "select", label: "Issue type",
-                  options: MAINTENANCE_ISSUE_TYPES.map((entry) => ({ value: entry.value, label: entry.label })) },
-                { name: "priority", type: "select", label: "Priority",
+                { name: "issueType", type: "select", label: t("maintenance.issueType"),
+                  options: MAINTENANCE_ISSUE_TYPES.map((entry) => ({ value: entry.value, label: t(entry.labelKey) })) },
+                { name: "priority", type: "select", label: t("common.priority"),
                   options: [
-                    { value: "LOW", label: "Low" }, { value: "NORMAL", label: "Normal" },
-                    { value: "HIGH", label: "High" }, { value: "URGENT", label: "Urgent" },
+                    { value: "LOW", label: t("support.priorityLow") }, { value: "NORMAL", label: t("support.priorityNormal") },
+                    { value: "HIGH", label: t("support.priorityHigh") }, { value: "URGENT", label: t("support.priorityUrgent") },
                   ] },
-                { name: "description", type: "textarea", label: "Description", colSpan: 2 },
+                { name: "description", type: "textarea", label: t("common.description"), colSpan: 2 },
               ]} />
           ) : (
             <DynamicForm schema={scheduleSchema} defaultValues={{ intervalDays: 30 }}
-              submitLabel="Create schedule" busy={save.isPending} onSubmit={(v) => save.mutate(v)}
+              submitLabel={t("maintenance.createSchedule")} busy={save.isPending} onSubmit={(v) => save.mutate(v)}
               fields={[
-                { name: "title", type: "text", label: "Title", colSpan: 2 },
-                { name: "intervalDays", type: "number", min: 1, label: "Interval (days)" },
-                { name: "firstDueAt", type: "datetime", label: "First due (local)" },
+                { name: "title", type: "text", label: t("common.title"), colSpan: 2 },
+                { name: "intervalDays", type: "number", min: 1, label: t("maintenance.intervalDays") },
+                { name: "firstDueAt", type: "datetime", label: t("maintenance.firstDueLocal") },
               ]} />
           )}
         </div>

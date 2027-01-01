@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, type ReactNode } from "react";
 
 export type DetailDrawerProps = {
@@ -12,6 +13,7 @@ export type DetailDrawerProps = {
 };
 
 export function DetailDrawer({ open, title, subtitle, onClose, children }: DetailDrawerProps) {
+  const t = useTranslations();
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (open) drawer.current?.showModal();
@@ -33,7 +35,7 @@ export function DetailDrawer({ open, title, subtitle, onClose, children }: Detai
             type="button"
             onClick={onClose}
             className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            aria-label="Close drawer"
+            aria-label={t("common.closeDrawer")}
           >
             <X className="h-5 w-5" />
           </button>

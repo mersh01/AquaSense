@@ -1,3 +1,4 @@
+import 'package:aquasense_mobile/core/i18n/i18n.dart';
 import 'package:uuid/uuid.dart';
 
 import 'vault.dart';
@@ -10,8 +11,8 @@ class FieldIssue implements Exception {
 }
 
 class AccessLost extends FieldIssue {
-  const AccessLost()
-      : super('Access unavailable. Reconnect and verify your assignment.');
+  AccessLost()
+      : super(t('mobile.field.accessUnavailable'));
 }
 
 class Work {
@@ -33,10 +34,10 @@ class Work {
   void verify(String user, [String? expectedId]) {
     if (data['assignedTo'] != user ||
         (expectedId != null && id != expectedId)) {
-      throw const AccessLost();
+      throw AccessLost();
     }
     if (id.isEmpty || DateTime.tryParse(version) == null) {
-      throw const FieldIssue('Work order is missing its revision.');
+      throw FieldIssue(t('mobile.field.missingRevision'));
     }
   }
 
@@ -90,20 +91,20 @@ class FieldDraft {
   String _decimal(String key) {
     final value = text(key);
     if (!RegExp(r'^\d{1,14}(\.\d{1,6})?$').hasMatch(value)) {
-      throw const FieldIssue(
-          'Enter a non-negative reading with up to 14 digits and 6 decimal places.');
+      throw FieldIssue(
+          t('mobile.field.invalidReading'));
     }
     return value;
   }
 
   void check(Work work, Json? review, String requested) {
     if (work.version != version) {
-      throw const FieldIssue(
-          'This order changed. Review the current assignment before continuing.');
+      throw FieldIssue(
+          t('mobile.field.orderChanged'));
     }
     if (!work.permits(requested, review)) {
-      throw const FieldIssue(
-          'Action unavailable for the current work or review status.');
+      throw FieldIssue(
+          t('mobile.field.actionUnavailable'));
     }
   }
 
@@ -111,7 +112,7 @@ class FieldDraft {
     check(work, review, requested);
     if (frozen) {
       if (action != requested) {
-        throw const FieldIssue('Resolve the pending operation first.');
+        throw FieldIssue(t('mobile.field.pendingFirst'));
       }
       return;
     }
@@ -119,7 +120,7 @@ class FieldDraft {
     final gps = data['gps'] as Json?;
     final submit = requested == 'SUBMIT';
     if ((submit || requested == 'NOTE') && notes.isEmpty) {
-      throw const FieldIssue('Add inspection notes first.');
+      throw FieldIssue(t('mobile.field.notesFirst'));
     }
     final body = <String, dynamic>{
       'operationId': data['operationId'],
@@ -131,21 +132,21 @@ class FieldDraft {
     };
     if (submit) {
       if (work.address.isEmpty || data['confirmedAddress'] != work.address) {
-        throw const FieldIssue(
-            'Confirm the service address. Contact dispatch if it is missing or incorrect.');
+        throw FieldIssue(
+            t('mobile.field.confirmAddress'));
       }
       if (gps == null || photos.isEmpty) {
-        throw const FieldIssue('Capture your location and at least one photo.');
+        throw FieldIssue(t('mobile.field.needGpsPhoto'));
       }
       if (work.meter) {
         if (text('serialNumber').isEmpty ||
             text('serialNumber') != text('confirmSerial')) {
-          throw const FieldIssue(
-              'Check the physical serial number against the meter.');
+          throw FieldIssue(
+              t('mobile.field.checkSerial'));
         }
         if (work.needsUnit) {
           if (text('unitId').isEmpty) {
-            throw const FieldIssue('Select an available meter.');
+            throw FieldIssue(t('mobile.field.selectMeter'));
           }
           body['unitId'] = text('unitId');
         }
@@ -154,7 +155,7 @@ class FieldDraft {
         if (work.replacement) {
           body['oldReading'] = _decimal('oldReading');
           if (text('replacementReason').isEmpty) {
-            throw const FieldIssue('Explain why the meter was replaced.');
+            throw FieldIssue(t('mobile.field.explainReplace'));
           }
           body['replacementReason'] = text('replacementReason');
         }

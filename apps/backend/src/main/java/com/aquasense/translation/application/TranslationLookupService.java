@@ -1,6 +1,7 @@
 package com.aquasense.translation.application;
 
 import com.aquasense.translation.api.TranslationLookupApi;
+import com.aquasense.translation.infrastructure.PlatformLanguageRepository;
 import com.aquasense.translation.infrastructure.PlatformTranslationEntity;
 import com.aquasense.translation.infrastructure.PlatformTranslationRepository;
 import com.aquasense.translation.infrastructure.TranslationEntity;
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -26,16 +28,19 @@ public class TranslationLookupService implements TranslationLookupApi {
 
     private final TranslationRepository translationRepository;
     private final PlatformTranslationRepository platformTranslationRepository;
+    private final PlatformLanguageRepository platformLanguageRepository;
     private final JdbcTemplate jdbcTemplate;
     private final TranslationCatalogCache cache;
 
     public TranslationLookupService(
             TranslationRepository translationRepository,
             PlatformTranslationRepository platformTranslationRepository,
+            PlatformLanguageRepository platformLanguageRepository,
             JdbcTemplate jdbcTemplate,
             TranslationCatalogCache cache) {
         this.translationRepository = translationRepository;
         this.platformTranslationRepository = platformTranslationRepository;
+        this.platformLanguageRepository = platformLanguageRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.cache = cache;
     }
@@ -87,6 +92,23 @@ public class TranslationLookupService implements TranslationLookupApi {
         String etag = "\"" + version + "\"";
         cache.put(cacheKey, new TranslationCatalogCache.CachedCatalog(version, etag, Map.copyOf(resolved)));
         return new CatalogSnapshot(version, etag, resolved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isEnabledPlatformLanguage(String language) {
+        String normalized = normalizeLanguage(language);
+        return platformLanguageRepository.findById(normalized)
+                .filter(languageEntity -> languageEntity.isEnabled())
+                .isPresent();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PlatformLanguageView> enabledPlatformLanguages() {
+        return platformLanguageRepository.findByEnabledTrueOrderByCodeAsc().stream()
+                .map(language -> new PlatformLanguageView(language.getCode(), language.getName()))
+                .toList();
     }
 
     public static String normalizeLanguage(String language) {

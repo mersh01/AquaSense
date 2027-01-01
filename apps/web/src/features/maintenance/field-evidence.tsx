@@ -1,8 +1,11 @@
+"use client";
+
 import { AuditTimeline, ErrorAlert, FileUploader, LoadingState, SearchableSelect, SuccessBanner } from "@/components/shared";
 import { listInventoryItems, listMaterialHoldings } from "@/lib/api/inventory";
 import { listWorkOrderEvidence, recordWorkOrderEvidence } from "@/lib/api/maintenance";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -14,8 +17,10 @@ type Props = {
   upload: boolean;
   issue: boolean;
 };
+type Translate = (key: string, values?: Record<string, string | number>) => string;
 
 export function FieldEvidence({ manage, ...props }: Props & { manage: boolean }) {
+  const t = useTranslations();
   const { tenantId, id } = props;
   const evidence = useQuery({
     queryKey: ["maintenance", tenantId, "evidence", id],
@@ -23,13 +28,15 @@ export function FieldEvidence({ manage, ...props }: Props & { manage: boolean })
   });
   return (
     <section className="panel space-y-4">
-      <h2 className="font-semibold">Field evidence</h2>
+      <h2 className="font-semibold">{t("maintenance.fieldEvidence")}</h2>
       {evidence.error ? <ErrorAlert message={evidence.error.message} onRetry={() => void evidence.refetch()} />
         : evidence.isPending ? <LoadingState /> : (
-          <AuditTimeline emptyMessage="No field evidence recorded." events={evidence.data.map((row) => ({
-            id: row.id, timestamp: row.recordedAt, actor: row.recordedBy, title: "Inspection recorded",
-            detail: [row.inspectionNotes, row.installationDetails, ...row.photos.map((photo) => photo.caption || "Photo attached"),
-              ...row.partsUsed.map((part) => `Issued ${part.quantity} × ${part.itemCode ?? part.itemName ?? part.inventoryItemId} · movement ${part.stockMovementId ?? "—"}`)]
+          <AuditTimeline emptyMessage={t("maintenance.noFieldEvidence")} events={evidence.data.map((row) => ({
+            id: row.id, timestamp: row.recordedAt, actor: row.recordedBy, title: t("maintenance.inspectionRecorded"),
+            detail: [row.inspectionNotes, row.installationDetails, ...row.photos.map((photo) => photo.caption || t("maintenance.photoAttached")),
+              ...row.partsUsed.map((part) => t("maintenance.issuedPart", {
+                quantity: part.quantity, item: part.itemCode ?? part.itemName ?? part.inventoryItemId, movement: part.stockMovementId ?? "—",
+              }))]
               .filter(Boolean).join(" · "),
           }))} />
         )}
@@ -38,31 +45,35 @@ export function FieldEvidence({ manage, ...props }: Props & { manage: boolean })
   );
 }
 
-const schema = z.object({
-  inspectionNotes: z.string().trim().max(8000),
-  installationDetails: z.string().trim().max(8000),
-  photo: z.string().trim().max(2000),
-  item: z.string().optional(), location: z.string().optional(), quantity: z.string().trim().optional(),
-}).superRefine((v, ctx) => {
-  if (!v.inspectionNotes && !v.installationDetails && !v.photo && !v.item && !v.location) {
-    ctx.addIssue({ code: "custom", path: ["inspectionNotes"], message: "Include notes, a photo or a part." });
-  }
-  if (v.item || v.location) {
-    if (!v.item || !v.location || !/^\d{1,15}(\.\d{1,3})?$/.test(v.quantity ?? "") || !/[1-9]/.test(v.quantity ?? "")) {
-      ctx.addIssue({ code: "custom", path: ["item"], message: "Choose a part, location and positive quantity (up to three decimal places)." });
+function schema(t: Translate) {
+  return z.object({
+    inspectionNotes: z.string().trim().max(8000),
+    installationDetails: z.string().trim().max(8000),
+    photo: z.string().trim().max(2000),
+    item: z.string().optional(), location: z.string().optional(), quantity: z.string().trim().optional(),
+  }).superRefine((v, ctx) => {
+    if (!v.inspectionNotes && !v.installationDetails && !v.photo && !v.item && !v.location) {
+      ctx.addIssue({ code: "custom", path: ["inspectionNotes"], message: t("maintenance.includeEvidence") });
     }
-  }
-});
+    if (v.item || v.location) {
+      if (!v.item || !v.location || !/^\d{1,15}(\.\d{1,3})?$/.test(v.quantity ?? "") || !/[1-9]/.test(v.quantity ?? "")) {
+        ctx.addIssue({ code: "custom", path: ["item"], message: t("maintenance.choosePartLocationQty") });
+      }
+    }
+  });
+}
 
 function EvidenceForm({ tenantId, id, assignedTo, issue, upload }: Props) {
+  const t = useTranslations();
   const client = useQueryClient();
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadKey, setUploadKey] = useState(0);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [photoName, setPhotoName] = useState("");
-  const { register, control, handleSubmit, setValue, reset, formState: { errors } } = useForm<z.infer<typeof schema>>({
-    resolver: zodResolver(schema), defaultValues: { quantity: "1", item: "", location: "" }, shouldUnregister: true,
+  const formSchema = schema(t);
+  const { register, control, handleSubmit, setValue, reset, formState: { errors } } = useForm<z.infer<typeof formSchema>>({
+    resolver: zodResolver(formSchema), defaultValues: { quantity: "1", item: "", location: "" }, shouldUnregister: true,
   });
   const selectedItem = useWatch({ control, name: "item" });
   const items = useQuery({
@@ -86,10 +97,10 @@ function EvidenceForm({ tenantId, id, assignedTo, issue, upload }: Props) {
     .filter((holding) => holding.inventoryItemId === selectedItem)
     .map((holding) => ({
       value: holding.stockLocationId,
-      label: `Held · ${holding.quantityOnHand} on hand`,
+      label: t("maintenance.heldOnHand", { quantity: holding.quantityOnHand }),
     }));
   const save = useMutation({
-    mutationFn: (v: z.infer<typeof schema>) => recordWorkOrderEvidence(tenantId, id, {
+    mutationFn: (v: z.infer<typeof formSchema>) => recordWorkOrderEvidence(tenantId, id, {
       inspectionNotes: v.inspectionNotes || undefined, installationDetails: v.installationDetails || undefined,
       photos: v.photo ? [{ storageUri: v.photo, caption: "Field photo" }] : undefined,
       partsUsed: issue && v.item && v.location && v.quantity
@@ -112,12 +123,12 @@ function EvidenceForm({ tenantId, id, assignedTo, issue, upload }: Props) {
   });
   return (
     <form className="space-y-3" onSubmit={handleSubmit((v) => { if (!uploading && !save.isPending) save.mutate(v); })}>
-      <h3 className="font-medium">Record field evidence</h3>
+      <h3 className="font-medium">{t("maintenance.recordFieldEvidence")}</h3>
       <ErrorAlert message={save.error?.message ?? Object.values(errors)[0]?.message} />
-      <SuccessBanner message={save.isSuccess ? "Evidence saved." : null} />
+      <SuccessBanner message={save.isSuccess ? t("maintenance.evidenceSaved") : null} />
       <fieldset disabled={save.isPending || uploading} className="grid gap-3 text-sm sm:grid-cols-2">
-        <label>Inspection notes<textarea className="control w-full" {...register("inspectionNotes")} /></label>
-        <label>Installation details<textarea className="control w-full" {...register("installationDetails")} /></label>
+        <label>{t("maintenance.inspectionNotes")}<textarea className="control w-full" {...register("inspectionNotes")} /></label>
+        <label>{t("maintenance.installationDetails")}<textarea className="control w-full" {...register("installationDetails")} /></label>
         <input type="hidden" {...register("photo")} />
         {upload && (
           <div onChangeCapture={(event) => {
@@ -133,14 +144,14 @@ function EvidenceForm({ tenantId, id, assignedTo, issue, upload }: Props) {
               });
             }
           }}>
-            <FileUploader key={uploadKey} tenantId={tenantId} accept="image/jpeg,image/png,image/webp" label="Upload photo"
+            <FileUploader key={uploadKey} tenantId={tenantId} accept="image/jpeg,image/png,image/webp" label={t("maintenance.uploadPhoto")}
               onUploaded={(file) => { setValue("photo", file.storageUri); setPhotoName(file.originalFilename); setUploading(false); }}
               onError={(message) => { setUploading(false); setUploadError(message); setUploadKey((key) => key + 1); }} />
             <ErrorAlert message={uploadError} />
             {previewUrl ? (
               <figure className="mt-2">
-                <img src={previewUrl} alt={photoName || "Uploaded photo"} className="max-h-40 rounded-md border border-slate-200" />
-                <figcaption className="mt-1 text-xs text-slate-600">{photoName || "Uploaded photo"}</figcaption>
+                <img src={previewUrl} alt={photoName || t("maintenance.uploadedPhoto")} className="max-h-40 rounded-md border border-slate-200" />
+                <figcaption className="mt-1 text-xs text-slate-600">{photoName || t("maintenance.uploadedPhoto")}</figcaption>
               </figure>
             ) : photoName ? (
               <p className="mt-2 text-xs text-slate-600">{photoName}</p>
@@ -151,11 +162,11 @@ function EvidenceForm({ tenantId, id, assignedTo, issue, upload }: Props) {
           <>
             <ErrorAlert message={items.error?.message ?? holdings.error?.message} />
             {!assignedTo ? (
-              <p className="sm:col-span-2">Assign a technician before issuing parts from their holdings.</p>
+              <p className="sm:col-span-2">{t("maintenance.assignBeforeIssuing")}</p>
             ) : (
               <>
-                <p className="sm:col-span-2">Saving a part issues stock from the assigned technician&apos;s holdings.</p>
-                <label>Part (optional)
+                <p className="sm:col-span-2">{t("maintenance.savingPartIssues")}</p>
+                <label>{t("maintenance.partOptional")}
                   <Controller
                     control={control}
                     name="item"
@@ -167,12 +178,12 @@ function EvidenceForm({ tenantId, id, assignedTo, issue, upload }: Props) {
                           field.onChange(value ?? "");
                           setValue("location", "");
                         }}
-                        placeholder="Choose a held part"
+                        placeholder={t("maintenance.chooseHeldPart")}
                       />
                     )}
                   />
                 </label>
-                <label>From holding
+                <label>{t("maintenance.fromHolding")}
                   <Controller
                     control={control}
                     name="location"
@@ -181,19 +192,19 @@ function EvidenceForm({ tenantId, id, assignedTo, issue, upload }: Props) {
                         options={locationOptions}
                         value={field.value || null}
                         onChange={(value) => field.onChange(value ?? "")}
-                        placeholder="Choose the technician holding"
+                        placeholder={t("maintenance.chooseTechnicianHolding")}
                         disabled={!selectedItem}
                       />
                     )}
                   />
                 </label>
-                <label>Quantity<input className="control w-full" {...register("quantity")} /></label>
+                <label>{t("common.quantity")}<input className="control w-full" {...register("quantity")} /></label>
               </>
             )}
           </>
         )}
       </fieldset>
-      <button className="control" disabled={save.isPending || uploading}>Save evidence</button>
+      <button className="control" disabled={save.isPending || uploading}>{t("maintenance.saveEvidence")}</button>
     </form>
   );
 }

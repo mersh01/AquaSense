@@ -105,17 +105,25 @@ public class FieldReviewController {
 
     @ExceptionHandler(ResponseStatusException.class)
     public ProblemDetail failure(ResponseStatusException ex) {
-        return ProblemDetail.forStatus(ex.getStatusCode());
+        ProblemDetail problem = ProblemDetail.forStatus(ex.getStatusCode());
+        String detail = ex.getReason() != null ? ex.getReason() : problem.getTitle();
+        problem.setDetail(detail);
+        return com.aquasense.shared.exception.ApiProblems.enrich(problem, "FIELD_REVIEW_ERROR", java.util.Map.of());
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     public ProblemDetail invalid() {
-        return ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
+        problem.setDetail("Malformed field review request");
+        return com.aquasense.shared.exception.ApiProblems.enrich(
+                problem, "MALFORMED_FIELD_REVIEW_REQUEST", java.util.Map.of());
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail conflict() {
-        return ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        problem.setDetail("Field review conflict");
+        return com.aquasense.shared.exception.ApiProblems.enrich(problem, "FIELD_REVIEW_CONFLICT", java.util.Map.of());
     }
 
     public record Decision(@NotNull Boolean approve, @Size(max = 1000) String reason) {}

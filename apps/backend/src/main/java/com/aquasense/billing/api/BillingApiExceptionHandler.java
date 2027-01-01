@@ -21,14 +21,13 @@ import com.aquasense.billing.application.UnknownBulkIssuanceJobException;
 import com.aquasense.device.api.NoActiveMeterOnConnectionException;
 import com.aquasense.device.api.UnknownServiceConnectionException;
 import com.aquasense.platform.api.UnknownBillingPeriodException;
+import com.aquasense.shared.exception.ApiProblems;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-
-import java.net.URI;
 
 @RestControllerAdvice(
         basePackageClasses = {
@@ -43,11 +42,7 @@ public class BillingApiExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ProblemDetail> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-        problem.setTitle(HttpStatus.BAD_REQUEST.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/billing.invalid_request"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+        return ApiProblems.entity(HttpStatus.BAD_REQUEST, "billing.invalid_request", ex.getMessage(), request);
     }
 
     @ExceptionHandler({
@@ -61,11 +56,7 @@ public class BillingApiExceptionHandler {
         NoActiveMeterOnConnectionException.class
     })
     ResponseEntity<ProblemDetail> handleNotFound(RuntimeException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-        problem.setTitle(HttpStatus.NOT_FOUND.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/billing.not_found"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+        return ApiProblems.entity(HttpStatus.NOT_FOUND, "billing.not_found", ex.getMessage(), request);
     }
 
     @ExceptionHandler({
@@ -78,61 +69,42 @@ public class BillingApiExceptionHandler {
         BulkIssuanceJobNotResumableException.class
     })
     ResponseEntity<ProblemDetail> handleConflict(RuntimeException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
-        problem.setTitle(HttpStatus.CONFLICT.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/billing.conflict"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+        return ApiProblems.entity(HttpStatus.CONFLICT, "billing.conflict", ex.getMessage(), request);
     }
 
     @ExceptionHandler(InvoiceAllocationExceedsBalanceDueException.class)
     ResponseEntity<ProblemDetail> handleAllocationExceedsBalance(
             InvoiceAllocationExceedsBalanceDueException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/billing.allocation_exceeds_balance"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(
+                HttpStatus.UNPROCESSABLE_ENTITY, "billing.allocation_exceeds_balance", ex.getMessage(), request);
     }
 
     @ExceptionHandler(InvoiceNotPayableForPaymentException.class)
     ResponseEntity<ProblemDetail> handleInvoiceNotOpenForPayment(
             InvoiceNotPayableForPaymentException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/billing.invoice_not_payable"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(
+                HttpStatus.UNPROCESSABLE_ENTITY, "billing.invoice_not_payable", ex.getMessage(), request);
     }
 
     @ExceptionHandler(InvoiceAdjustmentSelfApprovalException.class)
     ResponseEntity<ProblemDetail> handleAdjustmentSelfApproval(
             InvoiceAdjustmentSelfApprovalException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/billing.adjustment_self_approval"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(
+                HttpStatus.UNPROCESSABLE_ENTITY, "billing.adjustment_self_approval", ex.getMessage(), request);
     }
 
     @ExceptionHandler(InvoiceNotAdjustableException.class)
     ResponseEntity<ProblemDetail> handleInvoiceNotAdjustable(
             InvoiceNotAdjustableException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/billing.invoice_not_adjustable"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(
+                HttpStatus.UNPROCESSABLE_ENTITY, "billing.invoice_not_adjustable", ex.getMessage(), request);
     }
 
     @ExceptionHandler(BillingPeriodNotOpenForInvoiceException.class)
     ResponseEntity<ProblemDetail> handlePeriodNotOpen(
             BillingPeriodNotOpenForInvoiceException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/billing.period_not_open"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(
+                HttpStatus.UNPROCESSABLE_ENTITY, "billing.period_not_open", ex.getMessage(), request);
     }
 
     @ExceptionHandler({
@@ -141,10 +113,6 @@ public class BillingApiExceptionHandler {
         InvalidRebillReferenceException.class
     })
     ResponseEntity<ProblemDetail> handleTariff(RuntimeException ex, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
-        problem.setTitle(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/billing.tariff_invalid"));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+        return ApiProblems.entity(HttpStatus.UNPROCESSABLE_ENTITY, "billing.tariff_invalid", ex.getMessage(), request);
     }
 }

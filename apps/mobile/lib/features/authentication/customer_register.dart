@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/brand.dart';
-import '../../core/deployment.dart';
+import '../../core/i18n/i18n.dart';
 import '../../core/network/public_onboarding.dart';
 import '../../core/widgets.dart';
 import 'server_host_panel.dart';
@@ -61,7 +61,7 @@ class _CustomerRegisterScreenState extends ConsumerState<CustomerRegisterScreen>
   Future<void> _loadUtilities() async {
     final api = _api;
     if (api == null) {
-      setState(() => _error = 'Save your developer PC address first.');
+      setState(() => _error = t('mobile.registration.saveServerFirst'));
       return;
     }
     setState(() {
@@ -76,7 +76,7 @@ class _CustomerRegisterScreenState extends ConsumerState<CustomerRegisterScreen>
         _utility = list.length == 1 ? list.first : _utility;
         if (list.isEmpty) {
           _error =
-              'No utilities accept self-registration. Ask your water utility to enable customer registration.';
+              t('mobile.registration.noUtilities');
         }
       });
     } catch (e) {
@@ -245,7 +245,7 @@ class _CustomerRegisterScreenState extends ConsumerState<CustomerRegisterScreen>
   Widget build(BuildContext context) {
     final deployment = ref.watch(deploymentSettingsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Create customer account')),
+      appBar: AppBar(title: Text(t('public.mobile.createCustomer'))),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -282,14 +282,14 @@ class _CustomerRegisterScreenState extends ConsumerState<CustomerRegisterScreen>
   Widget _stepUtility() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Choose your water utility and verify your mobile number.',
-            style: TextStyle(color: AquaColors.body, height: 1.4),
+          Text(
+            t('public.mobile.chooseUtilityPhone'),
+            style: const TextStyle(color: AquaColors.body, height: 1.4),
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<PublicUtility>(
             value: _utility,
-            decoration: const InputDecoration(labelText: 'Utility'),
+            decoration: InputDecoration(labelText: t('public.mobile.utility')),
             items: _utilities
                 .map((u) => DropdownMenuItem(
                       value: u,
@@ -302,20 +302,20 @@ class _CustomerRegisterScreenState extends ConsumerState<CustomerRegisterScreen>
           TextField(
             controller: _phone,
             keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(
-              labelText: 'Mobile number',
+            decoration: InputDecoration(
+              labelText: t('public.mobile.mobileNumber'),
               hintText: '+251911000000',
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Local dev: the one-time code is printed in the backend console (fake SMS).',
-            style: TextStyle(color: AquaColors.muted, fontSize: 12, height: 1.35),
+          Text(
+            t('mobile.registration.localDevSms'),
+            style: const TextStyle(color: AquaColors.muted, fontSize: 12, height: 1.35),
           ),
           const SizedBox(height: 16),
           FilledButton(
             onPressed: _utility == null ? null : _sendOtp,
-            child: const Text('Send verification code'),
+            child: Text(t('public.registration.sendCode')),
           ),
         ],
       );
@@ -323,19 +323,21 @@ class _CustomerRegisterScreenState extends ConsumerState<CustomerRegisterScreen>
   Widget _stepOtp() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Code sent to ${_phone.text.trim()}',
+          Text(t('mobile.registration.codeSent', {'phone': _phone.text.trim()}),
               style: const TextStyle(color: AquaColors.body)),
           const SizedBox(height: 12),
           TextField(
             controller: _otp,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Verification code'),
+            decoration:
+                InputDecoration(labelText: t('mobile.registration.verificationCode')),
           ),
           const SizedBox(height: 16),
-          FilledButton(onPressed: _verifyOtp, child: const Text('Verify')),
+          FilledButton(
+              onPressed: _verifyOtp, child: Text(t('mobile.registration.verify'))),
           TextButton(
             onPressed: () => setState(() => _step = 0),
-            child: const Text('Change number'),
+            child: Text(t('mobile.registration.changeNumber')),
           ),
         ],
       );
@@ -346,24 +348,27 @@ class _CustomerRegisterScreenState extends ConsumerState<CustomerRegisterScreen>
           TextField(
             controller: _fullName,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Full name'),
+            decoration:
+                InputDecoration(labelText: t('mobile.registration.fullName')),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _email,
             keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(labelText: 'Email (optional)'),
+            decoration: InputDecoration(
+                labelText: t('public.registration.emailOptional')),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _password,
             obscureText: true,
-            decoration: const InputDecoration(labelText: 'Password'),
+            decoration:
+                InputDecoration(labelText: t('public.registration.password')),
           ),
           const SizedBox(height: 16),
           FilledButton(
             onPressed: _completeAccount,
-            child: const Text('Save account'),
+            child: Text(t('mobile.registration.saveAccount')),
           ),
         ],
       );
@@ -371,20 +376,20 @@ class _CustomerRegisterScreenState extends ConsumerState<CustomerRegisterScreen>
   Widget _stepFinish() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Link an existing customer account or apply for a new connection.',
-            style: TextStyle(color: AquaColors.body, height: 1.4),
+          Text(
+            t('mobile.registration.linkOrApply'),
+            style: const TextStyle(color: AquaColors.body, height: 1.4),
           ),
           const SizedBox(height: 12),
           SegmentedButton<_FinishMode>(
-            segments: const [
+            segments: [
               ButtonSegment(
                 value: _FinishMode.link,
-                label: Text('Link account'),
+                label: Text(t('mobile.registration.linkAccount')),
               ),
               ButtonSegment(
                 value: _FinishMode.apply,
-                label: Text('New connection'),
+                label: Text(t('mobile.registration.newConnection')),
               ),
             ],
             selected: {_finishMode},
@@ -394,53 +399,55 @@ class _CustomerRegisterScreenState extends ConsumerState<CustomerRegisterScreen>
           if (_finishMode == _FinishMode.link) ...[
             TextField(
               controller: _accountNumber,
-              decoration: const InputDecoration(
-                labelText: 'Customer / account number',
+              decoration: InputDecoration(
+                labelText: t('mobile.registration.accountNumber'),
               ),
             ),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: _linkChallengeId == null ? _startLink : null,
-              child: const Text('Send link code to account phone'),
+              child: Text(t('mobile.registration.sendLinkCode')),
             ),
             if (_linkChallengeId != null) ...[
               const SizedBox(height: 16),
               TextField(
                 controller: _linkPhone,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'Phone on your utility account',
+                decoration: InputDecoration(
+                  labelText: t('mobile.registration.accountPhone'),
                 ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _linkOtp,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Link code'),
+                decoration:
+                    InputDecoration(labelText: t('mobile.registration.linkCode')),
               ),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: _completeLink,
-                child: const Text('Link and finish'),
+                child: Text(t('mobile.registration.linkAndFinish')),
               ),
             ],
           ] else ...[
             TextField(
               controller: _serviceAddress,
-              decoration: const InputDecoration(labelText: 'Service address'),
+              decoration: InputDecoration(
+                  labelText: t('mobile.registration.serviceAddress')),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _notes,
               maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Notes (optional)',
+              decoration: InputDecoration(
+                labelText: t('common.notesOptional'),
               ),
             ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: _submitApplication,
-              child: const Text('Submit application'),
+              child: Text(t('mobile.registration.submitApplication')),
             ),
           ],
         ],
@@ -457,14 +464,14 @@ class _CustomerRegisterScreenState extends ConsumerState<CustomerRegisterScreen>
           const SizedBox(height: 12),
           Text(
             linked
-                ? 'Your account is linked. Sign in with your mobile number as the username in Keycloak.'
-                : 'Application submitted. Your utility will review it. Sign in after they approve and link your account.',
+                ? t('mobile.registration.linked')
+                : t('mobile.registration.submitted'),
             style: const TextStyle(color: AquaColors.body, height: 1.45),
           ),
           const SizedBox(height: 20),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Back to sign in'),
+            child: Text(t('public.mobile.backToSignIn')),
           ),
         ],
       );

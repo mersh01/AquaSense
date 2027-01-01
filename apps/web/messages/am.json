@@ -1,0 +1,12 @@
+{
+  "public": {
+    "app": { "name": "አኳሴንስ" },
+    "signIn": {
+      "title": "ግባ",
+      "submit": "ግባ"
+    }
+  },
+  "inventory": {
+    "title": "ክምችት"
+  }
+}

@@ -4,6 +4,7 @@ import com.aquasense.maintenance.application.AssignedWorkOrderService;
 import com.aquasense.maintenance.application.AssignedWorkOrderService.AssignedPage;
 import com.aquasense.maintenance.application.AssignedWorkOrderService.Command;
 import com.aquasense.maintenance.application.AssignedWorkOrderService.Detail;
+import com.aquasense.shared.exception.ApiProblems;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -56,6 +57,9 @@ public class AssignedWorkOrderController {
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     public ProblemDetail malformedInput() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Malformed work order request");
+        return ApiProblems.enrich(
+                ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Malformed work order request"),
+                "MALFORMED_WORK_ORDER_REQUEST",
+                java.util.Map.of());
     }
 }

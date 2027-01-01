@@ -1,3 +1,5 @@
+"use client";
+
 import {
   DataTable,
   DetailDrawer,
@@ -38,119 +40,125 @@ import { MaterialCustodyTransfers } from "./material-custody-transfers";
 import { listTenantMembers } from "@/lib/api/roles";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
-import { formatDateTime } from "@/lib/utils";
+import { useLocaleFormatters } from "@/i18n/format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { stockQuantity } from "./stock-quantity";
 
-const PURPOSE_LABELS: Record<MaterialRequestPurpose, string> = {
-  CUSTOMER_WORK_ORDER: "Customer work order",
-  NETWORK_PLANT: "Network or plant",
-  INTERNAL: "Internal",
-  STANDING_STOCK: "Standing stock",
+type Translate = (key: string, values?: Record<string, string | number>) => string;
+
+const PURPOSE_KEYS: Record<MaterialRequestPurpose, string> = {
+  CUSTOMER_WORK_ORDER: "inventory.purposeWorkOrder",
+  NETWORK_PLANT: "inventory.purposeNetwork",
+  INTERNAL: "inventory.purposeInternal",
+  STANDING_STOCK: "inventory.purposeStanding",
 };
 
-function purposeLabel(purpose: string) {
-  return PURPOSE_LABELS[purpose as MaterialRequestPurpose] ?? purpose.replaceAll("_", " ").toLowerCase();
+function purposeLabel(purpose: string, t: Translate) {
+  const key = PURPOSE_KEYS[purpose as MaterialRequestPurpose];
+  return key ? t(key) : purpose.replaceAll("_", " ").toLowerCase();
 }
 
-const submitSchema = z
-  .object({
-    sourceStockLocationId: z.string().min(1, "Choose a store location."),
-    purpose: z.enum(MATERIAL_REQUEST_PURPOSES),
-    workOrderId: z.string().trim().optional(),
-    quantityLines: z.array(
-      z.object({
-        inventoryItemId: z.string().trim().optional(),
-        requestedQuantity: z.string().trim().optional(),
-      }),
-    ),
-    serialLines: z.array(
-      z.object({
-        serialInventoryItemId: z.string().trim().optional(),
-        serialUnitId: z.string().trim().optional(),
-      }),
-    ),
-  })
-  .superRefine((values, ctx) => {
-    const quantityLines = values.quantityLines.filter(
-      (line) => line.inventoryItemId?.length || line.requestedQuantity?.length,
-    );
-    const serialLines = values.serialLines.filter(
-      (line) => line.serialInventoryItemId?.length || line.serialUnitId?.length,
-    );
-    if (!quantityLines.length && !serialLines.length) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Add a quantity line, a serial meter line, or both.",
-        path: ["quantityLines", 0, "inventoryItemId"],
-      });
-    }
-    values.quantityLines.forEach((line, index) => {
-      const qtyItem = line.inventoryItemId?.length;
-      const qty = line.requestedQuantity?.length;
-      if (!qtyItem && !qty) return;
-      if (qtyItem && !qty) {
+function submitSchema(t: Translate) {
+  return z
+    .object({
+      sourceStockLocationId: z.string().min(1, t("inventory.chooseStore")),
+      purpose: z.enum(MATERIAL_REQUEST_PURPOSES),
+      workOrderId: z.string().trim().optional(),
+      quantityLines: z.array(
+        z.object({
+          inventoryItemId: z.string().trim().optional(),
+          requestedQuantity: z.string().trim().optional(),
+        }),
+      ),
+      serialLines: z.array(
+        z.object({
+          serialInventoryItemId: z.string().trim().optional(),
+          serialUnitId: z.string().trim().optional(),
+        }),
+      ),
+    })
+    .superRefine((values, ctx) => {
+      const quantityLines = values.quantityLines.filter(
+        (line) => line.inventoryItemId?.length || line.requestedQuantity?.length,
+      );
+      const serialLines = values.serialLines.filter(
+        (line) => line.serialInventoryItemId?.length || line.serialUnitId?.length,
+      );
+      if (!quantityLines.length && !serialLines.length) {
         ctx.addIssue({
           code: "custom",
-          message: "Enter a quantity.",
-          path: ["quantityLines", index, "requestedQuantity"],
+          message: t("inventory.addLine"),
+          path: ["quantityLines", 0, "inventoryItemId"],
         });
       }
-      if (qty && !qtyItem) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Choose a quantity item.",
-          path: ["quantityLines", index, "inventoryItemId"],
-        });
-      }
-      if (qtyItem && qty) {
-        const parsed = stockQuantity.safeParse(line.requestedQuantity);
-        if (!parsed.success || !/[1-9]/.test(parsed.data)) {
+      values.quantityLines.forEach((line, index) => {
+        const qtyItem = line.inventoryItemId?.length;
+        const qty = line.requestedQuantity?.length;
+        if (!qtyItem && !qty) return;
+        if (qtyItem && !qty) {
           ctx.addIssue({
             code: "custom",
-            message: "Enter a positive quantity.",
+            message: t("inventory.enterQuantity"),
             path: ["quantityLines", index, "requestedQuantity"],
           });
         }
+        if (qty && !qtyItem) {
+          ctx.addIssue({
+            code: "custom",
+            message: t("inventory.chooseQuantityItem"),
+            path: ["quantityLines", index, "inventoryItemId"],
+          });
+        }
+        if (qtyItem && qty) {
+          const parsed = stockQuantity.safeParse(line.requestedQuantity);
+          if (!parsed.success || !/[1-9]/.test(parsed.data)) {
+            ctx.addIssue({
+              code: "custom",
+              message: t("inventory.positiveQuantity"),
+              path: ["quantityLines", index, "requestedQuantity"],
+            });
+          }
+        }
+      });
+      values.serialLines.forEach((line, index) => {
+        const serialItem = line.serialInventoryItemId?.length;
+        const serial = line.serialUnitId?.length;
+        if (!serialItem && !serial) return;
+        if (serialItem && !serial) {
+          ctx.addIssue({
+            code: "custom",
+            message: t("inventory.chooseSerialUnit"),
+            path: ["serialLines", index, "serialUnitId"],
+          });
+        }
+        if (serial && !serialItem) {
+          ctx.addIssue({
+            code: "custom",
+            message: t("inventory.chooseSerialItem"),
+            path: ["serialLines", index, "serialInventoryItemId"],
+          });
+        }
+      });
+      if (values.purpose === "CUSTOMER_WORK_ORDER" && !values.workOrderId?.trim()) {
+        ctx.addIssue({ code: "custom", message: t("inventory.chooseWorkOrder"), path: ["workOrderId"] });
       }
     });
-    values.serialLines.forEach((line, index) => {
-      const serialItem = line.serialInventoryItemId?.length;
-      const serial = line.serialUnitId?.length;
-      if (!serialItem && !serial) return;
-      if (serialItem && !serial) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Choose a serial unit.",
-          path: ["serialLines", index, "serialUnitId"],
-        });
-      }
-      if (serial && !serialItem) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Choose a serial-tracked item.",
-          path: ["serialLines", index, "serialInventoryItemId"],
-        });
-      }
-    });
-    if (values.purpose === "CUSTOMER_WORK_ORDER" && !values.workOrderId?.trim()) {
-      ctx.addIssue({ code: "custom", message: "Choose a work order.", path: ["workOrderId"] });
-    }
-  });
+}
 
 const rejectSchema = z.object({
   reason: z.string().trim().max(2000).optional(),
 });
 
-function memberLabel(id: string, members: Map<string, string>) {
-  return members.get(id) ?? "Staff member";
+function memberLabel(id: string, members: Map<string, string>, fallback: string) {
+  return members.get(id) ?? fallback;
 }
 
-type SubmitValues = z.infer<typeof submitSchema>;
+type SubmitValues = z.infer<ReturnType<typeof submitSchema>>;
 
 function QuantityLineFields({
   index,
@@ -169,6 +177,7 @@ function QuantityLineFields({
   errorItem?: string;
   errorQuantity?: string;
 }) {
+  const t = useTranslations();
   const [itemSearch, setItemSearch] = useState("");
   const qtyItems = useQuery({
     queryKey: ["inventory", tenantId, "request-qty-items", itemSearch],
@@ -179,8 +188,8 @@ function QuantityLineFields({
     .map((item) => ({ value: item.id, label: `${item.itemCode} · ${item.name}` }));
   const fieldClass = "control w-full";
   const labelClass = "mb-1 block text-sm font-medium text-slate-700";
-  const itemLabel = index === 0 ? "Item" : `Item ${index + 1}`;
-  const quantityLabel = index === 0 ? "Quantity" : `Quantity ${index + 1}`;
+  const itemLabel = index === 0 ? t("common.item") : t("inventory.itemNumbered", { n: index + 1 });
+  const quantityLabel = index === 0 ? t("common.quantity") : t("inventory.quantityNumbered", { n: index + 1 });
   return (
     <>
       <label>
@@ -194,12 +203,12 @@ function QuantityLineFields({
               options={qtyChoices.length || itemSearch ? qtyChoices : qtyItemOptions}
               value={field.value || null}
               onChange={(value) => field.onChange(value ?? "")}
-              placeholder="None"
-              searchPlaceholder="Search items"
+              placeholder={t("common.none")}
+              searchPlaceholder={t("inventory.searchItems")}
               onSearch={setItemSearch}
               loading={qtyItems.isFetching && qtyChoices.length === 0 && qtyItemOptions.length === 0}
               error={qtyItems.isError && qtyItemOptions.length === 0 ? qtyItems.error.message : null}
-              emptyMessage="No items match"
+              emptyMessage={t("inventory.noItemsMatch")}
             />
           )}
         />
@@ -233,6 +242,7 @@ function SerialLineFields({
   errorItem?: string;
   errorSerial?: string;
 }) {
+  const t = useTranslations();
   const serialItemId = useWatch({ control, name: `serialLines.${index}.serialInventoryItemId` });
   const [serialItemSearch, setSerialItemSearch] = useState("");
   const [serialSearch, setSerialSearch] = useState("");
@@ -259,8 +269,8 @@ function SerialLineFields({
     label: unit.serialNumber,
   }));
   const labelClass = "mb-1 block text-sm font-medium text-slate-700";
-  const itemLabel = index === 0 ? "Serial-tracked item" : `Serial-tracked item ${index + 1}`;
-  const serialLabel = index === 0 ? "Serial unit at store" : `Serial unit at store ${index + 1}`;
+  const itemLabel = index === 0 ? t("inventory.serialTrackedItem") : t("inventory.serialTrackedItemNumbered", { n: index + 1 });
+  const serialLabel = index === 0 ? t("inventory.serialUnitAtStore") : t("inventory.serialUnitAtStoreNumbered", { n: index + 1 });
   return (
     <>
       <label>
@@ -277,12 +287,12 @@ function SerialLineFields({
                 field.onChange(value ?? "");
                 setValue(`serialLines.${index}.serialUnitId`, "");
               }}
-              placeholder="None"
-              searchPlaceholder="Search serial items"
+              placeholder={t("common.none")}
+              searchPlaceholder={t("inventory.searchSerialItems")}
               onSearch={setSerialItemSearch}
               loading={serialItems.isFetching && serialItemOptions.length === 0}
               error={serialItems.isError && serialItemOptions.length === 0 ? serialItems.error.message : null}
-              emptyMessage="No serial items match"
+              emptyMessage={t("inventory.noSerialItemsMatch")}
             />
           )}
         />
@@ -299,17 +309,17 @@ function SerialLineFields({
               options={serialOptions}
               value={field.value || null}
               onChange={(value) => field.onChange(value ?? "")}
-              placeholder="Select a serial unit"
-              searchPlaceholder="Search serials"
+              placeholder={t("inventory.selectSerialUnit")}
+              searchPlaceholder={t("inventory.searchSerials")}
               disabled={!serialItemId || !storeId}
               onSearch={setSerialSearch}
               loading={serials.isFetching}
               error={serials.error?.message}
-              emptyMessage="No serials match"
+              emptyMessage={t("inventory.noSerialsMatch")}
             />
           )}
         />
-        {serials.isFetching ? <p className="text-xs text-slate-500">Loading serials…</p> : null}
+        {serials.isFetching ? <p className="text-xs text-slate-500">{t("inventory.loadingSerials")}</p> : null}
         {errorSerial ? <p className="text-sm text-red-700">{errorSerial}</p> : null}
       </label>
     </>
@@ -337,6 +347,8 @@ function MaterialRequestSubmitForm({
   error?: string | null;
   onSubmit: (values: SubmitValues) => void;
 }) {
+  const t = useTranslations();
+  const schema = submitSchema(t);
   const {
     register,
     control,
@@ -344,7 +356,7 @@ function MaterialRequestSubmitForm({
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<SubmitValues>({
-    resolver: zodResolver(submitSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       sourceStockLocationId: "",
       purpose: "INTERNAL",
@@ -390,7 +402,7 @@ function MaterialRequestSubmitForm({
       onSubmit={(event) => void handleSubmit(onSubmit)(event)}
     >
       <label className="sm:col-span-2">
-        <span className={labelClass}>Issue from store</span>
+        <span className={labelClass}>{t("inventory.issueFromStore")}</span>
         <Controller
           control={control}
           name="sourceStockLocationId"
@@ -406,12 +418,12 @@ function MaterialRequestSubmitForm({
                   ?? null;
                 setSelectedStore(match);
               }}
-              placeholder="Select a store"
-              searchPlaceholder="Search stores"
+              placeholder={t("inventory.selectStore")}
+              searchPlaceholder={t("inventory.searchStores")}
               onSearch={setStoreSearch}
               loading={stores.isFetching && storeChoices.length === 0}
               error={stores.isError && storeChoices.length === 0 ? stores.error.message : null}
-              emptyMessage="No stores match"
+              emptyMessage={t("inventory.noStoresMatch")}
             />
           )}
         />
@@ -420,30 +432,30 @@ function MaterialRequestSubmitForm({
         ) : null}
       </label>
       <label>
-        <span className={labelClass}>Purpose</span>
+        <span className={labelClass}>{t("inventory.purpose")}</span>
         <select className={fieldClass} {...register("purpose")}>
           {MATERIAL_REQUEST_PURPOSES.map((purposeOption) => (
             <option key={purposeOption} value={purposeOption}>
-              {purposeLabel(purposeOption)}
+              {purposeLabel(purposeOption, t)}
             </option>
           ))}
         </select>
       </label>
       <label className="sm:col-span-2">
         <span className={labelClass}>
-          {purpose === "CUSTOMER_WORK_ORDER" ? "Work order" : "Work order (optional)"}
+          {purpose === "CUSTOMER_WORK_ORDER" ? t("inventory.workOrder") : t("inventory.workOrderOptional")}
         </span>
         <SearchableSelect
           id="workOrderId"
           options={workOrderOptions}
           value={workOrderId || null}
           onChange={(value) => setValue("workOrderId", value ?? "", { shouldValidate: true })}
-          placeholder={storeId ? "Select an open work order" : "Choose a store first"}
-          searchPlaceholder="Search work orders"
+          placeholder={storeId ? t("inventory.selectOpenWorkOrder") : t("inventory.chooseStoreFirst")}
+          searchPlaceholder={t("inventory.searchWorkOrders")}
           disabled={!storeId || openWorkOrders.isPending}
           aria-invalid={Boolean(errors.workOrderId)}
         />
-        {openWorkOrders.isFetching ? <p className="text-xs text-slate-500">Loading work orders…</p> : null}
+        {openWorkOrders.isFetching ? <p className="text-xs text-slate-500">{t("inventory.loadingWorkOrders")}</p> : null}
         {openWorkOrders.error ? (
           <p className="text-sm text-red-700">{openWorkOrders.error.message}</p>
         ) : null}
@@ -451,7 +463,7 @@ function MaterialRequestSubmitForm({
           <p className="text-sm text-red-700">{errors.workOrderId.message}</p>
         ) : null}
       </label>
-      <p className="sm:col-span-2 text-sm font-medium text-slate-800">Quantity lines</p>
+      <p className="sm:col-span-2 text-sm font-medium text-slate-800">{t("inventory.quantityLines")}</p>
       {quantityLines.fields.map((line, index) => (
         <QuantityLineFields
           key={line.id}
@@ -464,8 +476,8 @@ function MaterialRequestSubmitForm({
           errorQuantity={errors.quantityLines?.[index]?.requestedQuantity?.message}
         />
       ))}
-      {errors.quantityLines?.[0]?.inventoryItemId?.message === "Add a quantity line, a serial meter line, or both." ? (
-        <p className="sm:col-span-2 text-sm text-red-700">Add a quantity line, a serial meter line, or both.</p>
+      {errors.quantityLines?.[0]?.inventoryItemId?.message === t("inventory.addLine") ? (
+        <p className="sm:col-span-2 text-sm text-red-700">{t("inventory.addLine")}</p>
       ) : null}
       <div className="sm:col-span-2">
         <button
@@ -473,10 +485,10 @@ function MaterialRequestSubmitForm({
           className="text-sm text-sky-800 hover:underline"
           onClick={() => quantityLines.append({ inventoryItemId: "", requestedQuantity: "" })}
         >
-          Add quantity line
+          {t("inventory.addQuantityLine")}
         </button>
       </div>
-      <p className="sm:col-span-2 text-sm font-medium text-slate-800">Serial meter lines (optional)</p>
+      <p className="sm:col-span-2 text-sm font-medium text-slate-800">{t("inventory.serialMeterLinesOptional")}</p>
       {serialLines.fields.map((line, index) => (
         <SerialLineFields
           key={line.id}
@@ -496,12 +508,12 @@ function MaterialRequestSubmitForm({
           className="text-sm text-sky-800 hover:underline"
           onClick={() => serialLines.append({ serialInventoryItemId: "", serialUnitId: "" })}
         >
-          Add serial line
+          {t("inventory.addSerialLine")}
         </button>
       </div>
       {error ? <p className="sm:col-span-2 text-sm text-red-700">{error}</p> : null}
       <button type="submit" className="btn sm:col-span-2" disabled={busy || isSubmitting}>
-        Submit request
+        {t("inventory.submitRequest")}
       </button>
     </form>
   );
@@ -516,6 +528,7 @@ function HoldingsSummary({
   itemLabel: (id: string) => string;
   locationLabel: (id: string) => string;
 }) {
+  const t = useTranslations();
   if (!holdings) return null;
   const quantityHoldings = holdings.quantityHoldings ?? [];
   const serialHoldings = holdings.serialHoldings ?? [];
@@ -523,7 +536,7 @@ function HoldingsSummary({
   const hasQty = quantityHoldings.length > 0;
   const hasSerial = serialHoldings.length > 0;
   if (!hasQty && !hasSerial && !pending.length) {
-    return <p className="text-sm text-slate-600">Nothing in your custody yet.</p>;
+    return <p className="text-sm text-slate-600">{t("inventory.nothingInCustody")}</p>;
   }
   return (
     <div className="space-y-3 text-sm">
@@ -531,8 +544,8 @@ function HoldingsSummary({
         <ul className="space-y-1">
           {quantityHoldings.map((line) => (
             <li key={`${line.inventoryItemId}-${line.stockLocationId}`}>
-              {itemLabel(line.inventoryItemId)} · on hand {line.quantityOnHand}
-              {line.quantityReserved && line.quantityReserved !== "0" ? ` (${line.quantityReserved} reserved)` : ""}
+              {t("inventory.holdingOnHand", { item: itemLabel(line.inventoryItemId), quantity: line.quantityOnHand })}
+              {line.quantityReserved && line.quantityReserved !== "0" ? ` ${t("inventory.reservedQuantity", { quantity: line.quantityReserved })}` : ""}
             </li>
           ))}
         </ul>
@@ -548,8 +561,11 @@ function HoldingsSummary({
       ) : null}
       {pending.length ? (
         <p className="text-slate-600">
-          Awaiting receipt: {pending.length} request{pending.length === 1 ? "" : "s"} (
-          {pending.map((p) => locationLabel(p.sourceStockLocationId)).join(", ")})
+          {t("inventory.awaitingReceipt", {
+            count: pending.length,
+            suffix: pending.length === 1 ? "" : "s",
+            locations: pending.map((p) => locationLabel(p.sourceStockLocationId)).join(", "),
+          })}
         </p>
       ) : null}
     </div>
@@ -571,6 +587,7 @@ function LineQuantities({
   busy: boolean;
   submitLabel: string;
 }) {
+  const t = useTranslations();
   const [quantities, setQuantities] = useState(() =>
     Object.fromEntries(lines.map((line) => [line.id, defaults(line)])),
   );
@@ -595,7 +612,7 @@ function LineQuantities({
               className="control w-28"
               type="text"
               inputMode="decimal"
-              aria-label={`Quantity for line ${line.id}`}
+              aria-label={t("inventory.quantityForLine", { id: line.id })}
               value={quantities[line.id] ?? ""}
               onChange={(e) => setQuantities((prev) => ({ ...prev, [line.id]: e.target.value }))}
             />
@@ -626,8 +643,11 @@ function MaterialRequestDrawer({
   currentUserId?: string;
   onClose: () => void;
 }) {
+  const t = useTranslations();
+  const { formatDateTime } = useLocaleFormatters();
   const client = useQueryClient();
   const { can } = useTenantPermissions(tenantId);
+  const staffFallback = t("inventory.staffMember");
   const detail = useQuery({
     queryKey: ["inventory", tenantId, "material-request", requestId],
     queryFn: () => getMaterialRequest(tenantId, requestId),
@@ -656,50 +676,50 @@ function MaterialRequestDrawer({
   return (
     <DetailDrawer
       open
-      title="Material request"
+      title={t("inventory.materialRequest")}
       subtitle={requestId}
       onClose={() => !act.isPending && onClose()}
     >
       {detail.error ? (
         <ErrorAlert message={detail.error.message} onRetry={() => void detail.refetch()} />
       ) : detail.isPending || !data ? (
-        <p className="text-sm text-slate-600">Loading…</p>
+        <p className="text-sm text-slate-600">{t("common.loadingEllipsis")}</p>
       ) : (
         <div className="space-y-4 text-sm">
           <dl className="grid gap-2 sm:grid-cols-2">
             <div>
-              <dt className="text-slate-500">Status</dt>
+              <dt className="text-slate-500">{t("common.status")}</dt>
               <dd>
                 <StatusBadge status={data.request.status} />
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Submitted</dt>
+              <dt className="text-slate-500">{t("inventory.submitted")}</dt>
               <dd>{formatDateTime(data.request.submittedAt)}</dd>
             </div>
             <div>
-              <dt className="text-slate-500">Purpose</dt>
-              <dd>{purposeLabel(data.request.purpose)}</dd>
+              <dt className="text-slate-500">{t("inventory.purpose")}</dt>
+              <dd>{purposeLabel(data.request.purpose, t)}</dd>
             </div>
             <div>
-              <dt className="text-slate-500">Work order</dt>
+              <dt className="text-slate-500">{t("inventory.workOrder")}</dt>
               <dd>{data.request.workOrderNumber ?? data.request.workOrderId ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-slate-500">Store</dt>
+              <dt className="text-slate-500">{t("inventory.store")}</dt>
               <dd>{locationLabel(data.request.sourceStockLocationId)}</dd>
             </div>
             <div>
-              <dt className="text-slate-500">Recipient</dt>
-              <dd>{memberLabel(data.request.recipientUserId, memberLabels)}</dd>
+              <dt className="text-slate-500">{t("inventory.recipient")}</dt>
+              <dd>{memberLabel(data.request.recipientUserId, memberLabels, staffFallback)}</dd>
             </div>
             <div>
-              <dt className="text-slate-500">Requester</dt>
-              <dd>{memberLabel(data.request.requesterUserId, memberLabels)}</dd>
+              <dt className="text-slate-500">{t("inventory.requester")}</dt>
+              <dd>{memberLabel(data.request.requesterUserId, memberLabels, staffFallback)}</dd>
             </div>
             {data.request.rejectionReason ? (
               <div className="sm:col-span-2">
-                <dt className="text-slate-500">Rejection reason</dt>
+                <dt className="text-slate-500">{t("inventory.rejectionReason")}</dt>
                 <dd>{data.request.rejectionReason}</dd>
               </div>
             ) : null}
@@ -707,14 +727,14 @@ function MaterialRequestDrawer({
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b text-slate-500">
-                <th className="py-1 pr-2">Item</th>
-                <th className="py-1 pr-2">Req</th>
-                <th className="py-1 pr-2">Appr</th>
-                <th className="py-1 pr-2">Hand</th>
-                <th className="py-1 pr-2">Rcvd</th>
-                <th className="py-1 pr-2">Ret</th>
-                <th className="py-1 pr-2">Used</th>
-                <th className="py-1">Xfer</th>
+                <th className="py-1 pr-2">{t("common.item")}</th>
+                <th className="py-1 pr-2">{t("inventory.qtyRequested")}</th>
+                <th className="py-1 pr-2">{t("inventory.qtyApproved")}</th>
+                <th className="py-1 pr-2">{t("inventory.qtyHanded")}</th>
+                <th className="py-1 pr-2">{t("inventory.qtyReceived")}</th>
+                <th className="py-1 pr-2">{t("inventory.qtyReturned")}</th>
+                <th className="py-1 pr-2">{t("inventory.qtyUsed")}</th>
+                <th className="py-1">{t("inventory.qtyTransferred")}</th>
               </tr>
             </thead>
             <tbody>
@@ -734,7 +754,7 @@ function MaterialRequestDrawer({
           </table>
           {events.data?.content.length ? (
             <details className="text-sm">
-              <summary className="cursor-pointer font-medium text-slate-700">Request history</summary>
+              <summary className="cursor-pointer font-medium text-slate-700">{t("inventory.requestHistory")}</summary>
               <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-slate-600">
                 {events.data.content.map((event) => (
                   <li key={event.id}>
@@ -745,7 +765,7 @@ function MaterialRequestDrawer({
             </details>
           ) : null}
           {act.error ? <ErrorAlert message={act.error.message} /> : null}
-          {act.isSuccess ? <SuccessBanner message="Request updated." /> : null}
+          {act.isSuccess ? <SuccessBanner message={t("inventory.requestUpdated")} /> : null}
           <div className="space-y-3 border-t pt-3">
             {status === "SUBMITTED" &&
             can(Permission.inventoryMaterialApprove) &&
@@ -758,12 +778,12 @@ function MaterialRequestDrawer({
                   disabled={act.isPending}
                   onClick={() => act.mutate(() => approveMaterialRequest(tenantId, requestId))}
                 >
-                  Approve all requested quantities
+                  {t("inventory.approveAllRequested")}
                 </button>
                 <DynamicForm
                   schema={rejectSchema}
-                  fields={[{ name: "reason", label: "Rejection reason (optional)", type: "textarea", colSpan: 2 }]}
-                  submitLabel="Reject request"
+                  fields={[{ name: "reason", label: t("inventory.rejectionReasonOptional"), type: "textarea", colSpan: 2 }]}
+                  submitLabel={t("inventory.rejectRequest")}
                   busy={act.isPending}
                   onSubmit={(values) =>
                     act.mutate(() => rejectMaterialRequest(tenantId, requestId, values.reason))
@@ -780,7 +800,7 @@ function MaterialRequestDrawer({
                 disabled={act.isPending}
                 onClick={() => act.mutate(() => cancelMaterialRequest(tenantId, requestId))}
               >
-                Cancel request
+                {t("inventory.cancelRequest")}
               </button>
             ) : null}
             {status === "APPROVED" &&
@@ -791,7 +811,7 @@ function MaterialRequestDrawer({
                 itemLabels={itemLabels}
                 defaults={(line) => line.approvedQuantity ?? line.requestedQuantity}
                 busy={act.isPending}
-                submitLabel="Record handover"
+                submitLabel={t("inventory.recordHandover")}
                 onSubmit={(rows) =>
                   act.mutate(() =>
                     handOverMaterialRequest(
@@ -816,7 +836,7 @@ function MaterialRequestDrawer({
                   return String(remaining || handed);
                 }}
                 busy={act.isPending}
-                submitLabel="Confirm receipt"
+                submitLabel={t("inventory.confirmReceipt")}
                 onSubmit={(rows) =>
                   act.mutate(() =>
                     receiveMaterialRequest(
@@ -843,7 +863,7 @@ function MaterialRequestDrawer({
                   return maxReturn ? String(maxReturn) : "0";
                 }}
                 busy={act.isPending}
-                submitLabel="Return to store"
+                submitLabel={t("inventory.returnToStore")}
                 onSubmit={(rows) =>
                   act.mutate(() =>
                     returnMaterialRequest(
@@ -877,6 +897,8 @@ export function MaterialRequests({
   locationLabel: (id: string) => string;
   view?: "all" | "requests" | "materials";
 }) {
+  const t = useTranslations();
+  const { formatDateTime } = useLocaleFormatters();
   const client = useQueryClient();
   const { can } = useTenantPermissions(tenantId);
   const canRead = can(Permission.inventoryMaterialRead);
@@ -886,6 +908,7 @@ export function MaterialRequests({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [formRevision, setFormRevision] = useState(0);
   const [creating, setCreating] = useState(false);
+  const staffFallback = t("inventory.staffMember");
 
   const members = useQuery({
     queryKey: ["tenant-members", tenantId],
@@ -902,10 +925,10 @@ export function MaterialRequests({
       new Map(
         (members.data ?? []).map((m) => [
           m.id,
-          m.fullName?.trim() || m.email?.trim() || "Staff member",
+          m.fullName?.trim() || m.email?.trim() || staffFallback,
         ]),
       ),
-    [members.data],
+    [members.data, staffFallback],
   );
 
   const list = useQuery({
@@ -923,8 +946,8 @@ export function MaterialRequests({
     mutationFn: async (values: SubmitValues) => {
       const location = locations.find((loc) => loc.id === values.sourceStockLocationId)
         ?? await getStockLocation(tenantId, values.sourceStockLocationId);
-      if (!location) throw new Error("Unknown store location.");
-      if (!currentUser.data) throw new Error("Your user profile is not loaded yet.");
+      if (!location) throw new Error(t("inventory.unknownStore"));
+      if (!currentUser.data) throw new Error(t("inventory.profileNotLoaded"));
       const workOrderId = values.workOrderId?.trim();
       const lines: {
         inventoryItemId: string;
@@ -990,16 +1013,16 @@ export function MaterialRequests({
     <>
       {showRequests && canSubmit ? (
         <div className="flex justify-end">
-          <button className="control" type="button" onClick={() => { submit.reset(); setCreating(true); }}>New request</button>
+          <button className="control" type="button" onClick={() => { submit.reset(); setCreating(true); }}>{t("inventory.newRequest")}</button>
         </div>
       ) : null}
       {creating && canSubmit ? (
-        <DetailDrawer open title="New material request" onClose={() => { if (!submit.isPending) setCreating(false); }}>
+        <DetailDrawer open title={t("inventory.newMaterialRequest")} onClose={() => { if (!submit.isPending) setCreating(false); }}>
           <ErrorAlert message={currentUser.error?.message} onRetry={() => void currentUser.refetch()} />
           {!locations.length ? (
-            <p className="text-sm text-slate-600">No stock locations yet.</p>
+            <p className="text-sm text-slate-600">{t("inventory.noStockLocations")}</p>
           ) : !canBuildRequest ? (
-            <p className="text-sm text-slate-600">No inventory items yet.</p>
+            <p className="text-sm text-slate-600">{t("inventory.noInventoryItems")}</p>
           ) : (
             <MaterialRequestSubmitForm
               formKey={formRevision}
@@ -1015,7 +1038,7 @@ export function MaterialRequests({
           )}
         </DetailDrawer>
       ) : null}
-      {submit.isSuccess ? <SuccessBanner message="Material request submitted." /> : null}
+      {submit.isSuccess ? <SuccessBanner message={t("inventory.materialRequestSubmitted")} /> : null}
       {canRead ? (
         <>
         {showMaterials && (
@@ -1031,11 +1054,11 @@ export function MaterialRequests({
         )}
         {showMaterials && (
         <section className="panel space-y-3">
-          <h2 className="font-semibold">My material holdings</h2>
+          <h2 className="font-semibold">{t("inventory.myMaterialHoldings")}</h2>
           {holdings.error ? (
             <ErrorAlert message={holdings.error.message} onRetry={() => void holdings.refetch()} />
           ) : holdings.isPending ? (
-            <p className="text-sm text-slate-600">Loading holdings…</p>
+            <p className="text-sm text-slate-600">{t("inventory.loadingHoldings")}</p>
           ) : (
             <HoldingsSummary holdings={holdings.data} itemLabel={itemLabel} locationLabel={locationLabel} />
           )}
@@ -1044,29 +1067,29 @@ export function MaterialRequests({
         {showRequests && (
         <section id="material-requests" className="panel space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">Material requests</h2>
+            <h2 className="font-semibold">{t("inventory.materialRequests")}</h2>
             <select
               className="control"
-              aria-label="Filter by status"
+              aria-label={t("common.filterByStatus")}
               value={statusFilter}
               onChange={(e) => {
                 setPage(0);
                 setStatusFilter(e.target.value);
               }}
             >
-              <option value="">All statuses</option>
+              <option value="">{t("common.allStatuses")}</option>
               {[
-                "SUBMITTED",
-                "APPROVED",
-                "REJECTED",
-                "HANDED_OVER",
-                "PARTIALLY_RECEIVED",
-                "RECEIVED",
-                "CLOSED",
-                "CANCELLED",
-              ].map((s) => (
-                <option key={s} value={s}>
-                  {s}
+                ["SUBMITTED", "inventory.statusSubmitted"],
+                ["APPROVED", "inventory.statusApproved"],
+                ["REJECTED", "inventory.statusRejected"],
+                ["HANDED_OVER", "inventory.statusHandedOver"],
+                ["PARTIALLY_RECEIVED", "inventory.statusPartiallyReceived"],
+                ["RECEIVED", "inventory.statusReceived"],
+                ["CLOSED", "inventory.statusClosed"],
+                ["CANCELLED", "inventory.statusCancelled"],
+              ].map(([value, labelKey]) => (
+                <option key={value} value={value}>
+                  {t(labelKey)}
                 </option>
               ))}
             </select>
@@ -1080,37 +1103,37 @@ export function MaterialRequests({
               columns={[
                 {
                   accessorKey: "submittedAt",
-                  header: "Submitted",
+                  header: t("inventory.submitted"),
                   cell: ({ row }) => formatDateTime(row.original.submittedAt),
                 },
                 {
                   accessorKey: "purpose",
-                  header: "Purpose",
-                  cell: ({ row }) => purposeLabel(row.original.purpose),
+                  header: t("inventory.purpose"),
+                  cell: ({ row }) => purposeLabel(row.original.purpose, t),
                 },
                 {
                   accessorKey: "itemSummary",
-                  header: "Items",
+                  header: t("inventory.items"),
                   cell: ({ row }) => row.original.itemSummary ?? "—",
                 },
                 {
                   accessorKey: "workOrderNumber",
-                  header: "Work order",
+                  header: t("inventory.workOrder"),
                   cell: ({ row }) => row.original.workOrderNumber ?? "—",
                 },
                 {
                   accessorKey: "status",
-                  header: "Status",
+                  header: t("common.status"),
                   cell: ({ row }) => <StatusBadge status={row.original.status} />,
                 },
                 {
                   accessorKey: "recipientUserId",
-                  header: "Recipient",
-                  cell: ({ row }) => memberLabel(row.original.recipientUserId, memberLabels),
+                  header: t("inventory.recipient"),
+                  cell: ({ row }) => memberLabel(row.original.recipientUserId, memberLabels, staffFallback),
                 },
                 {
                   accessorKey: "sourceStockLocationId",
-                  header: "Store",
+                  header: t("inventory.store"),
                   cell: ({ row }) => locationLabel(row.original.sourceStockLocationId),
                 },
                 {
@@ -1122,7 +1145,7 @@ export function MaterialRequests({
                       className="text-sky-800 hover:underline"
                       onClick={() => setSelectedId(row.original.id)}
                     >
-                      Open
+                      {t("common.open")}
                     </button>
                   ),
                 },

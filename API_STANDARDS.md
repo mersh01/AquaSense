@@ -1305,6 +1305,11 @@ Published catalogs:
 - `GET /api/v1/translations?language=am` requires authentication and `X-Tenant-ID`. Lookup order is tenant translation, platform pack, then English. Responses include a version and ETag.
 - `GET /api/v1/translations/languages` lists the tenant languages.
 - `GET /api/v1/public/translations?language=en` is unauthenticated, rate-limited, and returns only `public.*` keys for login and registration.
+- `GET /api/v1/public/languages` is unauthenticated, rate-limited, and lists enabled platform languages.
+- `GET /api/v1/users/me` includes `preferredLanguage`. `PATCH /api/v1/users/me` accepts `{ "preferredLanguage": "am" }` and rejects unknown or disabled platform languages.
+- Error responses keep `detail` and add `message` with the same text, plus a stable `code` and a `parameters` object.
+- SMS and system alert text use the recipient language: saved profile language, then `Accept-Language` for OTP, then the tenant default, then English.
+- The mobile app uses the same keys, ships bundled English, and caches published catalogs for offline use.
 - `translation.manage` is granted to `TENANT_ADMIN`. Platform packs are shared and read-only to tenants.
 - Admin APIs under `/api/v1/translations/admin/**` require `translation.manage`. They add or disable languages, search and edit drafts, import or export UTF-8 CSV/JSON, report completion, and publish. Unknown keys, HTML, and missing or changed `{placeholders}` are rejected.
 37. Shared Frontend API Integration

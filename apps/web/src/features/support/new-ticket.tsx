@@ -1,3 +1,5 @@
+"use client";
+
 import { DetailDrawer, DynamicForm, ErrorAlert, OrganizationSelector, SearchableSelect } from "@/components/shared";
 import { listConnections } from "@/lib/api/connections";
 import { listCustomers } from "@/lib/api/customers";
@@ -6,6 +8,7 @@ import { createSupportTicket, type SupportTicket } from "@/lib/api/support";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { z } from "zod";
 import { SUPPORT_CATEGORIES } from "./categories";
@@ -22,6 +25,7 @@ export function NewTicket({ tenantId, onCreated, onClose }: {
   onCreated: (ticket: SupportTicket) => void;
   onClose: () => void;
 }) {
+  const t = useTranslations();
   const { can } = useTenantPermissions(tenantId);
   const client = useQueryClient();
   const [search, setSearch] = useState("");
@@ -58,7 +62,7 @@ export function NewTicket({ tenantId, onCreated, onClose }: {
   }
   const create = useMutation({
     mutationFn: (values: z.infer<typeof ticketSchema>) => {
-      if (!customer || (!connection && !unit)) throw new Error("Choose a customer and a connection or organization.");
+      if (!customer || (!connection && !unit)) throw new Error(t("support.chooseCustomerConnection"));
       return createSupportTicket(tenantId, {
         ...values, customerId: customer, serviceConnectionId: connection ?? undefined,
         organizationUnitId: connection ? undefined : unit ?? undefined,
@@ -73,15 +77,15 @@ export function NewTicket({ tenantId, onCreated, onClose }: {
   const form = (
     <div className="space-y-4">
       <SearchableSelect value={customer} onChange={changeCustomer} disabled={create.isPending}
-        placeholder="Choose customer" searchPlaceholder="Find customers by name or number"
+        placeholder={t("support.chooseCustomer")} searchPlaceholder={t("support.findCustomers")}
         onSearch={setSearch} loading={customers.isFetching} error={customers.error?.message}
-        selectedOption={customerOption} emptyMessage="No customers match"
+        selectedOption={customerOption} emptyMessage={t("support.noCustomersMatch")}
         options={(customers.data?.content ?? []).map((c) => ({ value: c.id, label: `${c.customerNumber} · ${c.fullName}` }))} />
       {customer && can(Permission.connectionRead) && (
-        <SearchableSelect value={connection} disabled={create.isPending} placeholder="Choose connection"
-          searchPlaceholder="Search connections"
+        <SearchableSelect value={connection} disabled={create.isPending} placeholder={t("support.chooseConnection")}
+          searchPlaceholder={t("support.searchConnections")}
           onSearch={setConnectionSearch} loading={connections.isFetching} error={connections.error?.message}
-          selectedOption={connectionOption} emptyMessage="No connections match"
+          selectedOption={connectionOption} emptyMessage={t("support.noConnectionsMatch")}
           onChange={(id) => {
             setConnection(id);
             setConnectionOption(id ? (connections.data?.content ?? [])
@@ -95,29 +99,29 @@ export function NewTicket({ tenantId, onCreated, onClose }: {
       {customer && !connection && can(Permission.organizationRead) && (
         <>
           <ErrorAlert message={units.error?.message} />
-          <label className="block text-sm">Organization if no connection
+          <label className="block text-sm">{t("support.orgIfNoConnection")}
             <OrganizationSelector units={units.data ?? []} value={unit} onChange={setUnit} disabled={create.isPending} />
           </label>
         </>
       )}
       <ErrorAlert message={create.error?.message} />
       <DynamicForm schema={ticketSchema} busy={create.isPending} onSubmit={(values) => create.mutate(values)}
-        defaultValues={{ category: "BILLING", priority: "NORMAL" }} submitLabel="Create ticket"
+        defaultValues={{ category: "BILLING", priority: "NORMAL" }} submitLabel={t("support.createTicket")}
         fields={[
-          { name: "category", type: "select", label: "Category",
-            options: SUPPORT_CATEGORIES.map((entry) => ({ value: entry.value, label: entry.label })) },
-          { name: "priority", type: "select", label: "Priority", options: [
-            { value: "LOW", label: "Low" }, { value: "NORMAL", label: "Normal" },
-            { value: "HIGH", label: "High" }, { value: "URGENT", label: "Urgent" },
+          { name: "category", type: "select", label: t("common.category"),
+            options: SUPPORT_CATEGORIES.map((entry) => ({ value: entry.value, label: t(entry.labelKey) })) },
+          { name: "priority", type: "select", label: t("common.priority"), options: [
+            { value: "LOW", label: t("support.priorityLow") }, { value: "NORMAL", label: t("support.priorityNormal") },
+            { value: "HIGH", label: t("support.priorityHigh") }, { value: "URGENT", label: t("support.priorityUrgent") },
           ] },
-          { name: "subject", type: "text", label: "Subject", colSpan: 2 },
-          { name: "description", type: "textarea", label: "Description", colSpan: 2 },
+          { name: "subject", type: "text", label: t("support.subject"), colSpan: 2 },
+          { name: "description", type: "textarea", label: t("common.description"), colSpan: 2 },
         ]} />
     </div>
   );
   return (
-    <DetailDrawer title="New ticket" open onClose={() => { if (!create.isPending) onClose(); }}>
-      {canSelect ? form : <ErrorAlert message="Ticket creation needs access to customers and either connections or organization units." />}
+    <DetailDrawer title={t("support.newTicket")} open onClose={() => { if (!create.isPending) onClose(); }}>
+      {canSelect ? form : <ErrorAlert message={t("support.ticketCreateNeedsAccess")} />}
     </DetailDrawer>
   );
 }

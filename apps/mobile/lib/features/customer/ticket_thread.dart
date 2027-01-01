@@ -8,6 +8,7 @@ import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/i18n/i18n.dart';
 import '../../core/session.dart';
 import '../../core/widgets.dart';
 import 'portal.dart';
@@ -91,19 +92,19 @@ class _TicketThreadState extends ConsumerState<TicketThread> {
     } catch (_) {
       if (mounted) {
         setState(
-            () => _error = 'Camera unavailable. Check the camera permission.');
+            () => _error = t('mobile.conversation.cameraUnavailable'));
       }
       return;
     }
     if (image == null || !mounted) return;
     try {
       if (await image.length() > 10 * 1024 * 1024) {
-        setState(() => _error = 'Photo exceeds 10 MB.');
+        setState(() => _error = t('mobile.field.photoTooLarge'));
         return;
       }
       final bytes = await image.readAsBytes();
       if (bytes.length < 3 || bytes[0] != 0xff || bytes[1] != 0xd8) {
-        setState(() => _error = 'The camera must provide a JPEG photo.');
+        setState(() => _error = t('mobile.field.jpegRequired'));
         return;
       }
       setState(() {
@@ -120,8 +121,12 @@ class _TicketThreadState extends ConsumerState<TicketThread> {
   Future<void> _send() async {
     final text = _body.text.trim();
     if (_sending || text.isEmpty || text.length > 2000) return;
-    final confirmed = await confirmAction(context, 'Send reply?',
-        'Your utility will see this message${_photo == null ? '' : ' and photo'}.');
+    final confirmed = await confirmAction(
+        context,
+        t('mobile.conversation.sendReplyTitle'),
+        t('mobile.conversation.sendReplyBody', {
+          'photo': _photo == null ? '' : t('mobile.conversation.andPhoto')
+        }));
     if (!confirmed || !mounted) return;
     setState(() => _sending = true);
     _operation ??= const Uuid().v4();
@@ -177,23 +182,24 @@ class _TicketThreadState extends ConsumerState<TicketThread> {
     final canReply =
         _open && ref.watch(sessionProvider).can(Resource.tickets.create!);
     return SectionCard(
-        title: 'Conversation',
+        title: t('support.conversation'),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Newest messages first. Only public replies are shown.'),
+          Text(t('mobile.conversation.newestFirst')),
           if (_error != null) ErrorNotice(_error!, () => _load(reset: true)),
           if (_loading && _messages.isEmpty) const LinearProgressIndicator(),
           if (!_loading && _messages.isEmpty && _error == null)
-            const EmptyNotice('No messages yet.'),
+            EmptyNotice(t('mobile.conversation.noMessages')),
           for (final message in _messages)
             ListTile(
                 contentPadding: EdgeInsets.zero,
-                title:
-                    Text(message['authorType'] == 'STAFF' ? 'Utility' : 'You'),
+                title: Text(message['authorType'] == 'STAFF'
+                    ? t('mobile.conversation.utility')
+                    : t('mobile.conversation.you')),
                 subtitle: Text('${message['body']}'),
                 trailing: message['hasPhoto'] == true
                     ? IconButton(
-                        tooltip: 'View photo',
+                        tooltip: t('mobile.conversation.viewPhoto'),
                         icon: const Icon(Icons.photo_outlined),
                         onPressed: () => _showPhoto('${message['id']}'))
                     : null),
@@ -205,24 +211,24 @@ class _TicketThreadState extends ConsumerState<TicketThread> {
                         _page += 1;
                         _load();
                       },
-                child: const Text('Older messages')),
+                child: Text(t('mobile.conversation.older'))),
           if (!_open)
-            const EmptyNotice('This ticket is no longer open for replies.'),
+            EmptyNotice(t('support.ticketClosedReplies')),
           if (canReply) ...[
             TextField(
                 controller: _body,
                 maxLength: 2000,
                 maxLines: 4,
-                decoration: const InputDecoration(
-                    labelText: 'Reply',
-                    hintText: 'Add information your utility requested')),
+                decoration: InputDecoration(
+                    labelText: t('mobile.conversation.reply'),
+                    hintText: t('mobile.conversation.addInfo'))),
             if (_photo != null)
               ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.photo),
-                  title: const Text('Photo attached'),
+                  title: Text(t('mobile.conversation.photoAttached')),
                   trailing: IconButton(
-                      tooltip: 'Remove photo',
+                      tooltip: t('mobile.conversation.removePhoto'),
                       icon: const Icon(Icons.close),
                       onPressed: () => setState(() {
                             _photo = null;
@@ -232,10 +238,12 @@ class _TicketThreadState extends ConsumerState<TicketThread> {
               OutlinedButton.icon(
                   onPressed: _sending ? null : _pick,
                   icon: const Icon(Icons.photo_camera_outlined),
-                  label: const Text('Add photo')),
+                  label: Text(t('mobile.conversation.addPhoto'))),
               FilledButton(
                   onPressed: _sending ? null : _send,
-                  child: Text(_sending ? 'Sending…' : 'Send reply')),
+                  child: Text(_sending
+                      ? t('support.sending')
+                      : t('support.sendReply'))),
             ]),
           ],
         ]));

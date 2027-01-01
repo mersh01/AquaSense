@@ -1,8 +1,10 @@
 package com.aquasense.onboarding.application;
 
+import com.aquasense.identity.api.RecipientLanguageApi;
 import com.aquasense.onboarding.domain.OnboardingRejectedException;
 import com.aquasense.shared.phone.PhoneE164;
 import com.aquasense.onboarding.domain.VerificationPurpose;
+import com.aquasense.translation.api.MessageCatalogApi;
 import com.aquasense.onboarding.infrastructure.VerificationChallengeEntity;
 import com.aquasense.onboarding.infrastructure.VerificationChallengeRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -28,6 +30,8 @@ public class OtpChallengeService {
     private final SmsSender smsSender;
     private final SmsRateLimitService rateLimits;
     private final ObjectMapper objectMapper;
+    private final MessageCatalogApi messageCatalogApi;
+    private final RecipientLanguageApi recipientLanguageApi;
     private final Duration ttl;
     private final int codeLength;
 
@@ -37,6 +41,8 @@ public class OtpChallengeService {
             SmsSender smsSender,
             SmsRateLimitService rateLimits,
             ObjectMapper objectMapper,
+            MessageCatalogApi messageCatalogApi,
+            RecipientLanguageApi recipientLanguageApi,
             @Value("${aquasense.onboarding.otp.ttl-minutes:10}") long ttlMinutes,
             @Value("${aquasense.onboarding.otp.code-length:6}") int codeLength) {
         this.challenges = challenges;
@@ -44,6 +50,8 @@ public class OtpChallengeService {
         this.smsSender = smsSender;
         this.rateLimits = rateLimits;
         this.objectMapper = objectMapper;
+        this.messageCatalogApi = messageCatalogApi;
+        this.recipientLanguageApi = recipientLanguageApi;
         this.ttl = Duration.ofMinutes(ttlMinutes);
         this.codeLength = codeLength;
     }
@@ -63,7 +71,14 @@ public class OtpChallengeService {
         entity.setExpiresAt(Instant.now().plus(ttl));
         entity.setAttemptCount(0);
         VerificationChallengeEntity saved = challenges.save(entity);
-        smsSender.send(phone, "Your AquaSense code is " + code + ". It expires in " + ttl.toMinutes() + " minutes.");
+        String language = recipientLanguageApi.forSms(phone, tenantId, true);
+        smsSender.send(
+                phone,
+                messageCatalogApi.format(
+                        tenantId,
+                        language,
+                        "sms.otp",
+                        Map.of("code", code, "minutes", ttl.toMinutes())));
         return new IssuedChallenge(saved.getId(), phone);
     }
 

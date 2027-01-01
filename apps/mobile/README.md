@@ -10,6 +10,8 @@ After Keycloak sign-in, the app loads the signed-in profile, tenant memberships,
 - Technicians with both `maintenance.workorder.read` and `maintenance.workorder.field` see Dashboard, My tasks, Maintenance, Notifications, and Profile.
 - A user who has both sets of permissions chooses a workspace. The backend still authorizes every request.
 
+The app bundles English using the same translation keys as the web catalog. After the API is reachable it downloads published translations and caches them on the device for offline use. Signed-out screens use the public catalog. Signed-in screens use the tenant catalog and the profile language.
+
 Customer screens read linked meters, consumption, invoices, payment records, service requests, and support tickets. A linked customer can update phone, email, and address only when the tenant grants `portal.account.self.contact`. Support tickets can receive a reply and an optional camera photo while the ticket is `OPEN` or `IN_PROGRESS`. Completed field work can be approved or rejected. Rejection requires a reason. Approval does not activate a meter.
 
 Technician screens show only work assigned to the signed-in user. Installation, replacement, reading, and maintenance submissions stay on the server as reviewable field evidence. Drafts and photos are encrypted on the device and are uploaded only when the technician explicitly retries. A lost response is retried with the same operation, and the server remains authoritative.

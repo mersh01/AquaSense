@@ -7,7 +7,9 @@ import com.aquasense.identity.api.DuplicateEmailException;
 import com.aquasense.identity.api.OnboardingIdentityApi;
 import com.aquasense.identity.api.TenantMembershipCommandApi;
 import com.aquasense.onboarding.domain.OnboardingRejectedException;
+import com.aquasense.identity.api.RecipientLanguageApi;
 import com.aquasense.onboarding.domain.VerificationPurpose;
+import com.aquasense.translation.api.MessageCatalogApi;
 import com.aquasense.onboarding.infrastructure.StaffInvitationEntity;
 import com.aquasense.onboarding.infrastructure.StaffInvitationRepository;
 import com.aquasense.onboarding.infrastructure.VerificationChallengeEntity;
@@ -55,6 +57,8 @@ public class StaffInvitationService {
     private final VerificationChallengeRepository challenges;
     private final AuditRecordingApi audit;
     private final ObjectMapper objectMapper;
+    private final MessageCatalogApi messageCatalogApi;
+    private final RecipientLanguageApi recipientLanguageApi;
     private final Duration inviteTtl;
     private final String inviteLinkBaseUrl;
 
@@ -73,6 +77,8 @@ public class StaffInvitationService {
             VerificationChallengeRepository challenges,
             AuditRecordingApi audit,
             ObjectMapper objectMapper,
+            MessageCatalogApi messageCatalogApi,
+            RecipientLanguageApi recipientLanguageApi,
             @Value("${aquasense.onboarding.staff-invite.ttl-days:7}") long inviteTtlDays,
             @Value("${aquasense.onboarding.staff-invite.link-base-url:http://localhost:3000/invite}")
                     String inviteLinkBaseUrl) {
@@ -90,6 +96,8 @@ public class StaffInvitationService {
         this.challenges = challenges;
         this.audit = audit;
         this.objectMapper = objectMapper;
+        this.messageCatalogApi = messageCatalogApi;
+        this.recipientLanguageApi = recipientLanguageApi;
         this.inviteTtl = Duration.ofDays(inviteTtlDays);
         this.inviteLinkBaseUrl = inviteLinkBaseUrl.endsWith("/") ? inviteLinkBaseUrl.substring(0, inviteLinkBaseUrl.length() - 1) : inviteLinkBaseUrl;
     }
@@ -316,7 +324,11 @@ public class StaffInvitationService {
     }
 
     private void sendInviteSms(String phone, UUID tenantId, String rawToken) {
-        smsSender.send(phone, "You are invited to AquaSense. Open " + inviteUrl(tenantId, rawToken) + " to finish setup.");
+        String language = recipientLanguageApi.forSms(phone, tenantId, false);
+        smsSender.send(
+                phone,
+                messageCatalogApi.format(
+                        tenantId, language, "sms.staffInvite", Map.of("url", inviteUrl(tenantId, rawToken))));
     }
 
     private String inviteUrl(UUID tenantId, String rawToken) {

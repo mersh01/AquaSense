@@ -62,7 +62,7 @@ class CustomerSelfRegistrationIntegrationTest extends PostgresIntegrationTest {
     void registrationHappyPathAndEnumerationSafeReset() throws Exception {
         mockMvc.perform(get("/api/v1/public/onboarding/utilities"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].tenantId").value(tenantId.toString()));
+                .andExpect(jsonPath("$[?(@.tenantId == '" + tenantId + "')]").isNotEmpty());
 
         String startBody = mapper.writeValueAsString(Map.of("tenantId", tenantId, "phone", "+251911000001"));
         String startResponse = mockMvc.perform(post("/api/v1/public/onboarding/customer/register/start")

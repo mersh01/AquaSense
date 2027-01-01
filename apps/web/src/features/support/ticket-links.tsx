@@ -5,8 +5,9 @@ import { listInvoices } from "@/lib/api/billing";
 import { listDevices } from "@/lib/api/devices";
 import { listWorkOrders } from "@/lib/api/maintenance";
 import { addSupportTicketLink, listSupportTicketLinks, removeSupportTicketLink } from "@/lib/api/support";
-import { formatDateTime } from "@/lib/utils";
+import { useLocaleFormatters } from "@/i18n/format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import { z } from "zod";
@@ -14,14 +15,12 @@ import { z } from "zod";
 const targets: Record<string, string> = {
   INVOICE: "/admin/billing/invoices", DEVICE: "/admin/devices", WORK_ORDER: "/admin/maintenance/work-orders",
 };
-const linkSchema = z.object({
-  linkType: z.enum(["INVOICE", "DEVICE", "WORK_ORDER"]),
-  linkedEntityId: z.string().trim().pipe(z.guid("Select a record.")),
-});
 
 export function TicketLinks({ tenantId, ticketId, manage }: {
   tenantId: string; ticketId: string; manage: boolean;
 }) {
+  const t = useTranslations();
+  const { formatDateTime } = useLocaleFormatters();
   const [selected, setSelected] = useState<string | null>(null);
   const [linkType, setLinkType] = useState<"INVOICE" | "DEVICE" | "WORK_ORDER">("INVOICE");
   const [linkedEntityId, setLinkedEntityId] = useState("");
@@ -29,6 +28,10 @@ export function TicketLinks({ tenantId, ticketId, manage }: {
   const [selectedOption, setSelectedOption] = useState<{ value: string; label: string; description?: string } | null>(null);
   const client = useQueryClient();
   const queryKey = ["support", tenantId, ticketId, "links"];
+  const linkSchema = z.object({
+    linkType: z.enum(["INVOICE", "DEVICE", "WORK_ORDER"]),
+    linkedEntityId: z.string().trim().pipe(z.guid(t("support.selectRecordValidation"))),
+  });
   const links = useQuery({ queryKey, queryFn: () => listSupportTicketLinks(tenantId, ticketId) });
   const invoices = useQuery({
     queryKey: ["finance", tenantId, "ticket-link-invoices", search],
@@ -71,22 +74,22 @@ export function TicketLinks({ tenantId, ticketId, manage }: {
   });
   return (
     <section className="panel space-y-3">
-      <h2 className="font-semibold">Related records</h2>
+      <h2 className="font-semibold">{t("support.relatedRecords")}</h2>
       {links.error ? <ErrorAlert message={links.error.message} onRetry={() => void links.refetch()} />
         : links.isPending ? <LoadingState /> : links.data.length === 0 ? (
-          <p className="text-sm text-slate-600">No linked records.</p>
+          <p className="text-sm text-slate-600">{t("support.noLinkedRecords")}</p>
         ) : (
           <ul className="space-y-2 text-sm">
             {links.data.map((row) => (
               <li key={row.id} className="flex flex-wrap items-center gap-2">
                 {row.targetAccessible ? (
                   <button className="control" onClick={() => setSelected(row.id)}>
-                    {row.linkType} · {row.displayLabel ?? "View record"}
+                    {row.linkType} · {row.displayLabel ?? t("support.viewRecord")}
                   </button>
-                ) : `${row.linkType} (restricted)`}
+                ) : t("support.restrictedLink", { type: row.linkType })}
                 {manage && (
                   <button className="text-rose-700 hover:underline" disabled={remove.isPending}
-                    onClick={() => remove.mutate(row.id)}>Remove</button>
+                    onClick={() => remove.mutate(row.id)}>{t("common.remove")}</button>
                 )}
               </li>
             ))}
@@ -94,33 +97,33 @@ export function TicketLinks({ tenantId, ticketId, manage }: {
         )}
       {link && !links.error && (
         <DetailDrawer open title={link.displayLabel ?? link.linkType} subtitle={link.linkType} onClose={() => setSelected(null)}>
-          <p className="mb-4 text-sm">Linked {formatDateTime(link.createdAt)}</p>
+          <p className="mb-4 text-sm">{t("support.linkedAt", { when: formatDateTime(link.createdAt) })}</p>
           {link.linkedEntityId && targets[link.linkType] && (
-            <Link className="control" href={`${targets[link.linkType]}/${encodeURIComponent(link.linkedEntityId)}`}>Open record</Link>
+            <Link className="control" href={`${targets[link.linkType]}/${encodeURIComponent(link.linkedEntityId)}`}>{t("support.openRecord")}</Link>
           )}
         </DetailDrawer>
       )}
       {manage && (
         <>
           <ErrorAlert message={add.error?.message ?? remove.error?.message} />
-          <SuccessBanner message={add.isSuccess ? "Record linked." : remove.isSuccess ? "Link removed." : null} />
-          <label className="block text-sm">Record type
+          <SuccessBanner message={add.isSuccess ? t("support.recordLinked") : remove.isSuccess ? t("support.linkRemoved") : null} />
+          <label className="block text-sm">{t("support.recordType")}
             <select className="control mt-1 w-full" value={linkType} onChange={(event) => {
               setLinkType(event.target.value as typeof linkType);
               setLinkedEntityId("");
               setSelectedOption(null);
               setSearch("");
             }}>
-              <option value="INVOICE">Invoice</option>
-              <option value="DEVICE">Device</option>
-              <option value="WORK_ORDER">Work order</option>
+              <option value="INVOICE">{t("support.invoice")}</option>
+              <option value="DEVICE">{t("support.device")}</option>
+              <option value="WORK_ORDER">{t("support.workOrder")}</option>
             </select>
           </label>
           <div className="text-sm">
-            <span>Record</span>
-            <SearchableSelect value={linkedEntityId || null} placeholder="Select a record" options={options}
-              searchPlaceholder="Search records" onSearch={setSearch} loading={picker.isFetching}
-              error={picker.error?.message} selectedOption={selectedOption} emptyMessage="No records match"
+            <span>{t("support.record")}</span>
+            <SearchableSelect value={linkedEntityId || null} placeholder={t("support.selectRecord")} options={options}
+              searchPlaceholder={t("support.searchRecords")} onSearch={setSearch} loading={picker.isFetching}
+              error={picker.error?.message} selectedOption={selectedOption} emptyMessage={t("support.noRecordsMatch")}
               onChange={(id) => {
                 setLinkedEntityId(id ?? "");
                 setSelectedOption(id ? options.find((option) => option.value === id) ?? selectedOption : null);
@@ -129,7 +132,7 @@ export function TicketLinks({ tenantId, ticketId, manage }: {
           <button className="control" disabled={add.isPending || !linkedEntityId} onClick={() => {
             const parsed = linkSchema.safeParse({ linkType, linkedEntityId });
             if (parsed.success) add.mutate(parsed.data);
-          }}>Add link</button>
+          }}>{t("support.addLink")}</button>
         </>
       )}
     </section>

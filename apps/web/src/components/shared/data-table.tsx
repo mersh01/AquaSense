@@ -12,6 +12,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 export type DataTableProps<TData> = {
@@ -36,16 +37,18 @@ export function DataTable<TData>({
   pageSize = 10,
   serverPage,
   loading = false,
-  emptyMessage = "No records found.",
+  emptyMessage,
   onRowClick,
   toolbarExtra,
   className,
 }: DataTableProps<TData>) {
+  const t = useTranslations();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
 
   const showSearch = searchable ?? (!serverPage || Boolean(searchPlaceholder));
-  const filterLabel = searchPlaceholder ?? (serverPage ? "Filter this page…" : "Filter rows...");
+  const filterLabel = searchPlaceholder ?? (serverPage ? t("common.filterPage") : t("common.filterRows"));
+  const emptyText = emptyMessage ?? t("common.noRecords");
   const table = useReactTable({
     data,
     columns,
@@ -124,13 +127,13 @@ export function DataTable<TData>({
             {loading ? (
               <tr>
                 <td colSpan={columns.length} className="px-3 py-8 text-center text-slate-500">
-                  Loading records...
+                  {t("common.loadingRecords")}
                 </td>
               </tr>
             ) : table.getRowModel().rows.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="px-3 py-8 text-center text-slate-500">
-                  {emptyMessage}
+                  {emptyText}
                 </td>
               </tr>
             ) : (
@@ -169,8 +172,11 @@ export function DataTable<TData>({
       {table.getPageCount() > 1 || serverPage?.index ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
           <span>
-            Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()} (
-            {serverPage?.total ?? table.getFilteredRowModel().rows.length} rows)
+            {t("common.pageOf", {
+              page: table.getState().pagination.pageIndex + 1,
+              pages: table.getPageCount(),
+              rows: serverPage?.total ?? table.getFilteredRowModel().rows.length,
+            })}
           </span>
           <div className="flex items-center gap-1">
             <button
@@ -180,7 +186,7 @@ export function DataTable<TData>({
               className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 hover:bg-slate-50 disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
-              Prev
+              {t("common.prev")}
             </button>
             <button
               type="button"
@@ -188,7 +194,7 @@ export function DataTable<TData>({
               onClick={() => serverPage ? serverPage.onChange(serverPage.index + 1) : table.nextPage()}
               className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 hover:bg-slate-50 disabled:opacity-40"
             >
-              Next
+              {t("common.next")}
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>

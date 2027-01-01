@@ -13,7 +13,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
@@ -24,17 +25,24 @@ public class GlobalExceptionHandler {
         String detail = ex.getBindingResult().getFieldErrors().stream()
                 .map(this::formatFieldError)
                 .collect(Collectors.joining("; "));
-        return problem(HttpStatus.BAD_REQUEST, "validation.error", detail, request);
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        parameters.put(
+                "fields",
+                ex.getBindingResult().getFieldErrors().stream().map(FieldError::getField).toList());
+        return ApiProblems.entity(
+                HttpStatus.BAD_REQUEST, "validation.error", "VALIDATION_ERROR", detail, parameters, request);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
     ResponseEntity<ProblemDetail> handleConstraintViolation(ConstraintViolationException ex, HttpServletRequest request) {
-        return problem(HttpStatus.BAD_REQUEST, "validation.error", ex.getMessage(), request);
+        return ApiProblems.entity(
+                HttpStatus.BAD_REQUEST, "validation.error", "VALIDATION_ERROR", ex.getMessage(), Map.of(), request);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
-        return problem(HttpStatus.FORBIDDEN, "access.denied", ex.getMessage(), request);
+        return ApiProblems.entity(
+                HttpStatus.FORBIDDEN, "access.denied", "ACCESS_DENIED", ex.getMessage(), Map.of(), request);
     }
 
     @ExceptionHandler(Exception.class)
@@ -43,24 +51,18 @@ public class GlobalExceptionHandler {
         if (responseStatus != null) {
             HttpStatus status = responseStatus.code();
             String detail = ex.getMessage() != null ? ex.getMessage() : status.getReasonPhrase();
-            return problem(status, "domain.error", detail, request);
+            return ApiProblems.entity(status, "domain.error", "DOMAIN_ERROR", detail, Map.of(), request);
         }
-        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "internal.error", "An unexpected error occurred.", request);
+        return ApiProblems.entity(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "internal.error",
+                "INTERNAL_SERVER_ERROR",
+                "An unexpected error occurred.",
+                Map.of(),
+                request);
     }
 
     private String formatFieldError(FieldError error) {
         return error.getField() + ": " + error.getDefaultMessage();
-    }
-
-    private ResponseEntity<ProblemDetail> problem(
-            HttpStatus status,
-            String typeSuffix,
-            String detail,
-            HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
-        problem.setTitle(status.getReasonPhrase());
-        problem.setType(URI.create("https://api.aquasense.local/problems/" + typeSuffix));
-        problem.setInstance(URI.create(request.getRequestURI()));
-        return ResponseEntity.status(status).body(problem);
     }
 }

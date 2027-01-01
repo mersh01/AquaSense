@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:aquasense_mobile/core/session.dart';
 import 'package:aquasense_mobile/core/widgets.dart';
+import 'package:aquasense_mobile/core/i18n/i18n.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
@@ -11,21 +12,44 @@ import 'vault.dart';
 import 'work.dart';
 
 String label(String code) {
-  if (code.isEmpty) return 'Work order';
-  return code[0].toUpperCase() +
-      code.substring(1).replaceAll('_', ' ').toLowerCase();
+  if (code.isEmpty) return t('mobile.field.workOrder');
+  return switch (code.toUpperCase()) {
+    'ASSIGNED' => t('mobile.field.statusAssigned'),
+    'IN_PROGRESS' => t('mobile.field.statusInProgress'),
+    'COMPLETED' => t('mobile.field.statusCompleted'),
+    'CANCELLED' => t('mobile.field.statusCancelled'),
+    'SCHEDULED' => t('mobile.field.statusScheduled'),
+    'DRAFTS' => t('mobile.field.statusDrafts'),
+    'REJECTED' => t('mobile.field.statusRejected'),
+    'SUBMITTED' => t('mobile.field.statusSubmitted'),
+    'PENDING_REVIEW' => t('mobile.field.statusPending'),
+    'METER_INSTALLATION' => t('mobile.portal.issueInstall'),
+    'METER_REPLACEMENT' => t('mobile.portal.issueReplace'),
+    'METER_READING' => t('mobile.portal.issueReading'),
+    'MAINTENANCE' => t('mobile.portal.issueMaintenance'),
+    'LEAK_REPORT' => t('mobile.portal.issueLeak'),
+    'METER_CHECK' => t('mobile.portal.issueCheck'),
+    'RECONNECTION' => t('mobile.portal.issueReconnect'),
+    'OTHER' => t('mobile.portal.issueOther'),
+    'LOW' => t('support.priorityLow'),
+    'NORMAL' => t('support.priorityNormal'),
+    'HIGH' => t('support.priorityHigh'),
+    'URGENT' => t('support.priorityUrgent'),
+    _ => code[0].toUpperCase() +
+        code.substring(1).replaceAll('_', ' ').toLowerCase(),
+  };
 }
 
 String localTime(BuildContext context, String instant) {
   final time = DateTime.tryParse(instant)?.toLocal();
-  if (time == null) return 'Time unavailable';
+  if (time == null) return t('mobile.field.timeUnavailable');
   final strings = MaterialLocalizations.of(context);
   return '${strings.formatMediumDate(time)} • ${strings.formatTimeOfDay(TimeOfDay.fromDateTime(time))}';
 }
 
 String fieldMessage(Object error) => error is ApiFailure || error is FieldIssue
     ? error.toString()
-    : 'Could not complete this step. Check secure storage and try again.';
+    : t('mobile.field.stepFailed');
 
 class OrderDetail extends StatefulWidget {
   const OrderDetail({super.key, required this.repo, required this.id});
@@ -168,8 +192,8 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
       });
 
   Future<void> _revise() => _run(() async {
-        if (!await confirmAction(context, 'Create a revised draft?',
-            'Check that the previous attempt was not accepted. A new operation will keep notes, readings and site evidence. Confirm the site and meter again.')) {
+        if (!await confirmAction(context, t('mobile.field.reviseTitle'),
+            t('mobile.field.reviseBody'))) {
           return;
         }
         draft = draft.revise(detail!.work);
@@ -179,8 +203,8 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
       });
 
   Future<void> _discard() => _run(() async {
-        if (!await confirmAction(context, 'Discard local draft?',
-            'Delete these notes and photos from this device? This cannot undo a server update.')) {
+        if (!await confirmAction(context, t('mobile.field.discardTitle'),
+            t('mobile.field.discardBody'))) {
           return;
         }
         await widget.repo.discard(widget.id, draft);
@@ -195,9 +219,8 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
         final title = _actionTitle(action);
         if (!await confirmAction(
             context,
-            '$title?',
-            'Send this update, including any notes, location and photos, to the utility? '
-                '${action == 'SUBMIT' ? 'The server will validate the submission. This does not activate a meter.' : ''}')) {
+            t('mobile.field.confirmAction', {'title': title}),
+            '${t('mobile.field.sendUpdate')}${action == 'SUBMIT' ? ' ${t('mobile.field.submitValidated')}' : ''}')) {
           return;
         }
         if (!mounted) return;
@@ -205,18 +228,18 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
             await widget.repo.send(current.work, current.review, draft, action);
         if (!mounted) return;
         saved = false;
-        notice = 'Update acknowledged • ${label(status)}';
+        notice = t('mobile.field.acknowledged', {'status': label(status)});
         await _load();
       });
 
   String _actionTitle(String value) => switch (value) {
-        'ACCEPT' => 'Accept assignment',
-        'START' => 'Start work',
-        'NOTE' => 'Send inspection note',
-        'COMPLETE' => 'Complete maintenance',
+        'ACCEPT' => t('mobile.field.accept'),
+        'START' => t('mobile.field.start'),
+        'NOTE' => t('mobile.field.note'),
+        'COMPLETE' => t('mobile.field.complete'),
         'SUBMIT' => detail?.review?['status'] == 'REJECTED'
-            ? 'Resubmit field work'
-            : 'Submit field work',
+            ? t('mobile.field.resubmit')
+            : t('mobile.field.submit'),
         _ => label(value),
       };
 
@@ -226,10 +249,10 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
     return PopScope(
         canPop: !busy && !dirty,
         child: Scaffold(
-          appBar: AppBar(title: const Text('Work order'), actions: [
+          appBar: AppBar(title: Text(t('mobile.field.workOrder')), actions: [
             IconButton(
                 onPressed: busy ? null : _refresh,
-                tooltip: 'Refresh assignment',
+                tooltip: t('mobile.field.refreshAssignment'),
                 icon: const Icon(Icons.refresh)),
           ]),
           body: SafeArea(
@@ -245,14 +268,14 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
                       onPressed: () async {
                         final leave = await confirmAction(
                             context,
-                            'Leave without saving?',
-                            'Recent changes could not be saved and will be lost.');
+                            t('mobile.field.leaveTitle'),
+                            t('mobile.field.leaveBody'));
                         if (leave && mounted) Navigator.of(this.context).pop();
                       },
-                      child: const Text('Leave')),
+                      child: Text(t('mobile.field.leave'))),
                 TextButton(
                     onPressed: busy ? null : _refresh,
-                    child: Text(dirty ? 'Retry save' : 'Refresh')),
+                    child: Text(dirty ? t('mobile.field.retrySave') : t('mobile.field.refresh'))),
               ]),
             if (current == null && error != null)
               Expanded(child: Center(child: ErrorNotice(error!, _refresh))),
@@ -280,37 +303,37 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
         children: [
           if (current.offline)
-            const SectionCard(
+            SectionCard(
                 child: Text(
-                    'Offline copy • save a draft here, then reconnect to send.')),
+                    t('mobile.offline.copyHint'))),
           _summary(work),
           if (review != null)
             SectionCard(
-                title: 'Field review • ${label(review['status'])}',
+                title: t('mobile.field.review', {'status': label(review['status'])}),
                 child: Text(review['reason'] ??
                     (blocked
-                        ? 'No further submission is available.'
-                        : 'Correct and resubmit the work.'))),
+                        ? t('mobile.field.noFurther')
+                        : t('mobile.field.correct')))),
           if (changed || draft.frozen)
             SectionCard(
-                title: changed ? 'Revision conflict' : 'Pending update',
+                title: changed ? t('mobile.field.revisionConflict') : t('mobile.field.pendingUpdate'),
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(changed
-                          ? 'The assignment changed since this draft was started. Compare the latest information before continuing.'
-                          : 'Check the current status before retrying. Nothing will send automatically.'),
+                          ? t('mobile.field.assignmentChanged')
+                          : t('mobile.field.checkStatus')),
                       if (pending != null) Text(_actionTitle(pending)),
                       if (canRetry)
                         FilledButton(
                             onPressed: () => _send(pending),
-                            child: const Text('Retry original update')),
+                            child: Text(t('mobile.field.retryOriginal'))),
                       if (!blocked &&
                           (work.active || work.assigned) &&
                           !current.offline)
                         OutlinedButton(
                             onPressed: _revise,
-                            child: const Text('Revise against current order')),
+                            child: Text(t('mobile.field.reviseCurrent'))),
                     ])),
           if (!locked || saved || draft.frozen) ...[
             KeyedSubtree(
@@ -319,10 +342,10 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
             if (dirty || saved)
               Row(children: [
                 Expanded(
-                    child: Text(dirty ? 'Not yet saved' : 'Saved on device')),
+                    child: Text(dirty ? t('mobile.field.notSaved') : t('mobile.field.savedOnDevice'))),
                 if (!dirty)
                   TextButton(
-                      onPressed: _discard, child: const Text('Discard draft')),
+                      onPressed: _discard, child: Text(t('mobile.field.discardDraft'))),
               ]),
           ],
         ]);
@@ -331,18 +354,22 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
   Widget _summary(Work work) {
     final data = work.data;
     return SectionCard(
-        title: '${label(work.type)} • ${label(work.status)}',
+        title: t('mobile.field.typeStatus',
+            {'type': label(work.type), 'status': label(work.status)}),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (data['priority'] != null)
-            Text('${label(data['priority'])} priority'),
+            Text(t('mobile.field.priority', {'priority': label(data['priority'])})),
           if (data['scheduledAt'] != null)
-            Text('Scheduled ${localTime(context, data['scheduledAt'])}'),
+            Text(t('mobile.field.scheduled',
+                {'time': localTime(context, data['scheduledAt'])})),
           if (work.accepted)
-            Text('Accepted ${localTime(context, data['acceptedAt'])}'),
-          Text('Updated ${localTime(context, work.version)}'),
+            Text(t('mobile.field.acceptedAt',
+                {'time': localTime(context, data['acceptedAt'])})),
+          Text(t('mobile.field.updated',
+              {'time': localTime(context, work.version)})),
           const Divider(),
           Text(work.address.isEmpty
-              ? 'No service address on file'
+              ? t('mobile.field.noAddress')
               : work.address),
           if (data['siteLatitude'] != null && data['siteLongitude'] != null)
             Text('${data['siteLatitude']}, ${data['siteLongitude']}'),
@@ -350,27 +377,29 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
               (data['siteLatitude'] != null && data['siteLongitude'] != null))
             TextButton.icon(
                 onPressed: () => _run(() async {
-                      if (await confirmAction(context, 'Open maps?',
-                          'Share this site location with the maps app?')) {
+                      if (await confirmAction(context, t('mobile.field.openMaps'),
+                          t('mobile.field.shareLocation'))) {
                         await openMap(work);
                       }
                     }),
                 icon: const Icon(Icons.directions),
-                label: const Text('Directions')),
+                label: Text(t('mobile.field.directions'))),
           if (data['description'] != null) Text(data['description']),
-          if (data['notes'] != null) Text('Order notes: ${data['notes']}'),
+          if (data['notes'] != null)
+            Text(t('mobile.field.orderNotes', {'notes': data['notes']})),
           ExpansionTile(
-              title: const Text('References'),
+              title: Text(t('mobile.field.references')),
               tilePadding: EdgeInsets.zero,
               children: [
-                for (final item in const {
-                  'id': 'Order',
-                  'maintenanceRequestId': 'Request',
-                  'serviceConnectionId': 'Connection',
-                  'deviceId': 'Device'
+                for (final item in {
+                  'id': t('mobile.field.order'),
+                  'maintenanceRequestId': t('mobile.field.request'),
+                  'serviceConnectionId': t('mobile.field.connection'),
+                  'deviceId': t('mobile.field.device')
                 }.entries)
                   if (data[item.key] != null)
-                    Text('${item.value}: ${data[item.key]}'),
+                    Text(t('mobile.field.referenceLine',
+                        {'label': item.value, 'value': data[item.key]})),
               ]),
         ]));
   }
@@ -390,41 +419,47 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
           review == null &&
           work.data['serviceConnectionId'] != null)
         SwitchListTile(
-            title: const Text('Request customer review'),
+            title: Text(t('mobile.field.requestReview')),
             value: submit,
             onChanged: locked ? null : (value) => _change('review', value)),
       if (submit && (work.active || locked))
         SectionCard(
-            title: 'Confirm the service site',
+            title: t('mobile.field.confirmSite'),
             child: CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: work.address.isNotEmpty &&
                     draft.data['confirmedAddress'] == work.address,
                 title: Text(work.address.isEmpty
-                    ? 'Address missing. Contact dispatch.'
-                    : 'I am at ${work.address}'),
+                    ? t('mobile.field.addressMissing')
+                    : t('mobile.field.atAddress', {'address': work.address})),
                 onChanged: locked || work.address.isEmpty
                     ? null
                     : (v) => _change(
                         'confirmedAddress', v == true ? work.address : null))),
       if (submit && work.active && !allowSubmit && !locked)
-        const SectionCard(
+        SectionCard(
             child: Text(
-                'Additional permission is needed to submit this field work. Contact dispatch.')),
+                t('mobile.field.needPermission'))),
       if (work.meter && (work.active || locked)) _meter(work, locked),
       SectionCard(
-          title: 'Inspection & evidence',
+          title: t('mobile.field.evidence'),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _text('notes', 'Inspection notes', locked, lines: 4, max: 2000),
+            _text('notes', t('mobile.field.inspectionNotes'), locked, lines: 4, max: 2000),
             if (gps != null)
-              Text('GPS: ${gps['latitude']}, ${gps['longitude']}'
-                  '${gps['accuracyMeters'] == null ? '' : ' ± ${gps['accuracyMeters']} m'}'),
+              Text(gps['accuracyMeters'] == null
+                  ? t('mobile.field.gps',
+                      {'lat': gps['latitude'], 'lng': gps['longitude']})
+                  : t('mobile.field.gpsAccuracy', {
+                      'lat': gps['latitude'],
+                      'lng': gps['longitude'],
+                      'accuracy': gps['accuracyMeters']
+                    })),
             if (!locked)
               OutlinedButton.icon(
                   onPressed: _location,
                   icon: const Icon(Icons.my_location),
-                  label: Text(gps == null ? 'Capture GPS' : 'Update GPS')),
+                  label: Text(gps == null ? t('mobile.field.captureGps') : t('mobile.field.updateGps'))),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final id in draft.photos)
                 PhotoTile(
@@ -437,16 +472,16 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
               OutlinedButton.icon(
                   onPressed: _photo,
                   icon: const Icon(Icons.add_a_photo_outlined),
-                  label: const Text('Take photo')),
+                  label: Text(t('mobile.field.takePhoto'))),
           ])),
       if (!locked) ...[
         OutlinedButton.icon(
             onPressed: () => _run(() async {
                   await _save();
-                  notice = 'Draft saved on this device.';
+                  notice = t('mobile.field.draftSaved');
                 }),
             icon: const Icon(Icons.save_outlined),
-            label: const Text('Save draft')),
+            label: Text(t('mobile.field.saveDraft'))),
         for (final action in choices)
           if ((action != 'SUBMIT' || allowSubmit) &&
               (action != 'NOTE' || !work.active || !submit))
@@ -481,7 +516,7 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
           ));
 
   Widget _meter(Work work, bool locked) => SectionCard(
-      title: 'Meter details',
+      title: t('mobile.field.meterDetails'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (work.needsUnit) ...[
           if (!locked && widget.repo.canSearch) ...[
@@ -490,15 +525,15 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
                 maxLength: 150,
                 onChanged: (text) => search = text,
                 decoration:
-                    const InputDecoration(labelText: 'Search by meter serial')),
+                    InputDecoration(labelText: t('mobile.field.searchSerial'))),
             OutlinedButton.icon(
                 onPressed: () => _run(() async {
                       meters = await widget.repo.meters(widget.id, search);
                     }),
                 icon: const Icon(Icons.search),
-                label: const Text('Find available meters')),
+                label: Text(t('mobile.field.findMeters'))),
             if (meters?.isEmpty == true)
-              const EmptyNotice('No matching meters.'),
+              EmptyNotice(t('mobile.field.noMeters')),
             for (final meter in meters ?? <Json>[])
               ListTile(
                   title: Text(meter['serialNumber']),
@@ -512,24 +547,28 @@ class _OrderDetailState extends State<OrderDetail> with WidgetsBindingObserver {
                       })),
           ],
           Text(draft.text('unitId').isEmpty
-              ? 'No meter selected. Search requires a connection.'
-              : 'Selected: ${draft.text('serialNumber')} • ${draft.text('model')}'),
+              ? t('mobile.field.noMeterSelected')
+              : t('mobile.field.selectedMeter', {
+                  'serial': draft.text('serialNumber'),
+                  'unit': draft.text('model')
+                })),
         ] else
-          _text('serialNumber', 'Installed meter serial', locked, max: 150),
+          _text('serialNumber', t('mobile.field.installedSerial'), locked, max: 150),
         const SizedBox(height: 12),
-        _text('confirmSerial', 'Re-enter physical serial', locked, max: 150),
+        _text('confirmSerial', t('mobile.field.reenterSerial'), locked, max: 150),
         if (work.replacement) ...[
-          _text('oldReading', 'Removed meter final reading', locked,
+          _text('oldReading', t('mobile.field.finalReading'), locked,
               decimal: true),
-          _text('replacementReason', 'Reason for replacement', locked,
+          _text('replacementReason', t('mobile.field.replaceReason'), locked,
               lines: 2, max: 1000),
         ],
         _text(
             'reading',
-            work.needsUnit ? 'New meter initial reading' : 'Meter reading',
+            work.needsUnit ? t('mobile.field.initialReading') : t('mobile.field.meterReading'),
             locked,
             decimal: true),
         if (draft.data['measuredAt'] != null)
-          Text('Measured ${localTime(context, draft.data['measuredAt'])}'),
+          Text(t('mobile.field.measured',
+              {'time': localTime(context, draft.data['measuredAt'])})),
       ]));
 }

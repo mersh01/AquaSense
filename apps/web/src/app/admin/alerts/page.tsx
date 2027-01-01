@@ -31,42 +31,47 @@ import { listDevices } from "@/lib/api/devices";
 import { listTenantMembers } from "@/lib/api/roles";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
-import { formatDateTime } from "@/lib/utils";
+import { useLocaleFormatters } from "@/i18n/format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { BellRing, Plus } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { z } from "zod";
 
-const raiseAlertSchema = z.object({
-  alertType: z.enum(["POTENTIAL_LEAK", "HIGH_CONSUMPTION", "DEVICE_OFFLINE", "LOW_STOCK", "OPERATIONAL"]),
-  severity: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
-  title: z.string().trim().min(2, "Title is required").max(200),
-  description: z.string().max(1000).optional(),
-});
+type Translate = (key: string, values?: Record<string, string | number>) => string;
+
+function raiseAlertSchema(t: Translate) {
+  return z.object({
+    alertType: z.enum(["POTENTIAL_LEAK", "HIGH_CONSUMPTION", "DEVICE_OFFLINE", "LOW_STOCK", "OPERATIONAL"]),
+    severity: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
+    title: z.string().trim().min(2, t("alerts.titleRequired")).max(200),
+    description: z.string().max(1000).optional(),
+  });
+}
 
 function generatedDedupeKey(alertType: string, title: string) {
   const slug = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   return `${alertType.toLowerCase()}:${slug || "alert"}`.slice(0, 150);
 }
 
-const ALERT_TYPE_LABELS: Record<string, string> = {
-  POTENTIAL_LEAK: "Potential leak",
-  HIGH_CONSUMPTION: "High consumption",
-  DEVICE_OFFLINE: "Device offline",
-  LOW_STOCK: "Low stock",
-  OPERATIONAL: "Operational",
+const ALERT_TYPE_KEYS: Record<string, string> = {
+  POTENTIAL_LEAK: "alerts.typePotentialLeak",
+  HIGH_CONSUMPTION: "alerts.typeHighConsumption",
+  DEVICE_OFFLINE: "alerts.typeDeviceOffline",
+  LOW_STOCK: "alerts.typeLowStock",
+  OPERATIONAL: "alerts.typeOperational",
 };
-const SEVERITY_LABELS: Record<string, string> = {
-  LOW: "Low", MEDIUM: "Medium", HIGH: "High", CRITICAL: "Critical",
+const SEVERITY_KEYS: Record<string, string> = {
+  LOW: "alerts.severityLow", MEDIUM: "alerts.severityMedium", HIGH: "alerts.severityHigh", CRITICAL: "alerts.severityCritical",
 };
-const STATUS_LABELS: Record<string, string> = {
-  OPEN: "Open", ACKNOWLEDGED: "Acknowledged", ESCALATED: "Escalated", RESOLVED: "Resolved",
+const STATUS_KEYS: Record<string, string> = {
+  OPEN: "alerts.statusOpen", ACKNOWLEDGED: "alerts.statusAcknowledged", ESCALATED: "alerts.statusEscalated", RESOLVED: "alerts.statusResolved",
 };
-function alertTypeLabel(value: string) { return ALERT_TYPE_LABELS[value] ?? value; }
-function severityLabel(value: string) { return SEVERITY_LABELS[value] ?? value; }
-function alertStatusLabel(value: string) { return STATUS_LABELS[value] ?? value; }
+function alertTypeLabel(value: string, t: Translate) { return ALERT_TYPE_KEYS[value] ? t(ALERT_TYPE_KEYS[value]) : value; }
+function severityLabel(value: string, t: Translate) { return SEVERITY_KEYS[value] ? t(SEVERITY_KEYS[value]) : value; }
+function alertStatusLabel(value: string, t: Translate) { return STATUS_KEYS[value] ? t(STATUS_KEYS[value]) : value; }
 
 export default function AlertsAdminPage() {
   const params = useSearchParams();
@@ -79,6 +84,8 @@ export default function AlertsAdminPage() {
 }
 
 function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: string }) {
+  const t = useTranslations();
+  const { formatDateTime } = useLocaleFormatters();
   const { can } = useTenantPermissions(tenantId);
   const queryClient = useQueryClient();
 
@@ -137,7 +144,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
   }
 
   const raiseMutation = useMutation({
-    mutationFn: (values: z.infer<typeof raiseAlertSchema>) =>
+    mutationFn: (values: z.infer<ReturnType<typeof raiseAlertSchema>>) =>
       raiseAlert(tenantId, {
         alertType: values.alertType,
         severity: values.severity,
@@ -160,7 +167,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
   const ackMutation = useMutation({
     mutationFn: (id: string) => acknowledgeAlert(tenantId, id),
     onSuccess: refreshAlerts,
-    onError: () => setError("Could not acknowledge the alert."),
+    onError: () => setError(t("alerts.couldNotAck")),
   });
 
   const escalateMutation = useMutation({
@@ -169,7 +176,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
       setEscalateTarget(null);
       await refreshAlerts();
     },
-    onError: () => setError("Could not escalate the alert."),
+    onError: () => setError(t("alerts.couldNotEscalate")),
   });
 
   const assignMutation = useMutation({
@@ -195,19 +202,19 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
       const entries = await getAlertHistory(tenantId, alert.id);
       setHistoryDrawer({ alert, entries });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load alert history");
+      setError(e instanceof Error ? e.message : t("alerts.failedHistory"));
     }
   }
 
   const columns: ColumnDef<OperationalAlert, unknown>[] = [
     {
       accessorKey: "title",
-      header: "Alert",
+      header: t("alerts.alert"),
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-slate-900">{row.original.title}</p>
           <p className="text-[11px] text-slate-500">
-            {alertTypeLabel(row.original.alertType)}
+            {alertTypeLabel(row.original.alertType, t)}
             {row.original.sourceLabel ? ` · ${row.original.sourceLabel}` : ""}
             {` · ×${row.original.occurrenceCount}`}
           </p>
@@ -216,24 +223,24 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
     },
     {
       accessorKey: "severity",
-      header: "Severity",
-      cell: ({ row }) => <StatusBadge status={severityLabel(row.original.severity)} />,
+      header: t("alerts.severity"),
+      cell: ({ row }) => <StatusBadge status={severityLabel(row.original.severity, t)} />,
     },
     {
       accessorKey: "status",
-      header: "Status",
-      cell: ({ row }) => <StatusBadge status={alertStatusLabel(row.original.status)} />,
+      header: t("common.status"),
+      cell: ({ row }) => <StatusBadge status={alertStatusLabel(row.original.status, t)} />,
     },
     {
       accessorKey: "lastOccurredAt",
-      header: "Last Seen",
+      header: t("alerts.lastSeen"),
       cell: ({ row }) => (
         <span className="text-xs text-slate-600">{formatDateTime(row.original.lastOccurredAt)}</span>
       ),
     },
     {
       id: "actions",
-      header: "Actions",
+      header: t("common.actions"),
       enableSorting: false,
       cell: ({ row }) => {
         const alert = row.original;
@@ -244,7 +251,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
               onClick={() => void openHistory(alert)}
               className="text-sky-700 hover:underline"
             >
-              History
+              {t("alerts.history")}
             </button>
             {canManage && alert.status !== "RESOLVED" ? (
               <>
@@ -253,7 +260,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
                   onClick={() => setAssignTarget(alert)}
                   className="text-sky-700 hover:underline"
                 >
-                  Assign
+                  {t("alerts.assign")}
                 </button>
                 {alert.status === "OPEN" ? (
                   <button
@@ -262,7 +269,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
                     disabled={ackMutation.isPending || escalateMutation.isPending}
                     className="text-amber-700 hover:underline"
                   >
-                    Acknowledge
+                    {t("alerts.acknowledge")}
                   </button>
                 ) : null}
                 {alert.status !== "ESCALATED" ? (
@@ -272,7 +279,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
                     disabled={ackMutation.isPending || escalateMutation.isPending}
                     className="text-rose-700 hover:underline"
                   >
-                    Escalate
+                    {t("alerts.escalate")}
                   </button>
                 ) : null}
                 <button
@@ -280,7 +287,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
                   onClick={() => setResolveTarget(alert)}
                   className="text-emerald-700 hover:underline"
                 >
-                  Resolve
+                  {t("alerts.resolve")}
                 </button>
               </>
             ) : null}
@@ -290,32 +297,32 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
     },
   ];
 
-  const raiseFields: DynamicFieldConfig<keyof z.infer<typeof raiseAlertSchema>>[] = [
+  const raiseFields: DynamicFieldConfig<keyof z.infer<ReturnType<typeof raiseAlertSchema>>>[] = [
     {
       name: "alertType",
-      label: "Alert Type",
+      label: t("alerts.alertType"),
       type: "select",
       options: [
-        { value: "POTENTIAL_LEAK", label: "Potential Leak" },
-        { value: "HIGH_CONSUMPTION", label: "High Consumption" },
-        { value: "DEVICE_OFFLINE", label: "Device Offline" },
-        { value: "LOW_STOCK", label: "Low Stock" },
-        { value: "OPERATIONAL", label: "Operational" },
+        { value: "POTENTIAL_LEAK", label: t("alerts.typePotentialLeakOption") },
+        { value: "HIGH_CONSUMPTION", label: t("alerts.typeHighConsumptionOption") },
+        { value: "DEVICE_OFFLINE", label: t("alerts.typeDeviceOfflineOption") },
+        { value: "LOW_STOCK", label: t("alerts.typeLowStockOption") },
+        { value: "OPERATIONAL", label: t("alerts.typeOperational") },
       ],
     },
     {
       name: "severity",
-      label: "Severity",
+      label: t("alerts.severity"),
       type: "select",
       options: [
-        { value: "LOW", label: "Low" },
-        { value: "MEDIUM", label: "Medium" },
-        { value: "HIGH", label: "High" },
-        { value: "CRITICAL", label: "Critical" },
+        { value: "LOW", label: t("alerts.severityLow") },
+        { value: "MEDIUM", label: t("alerts.severityMedium") },
+        { value: "HIGH", label: t("alerts.severityHigh") },
+        { value: "CRITICAL", label: t("alerts.severityCritical") },
       ],
     },
-    { name: "title", label: "Title", type: "text", colSpan: 2, placeholder: "Brief summary" },
-    { name: "description", label: "Description", type: "textarea", colSpan: 2 },
+    { name: "title", label: t("common.title"), type: "text", colSpan: 2, placeholder: t("alerts.briefSummary") },
+    { name: "description", label: t("common.description"), type: "textarea", colSpan: 2 },
   ];
 
   const timelineEvents: TimelineEvent[] = (historyDrawer?.entries ?? []).map((entry) => ({
@@ -329,7 +336,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Operational Alerts"
+        title={t("alerts.operationalTitle")}
         actions={canCreate && (
           <button
             type="button"
@@ -337,27 +344,27 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
             className="inline-flex items-center gap-1.5 rounded-md bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800"
           >
             <Plus className="h-4 w-4" />
-            Raise Alert
+            {t("alerts.raiseAlert")}
           </button>
         )}
       />
 
       <ErrorAlert message={error} />
-      {alertsQuery.isError && <ErrorAlert message="Could not load alerts." onRetry={() => void alertsQuery.refetch()} />}
+      {alertsQuery.isError && <ErrorAlert message={t("alerts.couldNotLoad")} onRetry={() => void alertsQuery.refetch()} />}
       {alertsQuery.isSuccess && (
           <div className="grid gap-4 sm:grid-cols-3">
             <StatisticsCard
-              label="Matching alerts"
+              label={t("alerts.matchingAlerts")}
               value={alertsQuery.data.totalElements}
               icon={<BellRing className="h-4 w-4" />}
             />
             <StatisticsCard
-              label="Open on this page"
+              label={t("alerts.openOnPage")}
               value={alerts.filter((a) => a.status === "OPEN").length}
               tone="amber"
             />
             <StatisticsCard
-              label="Critical / high on this page"
+              label={t("alerts.criticalHighOnPage")}
               value={alerts.filter((a) => a.severity === "CRITICAL" || a.severity === "HIGH").length}
               tone="rose"
             />
@@ -369,33 +376,33 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
             loading={alertsQuery.isLoading}
             serverPage={{ index: page, count: alertsQuery.data?.totalPages ?? 0, total: alertsQuery.data?.totalElements ?? 0, onChange: setPage }}
             pageSize={20}
-            emptyMessage={alertsQuery.isError ? "Results unavailable." : "No matching alerts."}
+            emptyMessage={alertsQuery.isError ? t("alerts.resultsUnavailable") : t("alerts.noMatching")}
             searchable
             toolbarExtra={
               <>
                 <select
                   value={statusFilter}
-                  aria-label="Alert status"
+                  aria-label={t("alerts.alertStatus")}
                   onChange={(e) => { setPage(0); setStatusFilter(e.target.value); }}
                   className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                 >
-                  <option value="">All statuses</option>
-                  <option value="OPEN">Open</option>
-                  <option value="ACKNOWLEDGED">Acknowledged</option>
-                  <option value="ESCALATED">Escalated</option>
-                  <option value="RESOLVED">Resolved</option>
+                  <option value="">{t("common.allStatuses")}</option>
+                  <option value="OPEN">{t("alerts.statusOpen")}</option>
+                  <option value="ACKNOWLEDGED">{t("alerts.statusAcknowledged")}</option>
+                  <option value="ESCALATED">{t("alerts.statusEscalated")}</option>
+                  <option value="RESOLVED">{t("alerts.statusResolved")}</option>
                 </select>
                 <select
                   value={severityFilter}
-                  aria-label="Alert severity"
+                  aria-label={t("alerts.alertSeverity")}
                   onChange={(e) => { setPage(0); setSeverityFilter(e.target.value); }}
                   className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                 >
-                  <option value="">All severities</option>
-                  <option value="CRITICAL">Critical</option>
-                  <option value="HIGH">High</option>
-                  <option value="MEDIUM">Medium</option>
-                  <option value="LOW">Low</option>
+                  <option value="">{t("alerts.allSeverities")}</option>
+                  <option value="CRITICAL">{t("alerts.severityCritical")}</option>
+                  <option value="HIGH">{t("alerts.severityHigh")}</option>
+                  <option value="MEDIUM">{t("alerts.severityMedium")}</option>
+                  <option value="LOW">{t("alerts.severityLow")}</option>
                 </select>
               </>
             }
@@ -403,15 +410,15 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
 
       <DetailDrawer
         open={canCreate && createOpen}
-        title="Raise Operational Alert"
+        title={t("alerts.raiseDrawer")}
         onClose={() => setCreateOpen(false)}
       >
         <div className="mb-4 space-y-3">
           {canReadDevices && (
             <SearchableSelect value={deviceId} disabled={raiseMutation.isPending || Boolean(connectionId)}
-              placeholder="Device (optional)" searchPlaceholder="Search devices"
+              placeholder={t("alerts.deviceOptional")} searchPlaceholder={t("alerts.searchDevices")}
               onSearch={setDeviceSearch} loading={devices.isFetching} error={devices.error?.message}
-              selectedOption={deviceOption} emptyMessage="No devices match"
+              selectedOption={deviceOption} emptyMessage={t("alerts.noDevicesMatch")}
               onChange={(id) => {
                 setDeviceId(id);
                 setDeviceOption(id ? (devices.data?.content ?? [])
@@ -423,9 +430,9 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
           )}
           {canReadConnections && (
             <SearchableSelect value={connectionId} disabled={raiseMutation.isPending || Boolean(deviceId)}
-              placeholder="Connection (optional)" searchPlaceholder="Search connections"
+              placeholder={t("alerts.connectionOptional")} searchPlaceholder={t("alerts.searchConnections")}
               onSearch={setConnectionSearch} loading={connections.isFetching} error={connections.error?.message}
-              selectedOption={connectionOption} emptyMessage="No connections match"
+              selectedOption={connectionOption} emptyMessage={t("alerts.noConnectionsMatch")}
               onChange={(id) => {
                 setConnectionId(id);
                 setConnectionOption(id ? (connections.data?.content ?? [])
@@ -439,7 +446,7 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
           )}
         </div>
         <DynamicForm
-          schema={raiseAlertSchema}
+          schema={raiseAlertSchema(t)}
           fields={raiseFields}
           defaultValues={{ alertType: "POTENTIAL_LEAK", severity: "HIGH" }}
           onSubmit={async (values) => {
@@ -447,14 +454,14 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
           }}
           busy={raiseMutation.isPending}
           error={raiseMutation.error?.message ?? null}
-          submitLabel="Raise Alert"
+          submitLabel={t("alerts.raiseAlert")}
         />
       </DetailDrawer>
 
       <DetailDrawer
         open={Boolean(historyDrawer)}
-        title={historyDrawer ? historyDrawer.alert.title : "Alert History"}
-        subtitle={historyDrawer ? alertTypeLabel(historyDrawer.alert.alertType) : undefined}
+        title={historyDrawer ? historyDrawer.alert.title : t("alerts.alertHistory")}
+        subtitle={historyDrawer ? alertTypeLabel(historyDrawer.alert.alertType, t) : undefined}
         onClose={() => setHistoryDrawer(null)}
       >
         <AuditTimeline events={timelineEvents} />
@@ -462,35 +469,35 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
 
       <DetailDrawer
         open={canManage && Boolean(assignTarget)}
-        title="Assign alert"
+        title={t("alerts.assignAlert")}
         subtitle={assignTarget?.title}
         onClose={() => { if (!assignMutation.isPending) setAssignTarget(null); }}
       >
         <ErrorAlert message={members.error?.message} onRetry={() => void members.refetch()} />
         {members.data?.length ? (
           <DynamicForm
-            schema={z.object({ assignedToUserId: z.string().min(1, "Choose a staff member.") })}
+            schema={z.object({ assignedToUserId: z.string().min(1, t("alerts.chooseStaff")) })}
             fields={[{
-              name: "assignedToUserId", label: "Staff member", type: "select", colSpan: 2,
+              name: "assignedToUserId", label: t("common.staffMember"), type: "select", colSpan: 2,
               options: members.data.map((member) => ({
-                value: member.id, label: member.fullName || member.email || "Staff member",
+                value: member.id, label: member.fullName || member.email || t("common.staffMember"),
               })),
             }]}
             busy={assignMutation.isPending}
             error={assignMutation.error?.message ?? null}
-            submitLabel="Assign"
+            submitLabel={t("alerts.assign")}
             onSubmit={(values) => {
               if (assignTarget) assignMutation.mutate({ id: assignTarget.id, assignedToUserId: values.assignedToUserId });
             }}
           />
-        ) : members.isSuccess ? <p className="text-sm text-slate-600">No tenant members available.</p> : null}
+        ) : members.isSuccess ? <p className="text-sm text-slate-600">{t("alerts.noMembers")}</p> : null}
       </DetailDrawer>
 
       <ConfirmationDialog
         open={canManage && Boolean(escalateTarget)}
-        title="Escalate alert?"
+        title={t("alerts.escalateTitle")}
         description={escalateTarget?.title ?? ""}
-        confirmLabel="Escalate"
+        confirmLabel={t("alerts.escalate")}
         destructive
         busy={escalateMutation.isPending}
         error={escalateMutation.error?.message}
@@ -502,11 +509,11 @@ function Alerts({ tenantId, initialStatus }: { tenantId: string; initialStatus: 
         key={resolveTarget?.id}
         open={canManage && Boolean(resolveTarget)}
         error={resolveMutation.error?.message}
-        title="Resolve Alert"
-        description={`Mark "${resolveTarget?.title ?? ""}" as resolved.`}
-        confirmLabel="Resolve"
+        title={t("alerts.resolveTitle")}
+        description={t("alerts.markResolved", { title: resolveTarget?.title ?? "" })}
+        confirmLabel={t("alerts.resolve")}
         requireReason
-        reasonLabel="Resolution notes"
+        reasonLabel={t("alerts.resolutionNotes")}
         busy={resolveMutation.isPending}
         onCancel={() => { resolveMutation.reset(); setResolveTarget(null); }}
         onConfirm={(notes) => {

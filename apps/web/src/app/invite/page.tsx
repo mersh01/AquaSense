@@ -1,21 +1,25 @@
 "use client";
 
+import { LanguagePicker } from "@/components/layout/language-picker";
 import { ErrorAlert, PageHeader, SuccessBanner } from "@/components/shared";
 import {
   completeStaffInvite, previewStaffInvite, startStaffInvite, verifyStaffInvite,
 } from "@/lib/api/public-onboarding";
+import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 export default function StaffInvitePage() {
+  const t = useTranslations();
   return (
-    <Suspense fallback={<p className="p-6 text-sm">Loading invitation…</p>}>
+    <Suspense fallback={<p className="p-6 text-sm">{t("public.registration.loading")}</p>}>
       <InviteAccept />
     </Suspense>
   );
 }
 
 function InviteAccept() {
+  const t = useTranslations();
   const params = useSearchParams();
   const tenantId = params.get("tenantId") ?? "";
   const token = params.get("token") ?? "";
@@ -36,7 +40,7 @@ function InviteAccept() {
     try {
       await action();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Request could not be completed");
+      setError(cause instanceof Error ? cause.message : t("public.registration.requestFailed"));
     } finally {
       setBusy(false);
     }
@@ -44,14 +48,15 @@ function InviteAccept() {
 
   return (
     <main className="mx-auto max-w-lg space-y-4 p-6">
-      <PageHeader title="Accept staff invitation" description="Confirm your phone, then choose a password to join the utility." />
-      <SuccessBanner message={done ? "Invitation accepted. Sign in with your phone number and password." : null} />
+      <div className="flex justify-end"><LanguagePicker compact /></div>
+      <PageHeader title={t("public.registration.inviteTitle")} description={t("public.registration.inviteDescription")} />
+      <SuccessBanner message={done ? t("public.registration.inviteAccepted") : null} />
       <ErrorAlert message={error} />
-      {!tenantId || !token ? <ErrorAlert message="This invitation link is incomplete." /> : null}
+      {!tenantId || !token ? <ErrorAlert message={t("public.registration.inviteIncomplete")} /> : null}
       {tenantId && token && !preview && (
         <button className="control" disabled={busy} onClick={() => void run(async () => {
           setPreview(await previewStaffInvite(tenantId, token));
-        })}>Open invitation</button>
+        })}>{t("public.registration.openInvite")}</button>
       )}
       {preview && !challengeId && !done && (
         <form className="panel space-y-3 text-sm" onSubmit={(event) => {
@@ -61,11 +66,11 @@ function InviteAccept() {
             setChallengeId(started.challengeId);
           });
         }}>
-          <p>Welcome, {preview.inviteeName}.</p>
-          <label className="block">Phone
+          <p>{t("public.registration.welcome", { name: preview.inviteeName })}</p>
+          <label className="block">{t("public.registration.phone")}
             <input className="control mt-1 w-full" value={phone} onChange={(event) => setPhone(event.target.value)} required />
           </label>
-          <button className="control" disabled={busy}>Send verification code</button>
+          <button className="control" disabled={busy}>{t("public.registration.sendCode")}</button>
         </form>
       )}
       {challengeId && !continuation && !done && (
@@ -76,10 +81,10 @@ function InviteAccept() {
             setContinuation(verified.continuation);
           });
         }}>
-          <label className="block">SMS code
+          <label className="block">{t("public.registration.smsCode")}
             <input className="control mt-1 w-full" value={code} onChange={(event) => setCode(event.target.value)} required />
           </label>
-          <button className="control" disabled={busy}>Verify phone</button>
+          <button className="control" disabled={busy}>{t("public.registration.verifyPhone")}</button>
         </form>
       )}
       {continuation && !done && (
@@ -90,14 +95,14 @@ function InviteAccept() {
             setDone(true);
           });
         }}>
-          <label className="block">Email (optional)
+          <label className="block">{t("public.registration.emailOptional")}
             <input className="control mt-1 w-full" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
           </label>
-          <label className="block">Password
+          <label className="block">{t("public.registration.password")}
             <input className="control mt-1 w-full" type="password" minLength={8} value={password}
               onChange={(event) => setPassword(event.target.value)} required />
           </label>
-          <button className="control" disabled={busy}>Finish setup</button>
+          <button className="control" disabled={busy}>{t("public.registration.finish")}</button>
         </form>
       )}
     </main>

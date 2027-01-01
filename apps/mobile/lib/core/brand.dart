@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'i18n/i18n.dart';
 
 /// Matches apps/web/src/components/layout/brand.tsx
 class AquaBrand extends StatelessWidget {
@@ -12,7 +13,7 @@ class AquaBrand extends StatelessWidget {
           const _DropletLogo(),
           const SizedBox(width: 8),
           Text(
-            'AquaSense',
+            t('public.app.name'),
             style: TextStyle(
               fontSize: compact ? 18 : 21,
               fontWeight: FontWeight.w700,

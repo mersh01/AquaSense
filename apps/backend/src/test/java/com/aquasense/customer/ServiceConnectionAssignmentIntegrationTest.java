@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -85,7 +86,8 @@ class ServiceConnectionAssignmentIntegrationTest extends PostgresIntegrationTest
         UUID customerId = registerCustomer("CUS-ASN-1", "Assign Corp");
         UUID accountId = defaultAccountId(customerId, "CUS-ASN-1");
         UUID connectionId = registerConnection(customerId, accountId, "CONN-ASN-1", northOrgUnitId);
-        Instant snapshotAfterTransfer = Instant.parse("2028-01-01T00:00:00Z");
+        Instant transferAt = Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+        Instant snapshotAfterTransfer = transferAt.plus(1, ChronoUnit.DAYS);
 
         mockMvc.perform(post("/api/v1/service-connections/{id}/organization-transfers", connectionId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -95,11 +97,12 @@ class ServiceConnectionAssignmentIntegrationTest extends PostgresIntegrationTest
                                 """
                                 {
                                   "targetOrganizationUnitId": "%s",
-                                  "effectiveFrom": "2027-01-01T00:00:00Z",
+                                  "effectiveFrom": "%s",
                                   "reason": "Territory realignment"
                                 }
                                 """,
-                                southOrgUnitId))
+                                southOrgUnitId,
+                                transferAt))
                         .with(csrf()))
                 .andExpect(status().isOk());
 
@@ -123,7 +126,7 @@ class ServiceConnectionAssignmentIntegrationTest extends PostgresIntegrationTest
         assertThat(history).hasSize(2);
         assertThat(history.get(0).get("organizationUnitId").asText()).isEqualTo(northOrgUnitId.toString());
         assertThat(history.get(0).get("organizationUnitName").asText()).isEqualTo("North");
-        assertThat(history.get(0).get("effectiveUntil").asText()).isEqualTo("2027-01-01T00:00:00Z");
+        assertThat(history.get(0).get("effectiveUntil").asText()).isEqualTo(transferAt.toString());
         assertThat(history.get(1).get("organizationUnitId").asText()).isEqualTo(southOrgUnitId.toString());
         assertThat(history.get(1).get("organizationUnitName").asText()).isEqualTo("South");
 
@@ -185,6 +188,7 @@ class ServiceConnectionAssignmentIntegrationTest extends PostgresIntegrationTest
         UUID connectionId = registerConnection(customerId, accountId, "CONN-AREA-1", northOrgUnitId);
 
         UUID boundaryId = createServiceBoundary(northOrgUnitId, "North polygon");
+        Instant assignedAt = Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
 
         mockMvc.perform(post("/api/v1/service-connections/{id}/service-area-assignments", connectionId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -194,11 +198,12 @@ class ServiceConnectionAssignmentIntegrationTest extends PostgresIntegrationTest
                                 """
                                 {
                                   "serviceBoundaryId": "%s",
-                                  "effectiveFrom": "2027-02-01T00:00:00Z",
+                                  "effectiveFrom": "%s",
                                   "reason": "Mapped to district"
                                 }
                                 """,
-                                boundaryId))
+                                boundaryId,
+                                assignedAt))
                         .with(csrf()))
                 .andExpect(status().isOk());
 
@@ -213,7 +218,7 @@ class ServiceConnectionAssignmentIntegrationTest extends PostgresIntegrationTest
 
         JsonNode snapshot = objectMapper.readTree(mockMvc.perform(
                                 get("/api/v1/service-connections/{id}/assignments/at", connectionId)
-                                        .param("effectiveAt", "2027-06-01T00:00:00Z")
+                                        .param("effectiveAt", assignedAt.plus(1, ChronoUnit.DAYS).toString())
                                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
                         .andExpect(status().isOk())

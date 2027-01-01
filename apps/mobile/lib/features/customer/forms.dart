@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../core/i18n/i18n.dart';
 import '../../core/session.dart';
 import '../../core/widgets.dart';
 import 'portal.dart';
@@ -65,7 +66,7 @@ class _SubmissionFormState extends ConsumerState<SubmissionForm> {
     });
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        _gpsError = 'Location is disabled. You can submit without GPS.';
+        _gpsError = t('mobile.forms.gpsDisabled');
         return;
       }
       var permission = await Geolocator.checkPermission();
@@ -75,7 +76,7 @@ class _SubmissionFormState extends ConsumerState<SubmissionForm> {
       if (!mounted) return;
       if (permission != LocationPermission.always &&
           permission != LocationPermission.whileInUse) {
-        _gpsError = 'Location access was not granted. GPS is optional.';
+        _gpsError = t('mobile.forms.gpsDenied');
         return;
       }
       final position = await Geolocator.getCurrentPosition(
@@ -84,7 +85,7 @@ class _SubmissionFormState extends ConsumerState<SubmissionForm> {
       _gps =
           '${position.latitude.toStringAsFixed(6)}, ${position.longitude.toStringAsFixed(6)}';
     } catch (_) {
-      _gpsError = 'Unable to get a location. You can submit without GPS.';
+      _gpsError = t('mobile.forms.gpsFailed');
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -112,10 +113,14 @@ class _SubmissionFormState extends ConsumerState<SubmissionForm> {
     };
     final confirmed = await confirmAction(
         context,
-        _ticket ? 'Open support ticket?' : 'Submit service request?',
         _ticket
-            ? 'Send the ticket to your utility?'
-            : 'The address, contact, notes${_gps == null ? '' : ' and GPS location'} will be included in the service record.');
+            ? t('mobile.forms.confirmTicket')
+            : t('mobile.forms.confirmRequest'),
+        _ticket
+            ? t('mobile.forms.sendTicket')
+            : t('mobile.forms.requestIncludes', {
+                'gps': _gps == null ? '' : t('mobile.forms.andGps')
+              }));
     if (!confirmed || !mounted || _saving) return;
     setState(() {
       _saving = true;
@@ -128,7 +133,7 @@ class _SubmissionFormState extends ConsumerState<SubmissionForm> {
       if (!mounted) return;
       setState(() {
         _error = error.status == null
-            ? 'Submission not confirmed. Check your history before sending again.'
+            ? t('mobile.forms.unconfirmed')
             : error.toString();
         _saving = false;
       });
@@ -164,8 +169,12 @@ class _SubmissionFormState extends ConsumerState<SubmissionForm> {
         maxLength: max,
         validator: (raw) {
           final text = raw?.trim() ?? '';
-          if (text.isEmpty) return 'Enter ${title.toLowerCase()}.';
-          if (text.length > max) return 'Use at most $max characters.';
+          if (text.isEmpty) {
+            return t('mobile.forms.enterField', {'field': title.toLowerCase()});
+          }
+          if (text.length > max) {
+            return t('mobile.forms.maxChars', {'max': max});
+          }
           if (controller == _contact) {
             return validateContact(
                 text.contains('@') ? 'email' : 'phone', text);
@@ -180,7 +189,9 @@ class _SubmissionFormState extends ConsumerState<SubmissionForm> {
         child: Scaffold(
           appBar: AppBar(
               title:
-                  Text(_ticket ? 'New support ticket' : 'New service request')),
+                  Text(_ticket
+                      ? t('mobile.forms.newTicket')
+                      : t('mobile.forms.newRequest'))),
           body: SafeArea(
               child: Form(
             key: _form,
@@ -192,7 +203,7 @@ class _SubmissionFormState extends ConsumerState<SubmissionForm> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _choices(
-                            'Service connection',
+                            t('mobile.forms.connection'),
                             {
                               for (final c in _connections)
                                 c['id'] as String:
@@ -202,29 +213,35 @@ class _SubmissionFormState extends ConsumerState<SubmissionForm> {
                             _select),
                         const SizedBox(height: 16),
                         _choices(
-                            _ticket ? 'Category' : 'Issue type',
+                            _ticket
+                                ? t('common.category')
+                                : t('mobile.forms.issueType'),
                             _ticket ? ticketCategories : issueTypes,
                             _issue,
                             (next) => _issue = next),
                         const SizedBox(height: 16),
                         _choices(
-                            'Priority',
-                            const {
-                              'LOW': 'Low',
-                              'NORMAL': 'Normal',
-                              'HIGH': 'High',
-                              'URGENT': 'Urgent'
+                            t('common.priority'),
+                            {
+                              'LOW': t('support.priorityLow'),
+                              'NORMAL': t('support.priorityNormal'),
+                              'HIGH': t('support.priorityHigh'),
+                              'URGENT': t('support.priorityUrgent')
                             },
                             _priority,
                             (next) => _priority = next),
                         const SizedBox(height: 16),
                         if (_ticket)
-                          _text('Subject', _subject, 200)
+                          _text(t('mobile.forms.subject'), _subject, 200)
                         else ...[
-                          _text('Service address', _address, 2000),
-                          _text('Contact phone or email', _contact, 255),
+                          _text(t('mobile.forms.serviceAddress'), _address, 2000),
+                          _text(t('mobile.forms.contact'), _contact, 255),
                         ],
-                        _text(_ticket ? 'Description' : 'Notes', _description,
+                        _text(
+                            _ticket
+                                ? t('common.description')
+                                : t('common.notes'),
+                            _description,
                             4000,
                             multiline: true),
                         if (!_ticket) ...[
@@ -234,13 +251,14 @@ class _SubmissionFormState extends ConsumerState<SubmissionForm> {
                                 onPressed: _locating ? null : _capture,
                                 icon: const Icon(Icons.my_location),
                                 label: Text(_locating
-                                    ? 'Getting location…'
-                                    : 'Add current GPS location (optional)'))
+                                    ? t('mobile.forms.gettingLocation')
+                                    : t('mobile.forms.addGps')))
                           else
                             ListTile(
-                                title: Text('GPS: $_gps'),
+                                title: Text(t('mobile.forms.gpsValue',
+                                    {'value': _gps})),
                                 trailing: IconButton(
-                                    tooltip: 'Remove location',
+                                    tooltip: t('mobile.forms.removeLocation'),
                                     icon: const Icon(Icons.close),
                                     onPressed: () =>
                                         setState(() => _gps = null))),
@@ -250,10 +268,10 @@ class _SubmissionFormState extends ConsumerState<SubmissionForm> {
                         FilledButton(
                             onPressed: _saving || _locating ? null : _submit,
                             child: Text(_saving
-                                ? 'Sending…'
+                                ? t('support.sending')
                                 : _ticket
-                                    ? 'Open ticket'
-                                    : 'Submit request')),
+                                    ? t('mobile.forms.openTicket')
+                                    : t('mobile.forms.submitRequest'))),
                       ]),
                 )),
           )),
@@ -280,12 +298,12 @@ class _ContactFormState extends ConsumerState<ContactForm> {
     _changes.clear();
     _form.currentState!.save();
     if (_changes.isEmpty) {
-      setState(() => _error = 'Change at least one contact field.');
+      setState(() => _error = t('mobile.forms.changeContact'));
       return;
     }
     final portal = ref.read(portalProvider);
-    if (!await confirmAction(context, 'Save contact details?',
-            'Only your linked utility customer record will change.') ||
+    if (!await confirmAction(context, t('mobile.forms.saveContactTitle'),
+            t('mobile.forms.saveContactBody')) ||
         !mounted) return;
     setState(() => _saving = true);
     try {
@@ -305,7 +323,7 @@ class _ContactFormState extends ConsumerState<ContactForm> {
   Widget build(BuildContext context) => PopScope(
         canPop: !_saving,
         child: Scaffold(
-          appBar: AppBar(title: const Text('Edit contact details')),
+          appBar: AppBar(title: Text(t('mobile.portal.editContact'))),
           body: SafeArea(
               child: Form(
                   key: _form,
@@ -314,10 +332,10 @@ class _ContactFormState extends ConsumerState<ContactForm> {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final field in const {
-                            'phone': 'Phone',
-                            'email': 'Email',
-                            'address': 'Address'
+                          for (final field in {
+                            'phone': t('mobile.forms.phone'),
+                            'email': t('mobile.forms.email'),
+                            'address': t('mobile.forms.address')
                           }.entries)
                             Padding(
                                 padding: const EdgeInsets.only(bottom: 16),
@@ -348,7 +366,9 @@ class _ContactFormState extends ConsumerState<ContactForm> {
                           FilledButton(
                               onPressed: _saving ? null : _save,
                               child:
-                                  Text(_saving ? 'Saving…' : 'Save changes')),
+                                  Text(_saving
+                                      ? t('mobile.forms.saving')
+                                      : t('mobile.forms.saveChanges'))),
                         ]),
                   ))),
         ),

@@ -27,12 +27,13 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 type NavItem = {
   href: string;
-  label: string;
+  labelKey: string;
   icon: LucideIcon;
   permission?: string;
   /** Show when the user has any of these codes (UI only). */
@@ -44,30 +45,30 @@ type NavItem = {
 };
 
 type NavGroup = {
-  title: string;
+  titleKey: string;
   items: NavItem[];
 };
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    title: "Overview",
-    items: [{ href: "/", label: "Dashboard", icon: LayoutDashboard }],
+    titleKey: "nav.overview",
+    items: [{ href: "/", labelKey: "nav.dashboard", icon: LayoutDashboard }],
   },
   {
-    title: "Operations",
+    titleKey: "nav.operations",
     items: [
-      { href: "/admin/customers", label: "Customers", icon: Users, permission: Permission.customerRead },
-      { href: "/admin/connections", label: "Connections", icon: PlugZap, permission: Permission.connectionRead },
-      { href: "/admin/devices", label: "Devices & Meters", icon: Gauge, permission: Permission.deviceRead },
-      { href: "/admin/gis", label: "GIS & Network", icon: Map, permission: Permission.gisAssetRead },
+      { href: "/admin/customers", labelKey: "nav.customers", icon: Users, permission: Permission.customerRead },
+      { href: "/admin/connections", labelKey: "nav.connections", icon: PlugZap, permission: Permission.connectionRead },
+      { href: "/admin/devices", labelKey: "nav.devices", icon: Gauge, permission: Permission.deviceRead },
+      { href: "/admin/gis", labelKey: "nav.gis", icon: Map, permission: Permission.gisAssetRead },
     ],
   },
   {
-    title: "Billing & Finance",
+    titleKey: "nav.billingFinance",
     items: [
       {
         href: "/admin/billing",
-        label: "Billing & Tariffs",
+        labelKey: "nav.billing",
         icon: FileSpreadsheet,
         permissionAny: [
           Permission.billingInvoiceRead,
@@ -77,52 +78,52 @@ const NAV_GROUPS: NavGroup[] = [
           Permission.tariffManage,
         ],
       },
-      { href: "/admin/payments", label: "Payments & Ledger", icon: CreditCard, permission: Permission.paymentRead },
+      { href: "/admin/payments", labelKey: "nav.payments", icon: CreditCard, permission: Permission.paymentRead },
     ],
   },
   {
-    title: "Field & Support",
+    titleKey: "nav.fieldSupport",
     items: [
-      { href: "/admin/inventory", label: "Inventory", icon: Package, permission: Permission.inventoryItemRead },
+      { href: "/admin/inventory", labelKey: "nav.inventory", icon: Package, permission: Permission.inventoryItemRead },
       {
-        href: "/admin/maintenance", label: "Maintenance", icon: Wrench,
+        href: "/admin/maintenance", labelKey: "nav.maintenance", icon: Wrench,
         permissionAny: [
           Permission.maintenanceRequestRead,
           Permission.maintenanceWorkOrderRead,
           Permission.maintenanceScheduleRead,
         ],
       },
-      { href: "/admin/support", label: "Support", icon: LifeBuoy, permission: Permission.supportTicketRead },
-      { href: "/admin/alerts", label: "Alerts", icon: BellRing, permission: Permission.alertRead },
+      { href: "/admin/support", labelKey: "nav.support", icon: LifeBuoy, permission: Permission.supportTicketRead },
+      { href: "/admin/alerts", labelKey: "nav.alerts", icon: BellRing, permission: Permission.alertRead },
     ],
   },
   {
-    title: "Governance & System",
+    titleKey: "nav.governance",
     items: [
-      { href: "/admin/organization", label: "Organization", icon: Network, permission: Permission.organizationRead },
-      { href: "/admin/roles", label: "Roles & Users", icon: ShieldCheck, permission: Permission.roleRead },
-      { href: "/admin/staff", label: "Staff invitations", icon: UserCheck, permission: Permission.staffInvite },
-      { href: "/admin/settings", label: "Tenant Settings", icon: Settings, permission: Permission.tenantSettingsRead },
-      { href: "/admin/translations", label: "Translations", icon: Languages, permission: Permission.translationManage },
-      { href: "/admin/reports", label: "Reports", icon: BarChart3, permission: Permission.reportDashboardRead },
-      { href: "/admin/national-reports", label: "National Reports", icon: Globe2, permission: Permission.reportNationalRead },
-      { href: "/admin/audit", label: "Audit Logs", icon: FileSpreadsheet, permission: Permission.auditLogRead },
-      { href: "/admin/workload", label: "Workload & Quotas", icon: Activity, permission: Permission.tenantSettingsRead },
+      { href: "/admin/organization", labelKey: "nav.organization", icon: Network, permission: Permission.organizationRead },
+      { href: "/admin/roles", labelKey: "nav.roles", icon: ShieldCheck, permission: Permission.roleRead },
+      { href: "/admin/staff", labelKey: "nav.staff", icon: UserCheck, permission: Permission.staffInvite },
+      { href: "/admin/settings", labelKey: "nav.settings", icon: Settings, permission: Permission.tenantSettingsRead },
+      { href: "/admin/translations", labelKey: "nav.translations", icon: Languages, permission: Permission.translationManage },
+      { href: "/admin/reports", labelKey: "nav.reports", icon: BarChart3, permission: Permission.reportDashboardRead },
+      { href: "/admin/national-reports", labelKey: "nav.nationalReports", icon: Globe2, permission: Permission.reportNationalRead },
+      { href: "/admin/audit", labelKey: "nav.audit", icon: FileSpreadsheet, permission: Permission.auditLogRead },
+      { href: "/admin/workload", labelKey: "nav.workload", icon: Activity, permission: Permission.tenantSettingsRead },
     ],
   },
   {
-    title: "Portals",
+    titleKey: "nav.portals",
     items: [
       {
         href: "/portal",
-        label: "Customer Portal",
+        labelKey: "nav.portal",
         icon: UserCheck,
         customerPortalLink: true,
         permissionAny: Object.values(portalPermissions),
       },
       {
         href: "/platform/tenants",
-        label: "Platform Tenants",
+        labelKey: "nav.platformTenants",
         icon: Building2,
         requiresPlatformOperator: true,
       },
@@ -131,6 +132,7 @@ const NAV_GROUPS: NavGroup[] = [
 ];
 
 export function useVisibleNavigation() {
+  const t = useTranslations();
   const tenantId = useActiveTenantId();
   const { can, canAny, isLoading, authDenied } = useTenantPermissions(tenantId);
   const isPlatformOperator = useIsPlatformOperator();
@@ -165,15 +167,18 @@ export function useVisibleNavigation() {
     return can(item.permission!);
   }
 
-  return NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(isItemVisible) }))
-    .filter((group) => group.items.length > 0);
+  return NAV_GROUPS.map((group) => ({
+    title: t(group.titleKey),
+    items: group.items.filter(isItemVisible).map((item) => ({ ...item, label: t(item.labelKey) })),
+  })).filter((group) => group.items.length > 0);
 }
 
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+  const t = useTranslations();
   const pathname = usePathname();
   const groups = useVisibleNavigation();
   return (
-    <nav className="space-y-5 px-3 py-5 text-sm" aria-label="Primary navigation">
+    <nav className="space-y-5 px-3 py-5 text-sm" aria-label={t("nav.primary")}>
       {groups.map((group) => {
 
         return (

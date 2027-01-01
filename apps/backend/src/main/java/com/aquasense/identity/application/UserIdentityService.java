@@ -4,6 +4,7 @@ import com.aquasense.identity.api.DuplicateEmailException;
 import com.aquasense.identity.api.UserIdentityApi;
 import com.aquasense.identity.infrastructure.UserEntity;
 import com.aquasense.identity.infrastructure.UserRepository;
+import com.aquasense.translation.api.TranslationLookupApi;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -16,9 +17,11 @@ import java.util.UUID;
 public class UserIdentityService implements UserIdentityApi {
 
     private final UserRepository userRepository;
+    private final TranslationLookupApi translationLookupApi;
 
-    public UserIdentityService(UserRepository userRepository) {
+    public UserIdentityService(UserRepository userRepository, TranslationLookupApi translationLookupApi) {
         this.userRepository = userRepository;
+        this.translationLookupApi = translationLookupApi;
     }
 
     @Override
@@ -74,6 +77,23 @@ public class UserIdentityService implements UserIdentityApi {
     @Transactional(readOnly = true)
     public UserEntity getById(UUID userId) {
         return userRepository.findById(userId).orElseThrow(() -> new UserNotFoundByIdException(userId));
+    }
+
+    @Transactional
+    public UserEntity updatePreferredLanguage(UserEntity user, String language) {
+        if (language == null || language.isBlank()) {
+            user.setPreferredLanguage(null);
+            return userRepository.save(user);
+        }
+        String normalized = language.trim().toLowerCase(java.util.Locale.ROOT);
+        if (normalized.length() > 2 && normalized.charAt(2) == '-') {
+            normalized = normalized.substring(0, 2);
+        }
+        if (!translationLookupApi.isEnabledPlatformLanguage(normalized)) {
+            throw new InvalidPreferredLanguageException(normalized);
+        }
+        user.setPreferredLanguage(normalized);
+        return userRepository.save(user);
     }
 
     @Transactional

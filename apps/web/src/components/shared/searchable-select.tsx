@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { Check, ChevronDown, Search, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 export type SelectOption = {
@@ -35,8 +36,8 @@ export function SearchableSelect({
   options,
   value,
   onChange,
-  placeholder = "Select an option...",
-  searchPlaceholder = "Search...",
+  placeholder,
+  searchPlaceholder,
   allowClear = true,
   disabled = false,
   className,
@@ -46,10 +47,14 @@ export function SearchableSelect({
   onSearch,
   loading = false,
   error = null,
-  emptyMessage = "No matches",
+  emptyMessage,
   selectedOption = null,
   debounceMs = 300,
 }: SearchableSelectProps) {
+  const t = useTranslations();
+  const resolvedPlaceholder = placeholder ?? t("common.selectOption");
+  const resolvedSearch = searchPlaceholder ?? t("common.searchPlaceholder");
+  const resolvedEmpty = emptyMessage ?? t("common.noMatches");
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
@@ -139,12 +144,12 @@ export function SearchableSelect({
         className="flex w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:bg-slate-100 data-[invalid=true]:border-rose-600"
       >
         <span className={cn("truncate", canClear && "pr-6", selected ? "text-slate-900" : "text-slate-400")}>
-          {selected ? selected.label : placeholder}
+          {selected ? selected.label : resolvedPlaceholder}
         </span>
         <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
       </button>
       {canClear && (
-        <button type="button" aria-label={`Clear ${selected.label}`}
+        <button type="button" aria-label={t("common.clear", { label: selected.label })}
           className="absolute right-7 top-1 rounded p-2 text-slate-500 hover:bg-slate-100"
           onClick={() => { remembered.current = null; onChange(null); close(); }}>
           <X size={14} />
@@ -157,7 +162,7 @@ export function SearchableSelect({
             <Search className="h-3.5 w-3.5 text-slate-400" />
             <input
               type="text"
-              aria-label={searchPlaceholder}
+              aria-label={resolvedSearch}
               autoFocus
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === "ArrowDown") {
@@ -169,7 +174,7 @@ export function SearchableSelect({
               }}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={searchPlaceholder}
+              placeholder={resolvedSearch}
               className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
             />
           </div>
@@ -177,9 +182,9 @@ export function SearchableSelect({
             {error ? (
               <li className="px-3 py-2 text-xs text-rose-700" role="alert">{error}</li>
             ) : loading ? (
-              <li className="px-3 py-2 text-xs text-slate-500">Loading…</li>
+              <li className="px-3 py-2 text-xs text-slate-500">{t("common.loadingEllipsis")}</li>
             ) : filtered.length === 0 ? (
-              <li className="px-3 py-2 text-xs text-slate-500">{emptyMessage}</li>
+              <li className="px-3 py-2 text-xs text-slate-500">{resolvedEmpty}</li>
             ) : (
               filtered.map((opt) => (
                 <li key={opt.value}>

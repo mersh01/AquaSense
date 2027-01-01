@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { AlertCircle, Building2, CheckCircle2, Info, Loader2 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 export function ErrorAlert({
@@ -13,6 +14,7 @@ export function ErrorAlert({
   onRetry?: () => void;
   className?: string;
 }) {
+  const t = useTranslations();
   if (!message) return null;
   return (
     <div
@@ -32,7 +34,7 @@ export function ErrorAlert({
           onClick={onRetry}
           className="rounded border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
         >
-          Retry
+          {t("common.retry")}
         </button>
       ) : null}
     </div>
@@ -62,12 +64,14 @@ export function SuccessBanner({
 }
 
 export function TenantRequiredState({
-  message = "Select an active tenant in the header to view and manage this module.",
+  message,
   className,
 }: {
   message?: string;
   className?: string;
 }) {
+  const t = useTranslations();
+  const text = message ?? t("common.selectTenant");
   return (
     <div
       className={cn(
@@ -76,28 +80,29 @@ export function TenantRequiredState({
       )}
     >
       <Building2 className="h-4 w-4 shrink-0 text-amber-700" />
-      <span>{message}</span>
+      <span>{text}</span>
     </div>
   );
 }
 
 export function LoadingState({
-  label = "Loading...",
+  label,
   className,
 }: {
   label?: string;
   className?: string;
 }) {
+  const t = useTranslations();
   return (
     <div className={cn("flex items-center gap-2 py-4 text-sm text-slate-500", className)}>
       <Loader2 className="h-4 w-4 animate-spin text-sky-700" />
-      <span>{label}</span>
+      <span>{label ?? t("common.loading")}</span>
     </div>
   );
 }
 
 export function EmptyState({
-  title = "No records found",
+  title,
   description,
   action,
   className,
@@ -107,6 +112,7 @@ export function EmptyState({
   action?: ReactNode;
   className?: string;
 }) {
+  const t = useTranslations();
   return (
     <div
       className={cn(
@@ -115,7 +121,7 @@ export function EmptyState({
       )}
     >
       <Info className="h-6 w-6 text-slate-400" />
-      <p className="mt-2 text-sm font-medium text-slate-800">{title}</p>
+      <p className="mt-2 text-sm font-medium text-slate-800">{title ?? t("common.noRecordsFound")}</p>
       {description ? <p className="mt-1 max-w-md text-xs text-slate-500">{description}</p> : null}
       {action ? <div className="mt-4">{action}</div> : null}
     </div>

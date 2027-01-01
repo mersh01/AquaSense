@@ -56,7 +56,7 @@ public class AlertController {
         Map<UUID, String> sourceLabels = alertManagementService.sourceLabels(result.getContent());
         return new PagedAlertsResponse(
                 result.getContent().stream()
-                        .map(alert -> AlertResponse.from(alert, sourceLabels.get(alert.getId())))
+                        .map(alert -> localized(alert, sourceLabels.get(alert.getId())))
                         .toList(),
                 result.getNumber(),
                 result.getSize(),
@@ -68,7 +68,7 @@ public class AlertController {
     @PreAuthorize("@permissionAuthorizer.hasTenantPermission(\"alert.read\")")
     AlertResponse get(@PathVariable UUID alertId) {
         var alert = alertManagementService.get(alertId);
-        return AlertResponse.from(alert, alertManagementService.sourceLabels(List.of(alert)).get(alert.getId()));
+        return localized(alert, alertManagementService.sourceLabels(List.of(alert)).get(alert.getId()));
     }
 
     @GetMapping("/{alertId}/history")
@@ -98,7 +98,7 @@ public class AlertController {
                 target.sourceType(),
                 target.sourceId());
         HttpStatus status = result.deduplicated() ? HttpStatus.OK : HttpStatus.CREATED;
-        return ResponseEntity.status(status).body(AlertResponse.from(
+        return ResponseEntity.status(status).body(localized(
                 result.alert(),
                 alertManagementService.sourceLabels(List.of(result.alert())).get(result.alert().getId())));
     }
@@ -130,7 +130,12 @@ public class AlertController {
     }
 
     private AlertResponse labeled(AlertEntity alert) {
-        return AlertResponse.from(alert, alertManagementService.sourceLabels(List.of(alert)).get(alert.getId()));
+        return localized(alert, alertManagementService.sourceLabels(List.of(alert)).get(alert.getId()));
+    }
+
+    private AlertResponse localized(AlertEntity alert, String sourceLabel) {
+        AlertManagementService.LocalizedAlert text = alertManagementService.localize(alert);
+        return AlertResponse.from(alert, sourceLabel, text.title(), text.description());
     }
 
     public record RaiseAlertRequest(
@@ -179,6 +184,10 @@ public class AlertController {
         }
 
         static AlertResponse from(AlertEntity e, String sourceLabel) {
+            return from(e, sourceLabel, e.getTitle(), e.getDescription());
+        }
+
+        static AlertResponse from(AlertEntity e, String sourceLabel, String title, String description) {
             return new AlertResponse(
                     e.getId(),
                     e.getOrganizationUnitId(),
@@ -186,8 +195,8 @@ public class AlertController {
                     e.getSeverity(),
                     e.getStatus(),
                     e.getDedupeKey(),
-                    e.getTitle(),
-                    e.getDescription(),
+                    title,
+                    description,
                     e.getSourceType(),
                     e.getSourceId(),
                     sourceLabel,

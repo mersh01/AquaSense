@@ -1,4 +1,9 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+
 export function Brand() {
+  const t = useTranslations();
   return (
     <span className="inline-flex items-center gap-2 text-[21px] font-bold tracking-tight text-[var(--ink)]">
       <svg viewBox="0 0 36 40" className="h-9 w-8" aria-hidden="true">
@@ -7,7 +12,7 @@ export function Brand() {
         <path fill="#06476e" d="M3 30q6-8 16-3t15-3a16 16 0 0 1-31 6Z" />
         <path d="M2 26q6-8 16-3t16-1" stroke="white" strokeWidth="2.6" fill="none" />
       </svg>
-      AquaSense
+      {t("public.app.name")}
     </span>
   );
 }

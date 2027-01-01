@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http_parser/http_parser.dart';
 
+import '../../core/i18n/i18n.dart';
 import '../../core/session.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -13,39 +14,40 @@ const usagePermission = 'portal.consumption.self.read';
 const contactPermission = 'portal.account.self.contact';
 
 enum Resource {
-  meters('me/portal/meters', accountPermission, 'Meter connections'),
-  tickets('me/support/tickets', 'support.ticket.self.read', 'Support tickets',
+  meters('me/portal/meters', accountPermission, 'mobile.portal.meters'),
+  tickets('me/support/tickets', 'support.ticket.self.read', 'mobile.portal.tickets',
       create: 'support.ticket.self.create'),
   requests('me/portal/service-requests', 'portal.request.self.read',
-      'Service requests',
+      'mobile.portal.requests',
       create: 'portal.request.self.create'),
-  invoices('me/portal/invoices', 'portal.invoice.self.read', 'Invoices'),
-  payments('me/portal/payments', 'portal.invoice.self.read', 'Payments');
+  invoices('me/portal/invoices', 'portal.invoice.self.read', 'mobile.portal.invoices'),
+  payments('me/portal/payments', 'portal.invoice.self.read', 'mobile.portal.payments');
 
-  const Resource(this.path, this.read, this.title, {this.create});
+  const Resource(this.path, this.read, this.titleKey, {this.create});
   final String path;
   final String read;
-  final String title;
+  final String titleKey;
   final String? create;
+  String get title => t(titleKey);
 }
 
-const issueTypes = {
-  'METER_INSTALLATION': 'New meter installation',
-  'METER_REPLACEMENT': 'Meter replacement',
-  'METER_READING': 'Meter reading',
-  'MAINTENANCE': 'Maintenance',
-  'LEAK_REPORT': 'Report a leak',
-  'METER_CHECK': 'Meter check',
-  'RECONNECTION': 'Reconnection',
-  'OTHER': 'Other',
-};
+Map<String, String> get issueTypes => {
+      'METER_INSTALLATION': t('mobile.portal.issueInstall'),
+      'METER_REPLACEMENT': t('mobile.portal.issueReplace'),
+      'METER_READING': t('mobile.portal.issueReading'),
+      'MAINTENANCE': t('mobile.portal.issueMaintenance'),
+      'LEAK_REPORT': t('mobile.portal.issueLeak'),
+      'METER_CHECK': t('mobile.portal.issueCheck'),
+      'RECONNECTION': t('mobile.portal.issueReconnect'),
+      'OTHER': t('mobile.portal.issueOther'),
+    };
 
-const ticketCategories = {
-  'SERVICE': 'Service',
-  'BILLING': 'Billing',
-  'TECHNICAL': 'Technical',
-  'OTHER': 'Other',
-};
+Map<String, String> get ticketCategories => {
+      'SERVICE': t('support.categoryService'),
+      'BILLING': t('support.categoryBilling'),
+      'TECHNICAL': t('support.categoryTechnical'),
+      'OTHER': t('support.categoryOther'),
+    };
 
 List<Json> records(dynamic values) => (values as List).cast<Json>();
 
@@ -166,20 +168,20 @@ String requestDescription({
     ].join('\n');
 
 String? validateContact(String field, String value) {
-  if (value.isEmpty) return 'Enter a value or leave the original unchanged.';
+  if (value.isEmpty) return t('mobile.portal.keepOriginal');
   if (field == 'phone' &&
       (value.length > 30 ||
           !RegExp(r'^\+?[0-9](?:[ .()\-]*[0-9]){5,14}$').hasMatch(value))) {
-    return 'Enter a phone number with 6 to 15 digits.';
+    return t('mobile.portal.invalidPhone');
   }
   if (field == 'email' &&
       (value.length > 255 ||
           !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value))) {
-    return 'Enter a valid email address.';
+    return t('mobile.portal.invalidEmail');
   }
   if (field == 'address' &&
       (value.length > 2000 || value.contains(RegExp(r'[\x00-\x1f\x7f]')))) {
-    return 'Enter a single-line address of up to 2,000 characters.';
+    return t('mobile.portal.invalidText');
   }
   return null;
 }

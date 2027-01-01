@@ -7,6 +7,7 @@
             "customer :: api",
             "platform :: api",
             "audit :: api",
+            "translation :: api",
             "shared"
         })
 package com.aquasense.onboarding;

@@ -4,6 +4,7 @@ import { useOidcEnabled, useSessionExpired } from "@/components/providers/sessio
 import { LoadingState } from "@/components/shared/feedback";
 import { ActiveMemberships, useActiveTenantId, useTenantMemberships } from "@/lib/hooks/use-tenant";
 import { X } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useSession } from "next-auth/react";
 import { Suspense, useRef, type ReactNode } from "react";
 import { AppHeaderNav } from "./app-header-nav";
@@ -12,6 +13,7 @@ import { SidebarNav } from "./sidebar-nav";
 import { SignIn } from "./sign-in";
 
 export function AppShell({ children, online }: { children: ReactNode; online?: boolean }) {
+  const t = useTranslations();
   const oidc = useOidcEnabled();
   const session = useSession();
   const expired = useSessionExpired();
@@ -19,17 +21,17 @@ export function AppShell({ children, online }: { children: ReactNode; online?: b
   const memberships = useTenantMemberships(oidc && signedIn);
 
   if (oidc && session.status === "loading") {
-    return <main className="grid min-h-dvh place-items-center"><LoadingState label="Opening AquaSense…" /></main>;
+    return <main className="grid min-h-dvh place-items-center"><LoadingState label={t("common.opening")} /></main>;
   }
   if (oidc && !signedIn) {
     return (
-      <Suspense fallback={<main className="grid min-h-dvh place-items-center"><LoadingState label="Opening AquaSense…" /></main>}>
+      <Suspense fallback={<main className="grid min-h-dvh place-items-center"><LoadingState label={t("common.opening")} /></main>}>
         <SignIn online={online} expired={expired} />
       </Suspense>
     );
   }
   if (oidc && memberships.isLoading) {
-    return <main className="grid min-h-dvh place-items-center"><LoadingState label="Loading memberships…" /></main>;
+    return <main className="grid min-h-dvh place-items-center"><LoadingState label={t("common.loadingMemberships")} /></main>;
   }
 
   const active = memberships.isSuccess ? memberships.data : [];
@@ -41,21 +43,22 @@ export function AppShell({ children, online }: { children: ReactNode; online?: b
 }
 
 function Workspace({ children }: { children: ReactNode }) {
+  const t = useTranslations();
   const oidc = useOidcEnabled();
   const tenantId = useActiveTenantId();
   const nav = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <a href="#workspace" className="sr-only z-50 bg-white p-3 focus:not-sr-only focus:fixed">Skip to content</a>
+      <a href="#workspace" className="sr-only z-50 bg-white p-3 focus:not-sr-only focus:fixed">{t("common.skipToContent")}</a>
       <AppHeaderNav oidcEnabled={oidc} onToggleSidebar={() => nav.current?.showModal()} />
       <div className="mx-auto flex max-w-[1680px]">
         <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 overflow-y-auto border-r border-slate-200 bg-white lg:block">
           <SidebarNav />
         </aside>
-        <dialog ref={nav} aria-label="Workspace navigation" className="m-0 h-dvh max-h-none w-72 p-0 shadow-xl">
+        <dialog ref={nav} aria-label={t("common.workspaceNavigation")} className="m-0 h-dvh max-h-none w-72 p-0 shadow-xl">
           <div className="sticky top-0 flex h-16 items-center justify-between border-b bg-white px-4">
             <Brand />
-            <button className="p-2" onClick={() => nav.current?.close()} aria-label="Close navigation"><X size={20} /></button>
+            <button className="p-2" onClick={() => nav.current?.close()} aria-label={t("common.closeNavigation")}><X size={20} /></button>
           </div>
           <SidebarNav onNavigate={() => nav.current?.close()} />
         </dialog>
