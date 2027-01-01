@@ -2,11 +2,13 @@
 
 import { LogOut } from "lucide-react";
 import { useSessionExpired } from "@/components/providers/session-provider";
+import { useTranslations } from "next-intl";
 import { useSession } from "next-auth/react";
 import { useState } from "react";
 import { signOutAction } from "./auth-actions";
 
 export function AuthNav({ oidcEnabled = false }: { oidcEnabled?: boolean }) {
+  const t = useTranslations();
   const { data: session } = useSession();
   const sessionExpired = useSessionExpired();
   const [pending, setPending] = useState(false);
@@ -15,14 +17,14 @@ export function AuthNav({ oidcEnabled = false }: { oidcEnabled?: boolean }) {
   if (!oidcEnabled) {
     return (
       <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-        Dev mode
+        {t("common.devMode")}
       </span>
     );
   }
 
   if (!session?.user || !session.subject || sessionExpired) return null;
 
-  const label = session.user.email ?? session.user.name ?? "Account";
+  const label = session.user.email ?? session.user.name ?? t("common.account");
 
   async function endSession() {
     setFailed(false);
@@ -42,13 +44,13 @@ export function AuthNav({ oidcEnabled = false }: { oidcEnabled?: boolean }) {
         type="button"
         onClick={() => void endSession()}
         disabled={pending}
-        title={`Sign out · ${label}`}
+        title={`${t("common.signOut")} · ${label}`}
         className="flex items-center gap-2 rounded-lg p-2 text-sm text-slate-600 hover:bg-slate-100"
       >
         <LogOut size={17} />
-        <span className="sr-only 2xl:not-sr-only">{pending ? "Signing out…" : "Sign out"}</span>
+        <span className="sr-only 2xl:not-sr-only">{pending ? t("common.signingOut") : t("common.signOut")}</span>
       </button>
-      {failed && <p role="alert" className="absolute right-0 top-full w-56 rounded-lg bg-rose-50 p-3 text-sm text-rose-900">Could not sign out. Please try again.</p>}
+      {failed && <p role="alert" className="absolute right-0 top-full w-56 rounded-lg bg-rose-50 p-3 text-sm text-rose-900">{t("common.signOutFailed")}</p>}
     </div>
   );
 }

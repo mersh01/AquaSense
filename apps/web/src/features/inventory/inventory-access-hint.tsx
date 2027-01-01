@@ -1,4 +1,7 @@
+"use client";
+
 import { EmptyState } from "@/components/shared";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 
 export function InventoryManageHint({
@@ -10,48 +13,49 @@ export function InventoryManageHint({
   canManageLocation: boolean;
   canMoveStock: boolean;
 }) {
+  const t = useTranslations();
   if (canManageItem && canManageLocation && canMoveStock) return null;
 
   const missing: string[] = [];
-  if (!canManageItem) missing.push("create and edit catalog items (inventory.item.manage)");
-  if (!canManageLocation) missing.push("create stock locations (inventory.location.manage)");
+  if (!canManageItem) missing.push(t("inventory.missingItems"));
+  if (!canManageLocation) missing.push(t("inventory.missingLocations"));
   if (!canMoveStock) {
-    missing.push("receive, issue, and transfer stock (inventory.movement.manage / inventory.serial.manage)");
+    missing.push(t("inventory.missingStock"));
   }
 
   return (
     <section className="panel space-y-3 border border-amber-200 bg-amber-50/80">
-      <h2 className="font-semibold text-amber-950">Setup actions need admin access</h2>
+      <h2 className="font-semibold text-amber-950">{t("inventory.setupNeedsAdmin")}</h2>
       <p className="text-sm text-amber-900">
-        You can browse inventory lists, but this account cannot {missing.join("; ")} for the selected utility.
+        {t("inventory.browseOnly", { missing: missing.join("; ") })}
       </p>
       <p className="text-sm text-amber-900">
-        A <strong>Keycloak</strong> realm role named <code className="text-xs">TENANT_ADMIN</code> does <strong>not</strong>{" "}
-        turn on these forms. AquaSense needs a <strong>tenant role assignment</strong> in the database (same code{" "}
-        <strong>TENANT_ADMIN</strong>). Grant it via{" "}
+        {t("inventory.hintRoleHelp")}{" "}
         <Link href="/platform/tenants" className="font-medium text-sky-800 underline">
-          Platform → Tenants → Grant access
-        </Link>{" "}
-        (initial role <strong>TENANT_ADMIN</strong>) or{" "}
-        <Link href="/admin/roles" className="font-medium text-sky-800 underline">
-          Admin → Roles
+          {t("inventory.hintGrantAccess")}
         </Link>
-        . See <Link href="/admin/settings" className="font-medium text-sky-800 underline">Tenant Settings</Link> for an
-        access summary.
+        {" · "}
+        <Link href="/admin/roles" className="font-medium text-sky-800 underline">
+          {t("inventory.hintAdminRoles")}
+        </Link>
+        {" · "}
+        <Link href="/admin/settings" className="font-medium text-sky-800 underline">
+          {t("inventory.hintTenantSettings")}
+        </Link>
       </p>
       <p className="text-sm text-amber-900">
-        Also confirm a utility is selected in the header tenant picker — without an active membership the page cannot load
-        inventory data.
+        {t("inventory.hintSelectUtility")}
       </p>
     </section>
   );
 }
 
 export function InventoryNoActionsAside() {
+  const t = useTranslations();
   return (
     <EmptyState
-      title="No inventory actions for this account"
-      description="You only have read access here. Tenant administrators see New item, stock locations, and stock operations in this column."
+      title={t("inventory.noActions")}
+      description={t("inventory.readOnly")}
     />
   );
 }

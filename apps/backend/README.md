@@ -19,3 +19,5 @@ Local HTTP Basic users require `SPRING_PROFILES_ACTIVE=dev`. Production uses `pr
 
 - Authenticated: `GET /api/v1/translations?language=en` and `GET /api/v1/translations/languages`
 - Public login and registration text: `GET /api/v1/public/translations?language=en`
+- Public language list: `GET /api/v1/public/languages`
+- Signed-in language choice: `GET/PATCH /api/v1/users/me` with `preferredLanguage`. `V098` stores the preference. `V099` seeds the English web catalog keys.

@@ -38,6 +38,9 @@ public class UserEntity {
     @Column(name = "phone_verification_required", nullable = false)
     private boolean phoneVerificationRequired = false;
 
+    @Column(name = "preferred_language", length = 16)
+    private String preferredLanguage;
+
     @Column(nullable = false, length = 30)
     private String status;
 
@@ -120,6 +123,14 @@ public class UserEntity {
 
     public void setPhoneVerificationRequired(boolean phoneVerificationRequired) {
         this.phoneVerificationRequired = phoneVerificationRequired;
+    }
+
+    public String getPreferredLanguage() {
+        return preferredLanguage;
+    }
+
+    public void setPreferredLanguage(String preferredLanguage) {
+        this.preferredLanguage = preferredLanguage;
     }
 
     public String getStatus() {

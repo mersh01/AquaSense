@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 
 export type ConfirmationDialogProps = {
@@ -22,17 +23,18 @@ export function ConfirmationDialog({
   open,
   title,
   description,
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
+  confirmLabel,
+  cancelLabel,
   destructive = false,
   requireReason = false,
-  reasonLabel = "Reason / notes",
-  reasonPlaceholder = "Enter reason...",
+  reasonLabel,
+  reasonPlaceholder,
   busy = false,
   error,
   onCancel,
   onConfirm,
 }: ConfirmationDialogProps) {
+  const t = useTranslations();
   const [reason, setReason] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const reasonId = useId();
@@ -56,13 +58,13 @@ export function ConfirmationDialog({
         {error && <p role="alert" className="mt-2 text-sm text-rose-800">{error}</p>}
         {requireReason ? (
           <div className="mt-3">
-            <label htmlFor={reasonId} className="block text-xs font-medium text-slate-700">{reasonLabel}</label>
+            <label htmlFor={reasonId} className="block text-xs font-medium text-slate-700">{reasonLabel ?? t("common.reasonNotes")}</label>
             <textarea
               id={reasonId}
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder={reasonPlaceholder}
+              placeholder={reasonPlaceholder ?? t("common.enterReason")}
               className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
             />
           </div>
@@ -74,7 +76,7 @@ export function ConfirmationDialog({
             onClick={onCancel}
             className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
-            {cancelLabel}
+            {cancelLabel ?? t("common.cancel")}
           </button>
           <button
             type="button"
@@ -86,7 +88,7 @@ export function ConfirmationDialog({
                 : "rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
             }
           >
-            {busy ? "Processing..." : confirmLabel}
+            {busy ? t("common.processing") : (confirmLabel ?? t("common.confirm"))}
           </button>
         </div>
     </dialog>
@@ -98,14 +100,15 @@ export function ApprovalDialog(
     actionType?: "approve" | "reject";
   },
 ) {
+  const t = useTranslations();
   const isReject = props.actionType === "reject";
   return (
     <ConfirmationDialog
       {...props}
       destructive={isReject}
       requireReason={isReject || props.requireReason}
-      confirmLabel={isReject ? "Reject" : "Approve"}
-      reasonLabel={isReject ? "Rejection reason (required)" : "Approval notes (optional)"}
+      confirmLabel={isReject ? t("common.reject") : t("common.approve")}
+      reasonLabel={isReject ? t("common.rejectionReason") : t("common.approvalNotes")}
     />
   );
 }

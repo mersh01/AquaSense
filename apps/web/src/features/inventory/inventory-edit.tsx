@@ -5,6 +5,7 @@ import {
   invalidateInventoryQueries, updateInventoryItem, updateStockLocation, type InventoryItem, type StockLocation,
 } from "@/lib/api/inventory";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { stockQuantity } from "./stock-quantity";
 
@@ -25,6 +26,7 @@ const locationSchema = z.object({
 export function EditInventoryItem({ tenantId, item, onClose }: {
   tenantId: string; item: InventoryItem; onClose: () => void;
 }) {
+  const t = useTranslations();
   const client = useQueryClient();
   const save = useMutation({
     mutationFn: (input: z.infer<typeof itemSchema>) => updateInventoryItem(tenantId, item.id, {
@@ -36,24 +38,24 @@ export function EditInventoryItem({ tenantId, item, onClose }: {
     },
   });
   return (
-    <DetailDrawer open title={`Edit ${item.itemCode}`} onClose={() => !save.isPending && onClose()}>
+    <DetailDrawer open title={t("inventory.editItem", { code: item.itemCode })} onClose={() => !save.isPending && onClose()}>
       <ErrorAlert message={save.error?.message} />
-      <SuccessBanner message={save.isSuccess ? "Item updated." : null} />
-      <DynamicForm schema={itemSchema} busy={save.isPending} submitLabel="Save item"
+      <SuccessBanner message={save.isSuccess ? t("inventory.itemUpdated") : null} />
+      <DynamicForm schema={itemSchema} busy={save.isPending} submitLabel={t("inventory.saveItem")}
         defaultValues={{
           name: item.name, category: item.category, unitOfMeasure: item.unitOfMeasure,
           tracksSerial: item.tracksSerial, minimumStock: item.minimumStock ?? "",
           status: item.status as "ACTIVE" | "INACTIVE",
         }}
         onSubmit={(values) => save.mutate(values)} fields={[
-          { name: "name", label: "Name", type: "text" },
-          { name: "category", label: "Category", type: "text" },
-          { name: "unitOfMeasure", label: "Unit of measure", type: "text" },
-          { name: "minimumStock", label: "Minimum stock", type: "text" },
-          { name: "status", label: "Status", type: "select", options: [
-            { value: "ACTIVE", label: "ACTIVE" }, { value: "INACTIVE", label: "INACTIVE" },
+          { name: "name", label: t("common.name"), type: "text" },
+          { name: "category", label: t("inventory.category"), type: "text" },
+          { name: "unitOfMeasure", label: t("inventory.unitOfMeasure"), type: "text" },
+          { name: "minimumStock", label: t("inventory.minimumStock"), type: "text" },
+          { name: "status", label: t("common.status"), type: "select", options: [
+            { value: "ACTIVE", label: t("inventory.statusActive") }, { value: "INACTIVE", label: t("inventory.statusInactive") },
           ] },
-          { name: "tracksSerial", label: "Track by serial number", type: "checkbox", colSpan: 2 },
+          { name: "tracksSerial", label: t("inventory.trackSerial"), type: "checkbox", colSpan: 2 },
         ]} />
     </DetailDrawer>
   );
@@ -62,6 +64,7 @@ export function EditInventoryItem({ tenantId, item, onClose }: {
 export function EditStockLocation({ tenantId, location, onClose }: {
   tenantId: string; location: StockLocation; onClose: () => void;
 }) {
+  const t = useTranslations();
   const client = useQueryClient();
   const save = useMutation({
     mutationFn: (input: z.infer<typeof locationSchema>) => updateStockLocation(tenantId, location.id, input),
@@ -71,14 +74,14 @@ export function EditStockLocation({ tenantId, location, onClose }: {
     },
   });
   return (
-    <DetailDrawer open title={`Edit ${location.code}`} onClose={() => !save.isPending && onClose()}>
+    <DetailDrawer open title={t("inventory.editLocation", { code: location.code })} onClose={() => !save.isPending && onClose()}>
       <ErrorAlert message={save.error?.message} />
-      <DynamicForm schema={locationSchema} busy={save.isPending} submitLabel="Save location"
+      <DynamicForm schema={locationSchema} busy={save.isPending} submitLabel={t("inventory.saveLocation")}
         defaultValues={{ name: location.name, status: location.status as "ACTIVE" | "INACTIVE" }}
         onSubmit={(values) => save.mutate(values)} fields={[
-          { name: "name", label: "Name", type: "text" },
-          { name: "status", label: "Status", type: "select", options: [
-            { value: "ACTIVE", label: "ACTIVE" }, { value: "INACTIVE", label: "INACTIVE" },
+          { name: "name", label: t("common.name"), type: "text" },
+          { name: "status", label: t("common.status"), type: "select", options: [
+            { value: "ACTIVE", label: t("inventory.statusActive") }, { value: "INACTIVE", label: t("inventory.statusInactive") },
           ] },
         ]} />
     </DetailDrawer>

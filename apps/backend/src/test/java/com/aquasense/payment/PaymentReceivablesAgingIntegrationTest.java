@@ -19,6 +19,8 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -177,9 +179,10 @@ class PaymentReceivablesAgingIntegrationTest extends PostgresIntegrationTest {
                         .asInt())
                 .isEqualTo(1);
 
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
         MvcResult collections = mockMvc.perform(get("/api/v1/payments/collections/summary")
-                        .queryParam("fromDate", "2026-12-01")
-                        .queryParam("toDate", "2026-12-31")
+                        .queryParam("fromDate", today.toString())
+                        .queryParam("toDate", today.toString())
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
                         .with(TenantTestAuthentication.withTenantHeader(tenantId)))
                 .andExpect(status().isOk())

@@ -3,6 +3,7 @@
 import { SearchableSelect, type SelectOption } from "@/components/shared/searchable-select";
 import { cn } from "@/lib/utils";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Controller, useForm, type DefaultValues, type FieldValues, type Path, type Resolver } from "react-hook-form";
 import type { z } from "zod";
@@ -54,12 +55,13 @@ export function DynamicForm<TValues extends FieldValues>({
   fields,
   defaultValues,
   onSubmit,
-  submitLabel = "Save",
+  submitLabel,
   busy = false,
   error = null,
   columns = 2,
   className,
 }: DynamicFormProps<TValues>) {
+  const t = useTranslations();
   const formId = useId();
   const {
     register,
@@ -142,7 +144,7 @@ export function DynamicForm<TValues extends FieldValues>({
                   {...register(fieldPath)}
                   className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:bg-slate-100"
                 >
-                  <option value="">{field.placeholder ?? "— Select —"}</option>
+                  <option value="">{field.placeholder ?? t("common.selectEmpty")}</option>
                   {(field.options ?? []).map((opt) => (
                     <option key={opt.value} value={opt.value} disabled={opt.disabled}>
                       {opt.label}
@@ -204,7 +206,7 @@ export function DynamicForm<TValues extends FieldValues>({
           disabled={submitting}
           className="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-800 disabled:opacity-50"
         >
-          {submitting ? "Saving..." : submitLabel}
+          {submitting ? t("common.saving") : (submitLabel ?? t("common.save"))}
         </button>
       </div>
     </form>

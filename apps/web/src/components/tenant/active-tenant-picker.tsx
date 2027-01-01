@@ -6,9 +6,11 @@ import { clearDevTenantId, setDevTenantId } from "@/lib/dev/tenant-session";
 import { useActiveTenantId, useTenantMemberships } from "@/lib/hooks/use-tenant";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 
 export function ActiveTenantPicker() {
+  const t = useTranslations();
   const oidc = useOidcEnabled();
   const activeTenantId = useActiveTenantId();
 
@@ -46,7 +48,7 @@ export function ActiveTenantPicker() {
       <div className="flex items-center gap-1.5">
         <Building2 className="hidden h-4 w-4 shrink-0 text-slate-400 sm:block" aria-hidden="true" />
         <select
-          aria-label="Active tenant"
+          aria-label={t("common.activeTenant")}
           className="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-medium text-slate-800"
           value={selectedValue}
           onChange={(event) => setDevTenantId(event.target.value)}
@@ -64,7 +66,7 @@ export function ActiveTenantPicker() {
   if (membershipsQuery.isLoading) {
     return (
       <span className="text-xs text-slate-400" aria-live="polite">
-        Loading tenants...
+        {t("common.loadingTenants")}
       </span>
     );
   }
@@ -72,9 +74,9 @@ export function ActiveTenantPicker() {
   if (oidc) {
     return membershipsQuery.isError ? (
       <button className="text-xs font-medium text-sky-800" onClick={() => void membershipsQuery.refetch()}>
-        Retry loading tenants
+        {t("common.retryTenants")}
       </button>
-    ) : <span className="text-xs text-slate-600">No active memberships</span>;
+    ) : <span className="text-xs text-slate-600">{t("common.noMemberships")}</span>;
   }
 
   if (localTenants.data?.length) {
@@ -85,7 +87,7 @@ export function ActiveTenantPicker() {
       <div className="flex items-center gap-1.5">
         <Building2 className="hidden h-4 w-4 shrink-0 text-slate-400 sm:block" aria-hidden="true" />
         <select
-          aria-label="Active tenant"
+          aria-label={t("common.activeTenant")}
           className="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-medium text-slate-800"
           value={selectedValue}
           onChange={(event) => setDevTenantId(event.target.value)}
@@ -101,7 +103,7 @@ export function ActiveTenantPicker() {
             type="button"
             onClick={() => clearDevTenantId()}
             className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-            aria-label="Clear active tenant"
+            aria-label={t("common.clearTenant")}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -112,7 +114,7 @@ export function ActiveTenantPicker() {
 
   return (
     <span className="text-xs text-slate-600">
-      {localTenants.isLoading ? "Loading utilities..." : "No utilities available"}
+      {localTenants.isLoading ? t("common.loadingUtilities") : t("common.noUtilities")}
     </span>
   );
 }

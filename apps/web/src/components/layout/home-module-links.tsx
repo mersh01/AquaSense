@@ -8,10 +8,12 @@ import type { PlatformInfo } from "@/lib/api/client";
 import { useActiveTenantId, useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
 import { ArrowUpRight } from "lucide-react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useVisibleNavigation } from "./sidebar-nav";
 
 export function HomeModuleLinks({ platform }: { platform: PlatformInfo | null }) {
+  const t = useTranslations();
   const tenantId = useActiveTenantId();
   const { can } = useTenantPermissions(tenantId);
   const items = useVisibleNavigation().flatMap(({ items }) => items).filter(({ href }) => href !== "/");
@@ -22,20 +24,20 @@ export function HomeModuleLinks({ platform }: { platform: PlatformInfo | null })
       <header className="relative isolate overflow-hidden rounded-2xl bg-[var(--ink)] px-6 py-7 text-white sm:p-8">
         <div aria-hidden className="absolute inset-y-0 right-0 -z-20 w-1/2 bg-[url('/reservoir.svg')] bg-cover bg-[center_43%]" />
         <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-[var(--ink)] via-[var(--ink)] to-transparent" />
-        <h1 className="text-3xl font-semibold tracking-tight">Dashboard</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{t("common.dashboard")}</h1>
         <p className="mt-2 flex items-center gap-2 text-sm text-sky-50">
           <span className={`h-2 w-2 rounded-full ${platform ? "bg-teal-300" : "bg-amber-300"}`} />
-          {platform ? "Water services API online" : "Water services API unavailable"}
+          {platform ? t("public.signIn.apiOnline") : t("public.signIn.apiOffline")}
         </p>
       </header>
       <TenantAccess>
         {(id) => can(Permission.reportDashboardRead)
           ? <Indicators tenantId={id} side={alerts} />
-          : alerts ?? (!items.length && <EmptyState title="No available modules" description="Ask your tenant administrator for access." />)}
+          : alerts ?? (!items.length && <EmptyState title={t("common.noModules")} description={t("common.askAdmin")} />)}
       </TenantAccess>
       {items.length > 0 && (
         <section>
-          <h2 className="mb-3 text-lg font-semibold">Work areas</h2>
+          <h2 className="mb-3 text-lg font-semibold">{t("common.workAreas")}</h2>
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {items.map(({ href, label, icon: Icon }) => (
               <li key={href}>

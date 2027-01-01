@@ -1,6 +1,9 @@
+import { I18nProvider } from "@/components/providers/i18n-provider";
 import { AquaSenseSessionProvider } from "@/components/providers/session-provider";
+import { DEFAULT_LOCALE, LANGUAGE_COOKIE, loadMessages, normalizeLocale } from "@/i18n/messages";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { cookies } from "next/headers";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -21,18 +24,23 @@ export const metadata: Metadata = {
 // The BFF reads the issuer at runtime; use the same mode even after a build is promoted.
 export const dynamic = "force-dynamic";
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const store = await cookies();
+  const locale = normalizeLocale(store.get(LANGUAGE_COOKIE)?.value) ?? DEFAULT_LOCALE;
+  const messages = await loadMessages(locale);
   return (
-    <html lang="en">
+    <html lang={locale}>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         <AquaSenseSessionProvider oidcEnabled={Boolean(process.env.AUTH_KEYCLOAK_ISSUER)}>
-          {children}
+          <I18nProvider initialLocale={locale} initialMessages={messages}>
+            {children}
+          </I18nProvider>
         </AquaSenseSessionProvider>
       </body>
     </html>

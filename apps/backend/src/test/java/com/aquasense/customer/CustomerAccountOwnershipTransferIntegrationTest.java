@@ -17,6 +17,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -113,6 +115,7 @@ class CustomerAccountOwnershipTransferIntegrationTest extends PostgresIntegratio
         UUID customerB = registerCustomer("CUS-B-1", "Buyer Corp");
         UUID accountId = defaultAccountId(customerA, "CUS-A-1");
         UUID connectionId = registerConnection(customerA, accountId, "CONN-OWN-1");
+        Instant transferAt = Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
 
         mockMvc.perform(post("/api/v1/customers/{customerId}/accounts/{accountId}/ownership-transfers", customerA, accountId)
                         .with(TenantTestAuthentication.memberOfTenant(tenantId))
@@ -122,11 +125,12 @@ class CustomerAccountOwnershipTransferIntegrationTest extends PostgresIntegratio
                                 """
                                 {
                                   "targetCustomerId": "%s",
-                                  "effectiveFrom": "2027-01-01T00:00:00Z",
+                                  "effectiveFrom": "%s",
                                   "reason": "Property sale"
                                 }
                                 """,
-                                customerB))
+                                customerB,
+                                transferAt))
                         .with(csrf()))
                 .andExpect(status().isOk());
 
@@ -168,7 +172,7 @@ class CustomerAccountOwnershipTransferIntegrationTest extends PostgresIntegratio
                         .getContentAsString());
         assertThat(history).hasSize(2);
         assertThat(history.get(0).get("customerId").asText()).isEqualTo(customerA.toString());
-        assertThat(history.get(0).get("effectiveUntil").asText()).isEqualTo("2027-01-01T00:00:00Z");
+        assertThat(history.get(0).get("effectiveUntil").asText()).isEqualTo(transferAt.toString());
         assertThat(history.get(1).get("customerId").asText()).isEqualTo(customerB.toString());
         assertThat(history.get(1).get("transferReason").asText()).isEqualTo("Property sale");
     }

@@ -6,9 +6,11 @@ const BACKEND_BASE =
 
 async function proxy(request: NextRequest, pathSegments: string[]) {
   const targetPath = pathSegments.join("/");
-  const publicOnboarding = targetPath.startsWith("public/onboarding");
-  const authorization = publicOnboarding ? null : await resolveBackendAuthorizationHeader(request);
-  if (!publicOnboarding && !authorization) {
+  const publicPath = targetPath.startsWith("public/onboarding")
+    || targetPath.startsWith("public/translations")
+    || targetPath.startsWith("public/languages");
+  const authorization = publicPath ? null : await resolveBackendAuthorizationHeader(request);
+  if (!publicPath && !authorization) {
     if (process.env.AUTH_KEYCLOAK_ISSUER) {
       return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
     }

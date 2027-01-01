@@ -61,7 +61,8 @@ public class SensitiveEndpointRateLimitFilter extends OncePerRequestFilter {
         if (path.startsWith("/api/v1/telemetry/readings") && HttpMethod.POST.matches(request.getMethod())) {
             return RateLimitEndpointCategory.TELEMETRY_INGEST;
         }
-        if (path.startsWith("/api/v1/public/translations") && HttpMethod.GET.matches(request.getMethod())) {
+        if ((path.startsWith("/api/v1/public/translations") || path.startsWith("/api/v1/public/languages"))
+                && HttpMethod.GET.matches(request.getMethod())) {
             return RateLimitEndpointCategory.PUBLIC_TRANSLATION;
         }
         return null;

@@ -8,8 +8,9 @@ import {
 import { listOrganizationUnits } from "@/lib/api/organization";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
-import { formatDateTime } from "@/lib/utils";
+import { useLocaleFormatters } from "@/i18n/format";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { ItemRegistration, LocationRegistration } from "./inventory-catalog";
 import { EditInventoryItem, EditStockLocation } from "./inventory-edit";
@@ -27,6 +28,7 @@ function InventoryTable<T>({ tenantId, title, resource, load, columns, search }:
   columns: DataTableProps<T>["columns"];
   search?: boolean;
 }) {
+  const t = useTranslations();
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState("");
   const result = useQuery({
@@ -34,12 +36,13 @@ function InventoryTable<T>({ tenantId, title, resource, load, columns, search }:
     queryFn: () => load(tenantId, page, 20, filter),
   });
   const total = result.data?.totalElements ?? 0;
+  const searchLabel = t("inventory.searchTitle", { title });
   return (
     <section className="panel space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">{title}</h2>
         {search && (
-          <input className="control" type="search" value={filter} aria-label={`Search ${title}`} placeholder={`Search ${title}`}
+          <input className="control" type="search" value={filter} aria-label={searchLabel} placeholder={searchLabel}
             onChange={(event) => { setPage(0); setFilter(event.target.value); }} />
         )}
       </div>
@@ -62,6 +65,8 @@ function locationName(row: { locationName?: string | null; stockLocationId: stri
 }
 
 export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
+  const t = useTranslations();
+  const { formatDateTime } = useLocaleFormatters();
   const { can, canAny } = useTenantPermissions(tenantId);
   const locations = can(Permission.inventoryLocationRead);
   const counts = can(Permission.inventoryStockCountRead);
@@ -80,7 +85,7 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
     if (!id) return "—";
     const rows = Array.isArray(units.data) ? units.data : [];
     const unit = rows.find((entry) => entry.id === id);
-    return unit ? `${unit.code} — ${unit.name}` : "Organization unit";
+    return unit ? `${unit.code} — ${unit.name}` : t("common.organizationUnit");
   };
   const canManageItem = can(Permission.inventoryItemManage);
   const canManageLocation = locations && can(Permission.inventoryLocationManage);
@@ -106,27 +111,27 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
   };
   const itemFallback = (id: string) => options.items.find((item) => item.id === id)
     ? `${options.items.find((item) => item.id === id)!.itemCode} · ${options.items.find((item) => item.id === id)!.name}`
-    : "Item";
+    : t("inventory.itemFallback");
   const locationFallback = (id: string) => {
     const location = options.locations.find((entry) => entry.id === id);
-    return location ? `${location.code} · ${location.name}` : "Location";
+    return location ? `${location.code} · ${location.name}` : t("inventory.locationFallback");
   };
 
   const tabs = useMemo(() => {
     const next: { id: TabId; label: string }[] = [];
-    if (materialAny) next.push({ id: "requests", label: "Requests" });
-    if (movementRead || serialRead || operations) next.push({ id: "stock", label: "Stock" });
-    if (materialRead) next.push({ id: "materials", label: "My materials" });
-    if (counts) next.push({ id: "counts", label: "Counts" });
-    next.push({ id: "setup", label: "Setup" });
+    if (materialAny) next.push({ id: "requests", label: t("inventory.requests") });
+    if (movementRead || serialRead || operations) next.push({ id: "stock", label: t("inventory.stock") });
+    if (materialRead) next.push({ id: "materials", label: t("inventory.materials") });
+    if (counts) next.push({ id: "counts", label: t("inventory.counts") });
+    next.push({ id: "setup", label: t("inventory.setup") });
     return next;
-  }, [materialAny, movementRead, serialRead, operations, materialRead, counts]);
+  }, [materialAny, movementRead, serialRead, operations, materialRead, counts, t]);
   const [tab, setTab] = useState<TabId | null>(null);
   const active = tab && tabs.some((entry) => entry.id === tab) ? tab : tabs[0]?.id ?? "setup";
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Inventory">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("inventory.title")}>
         {tabs.map((entry) => (
           <button key={entry.id} type="button" role="tab" aria-selected={active === entry.id}
             className={`control ${active === entry.id ? "bg-sky-100" : ""}`}
@@ -152,38 +157,38 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
         <div className="space-y-5">
           {operations && (
             <div className="flex justify-end">
-              <button className="control" type="button" onClick={() => setStockOpen(true)}>Record stock</button>
+              <button className="control" type="button" onClick={() => setStockOpen(true)}>{t("inventory.recordStock")}</button>
             </div>
           )}
           {movementRead && (
             <>
-              <InventoryTable tenantId={tenantId} title="Low stock" resource="low-stock" load={listLowStockBalances} columns={[
-                { id: "itemLabel", header: "Item", cell: ({ row }) => itemName(row.original, itemFallback) },
-                { id: "locationLabel", header: "Location", cell: ({ row }) => locationName(row.original, locationFallback) },
-                { accessorKey: "quantityOnHand", header: "On hand" },
+              <InventoryTable tenantId={tenantId} title={t("inventory.lowStock")} resource="low-stock" load={listLowStockBalances} columns={[
+                { id: "itemLabel", header: t("common.item"), cell: ({ row }) => itemName(row.original, itemFallback) },
+                { id: "locationLabel", header: t("common.location"), cell: ({ row }) => locationName(row.original, locationFallback) },
+                { accessorKey: "quantityOnHand", header: t("inventory.onHand") },
               ]} />
-              <InventoryTable tenantId={tenantId} title="Balances" resource="balances" load={listStockBalances} columns={[
-                { id: "itemLabel", header: "Item", cell: ({ row }) => itemName(row.original, itemFallback) },
-                { id: "locationLabel", header: "Location", cell: ({ row }) => locationName(row.original, locationFallback) },
-                { accessorKey: "quantityOnHand", header: "On hand" },
+              <InventoryTable tenantId={tenantId} title={t("inventory.balances")} resource="balances" load={listStockBalances} columns={[
+                { id: "itemLabel", header: t("common.item"), cell: ({ row }) => itemName(row.original, itemFallback) },
+                { id: "locationLabel", header: t("common.location"), cell: ({ row }) => locationName(row.original, locationFallback) },
+                { accessorKey: "quantityOnHand", header: t("inventory.onHand") },
               ]} />
-              <InventoryTable tenantId={tenantId} title="Recent movements" resource="movements" load={listStockMovements} columns={[
-                { accessorKey: "createdAt", header: "When", cell: ({ row }) => formatDateTime(row.original.createdAt) },
-                { accessorKey: "movementType", header: "Movement" }, { accessorKey: "quantity", header: "Quantity" },
-                { id: "itemLabel", header: "Item", cell: ({ row }) => itemName(row.original, itemFallback) },
-                { id: "locationLabel", header: "Location", cell: ({ row }) => locationName(row.original, locationFallback) },
-                { accessorKey: "referenceNumber", header: "Reference" },
+              <InventoryTable tenantId={tenantId} title={t("inventory.recentMovements")} resource="movements" load={listStockMovements} columns={[
+                { accessorKey: "createdAt", header: t("common.when"), cell: ({ row }) => formatDateTime(row.original.createdAt) },
+                { accessorKey: "movementType", header: t("inventory.movement") }, { accessorKey: "quantity", header: t("common.quantity") },
+                { id: "itemLabel", header: t("common.item"), cell: ({ row }) => itemName(row.original, itemFallback) },
+                { id: "locationLabel", header: t("common.location"), cell: ({ row }) => locationName(row.original, locationFallback) },
+                { accessorKey: "referenceNumber", header: t("common.reference") },
               ]} />
             </>
           )}
           {serialRead && (
-            <InventoryTable tenantId={tenantId} title="Serialized units" resource="serials" search
+            <InventoryTable tenantId={tenantId} title={t("inventory.serializedUnits")} resource="serials" search
               load={(id, page, size, q) => listSerialUnits(id, page, size, { q })} columns={[
-                { accessorKey: "serialNumber", header: "Serial number" },
-                { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
-                { accessorKey: "stockLocationId", header: "Location",
+                { accessorKey: "serialNumber", header: t("inventory.serialNumber") },
+                { accessorKey: "status", header: t("common.status"), cell: ({ row }) => <StatusBadge status={row.original.status} /> },
+                { accessorKey: "stockLocationId", header: t("common.location"),
                   cell: ({ row }) => row.original.stockLocationId ? locationFallback(row.original.stockLocationId) : "—" },
-                { accessorKey: "deviceSerial", header: "Device",
+                { accessorKey: "deviceSerial", header: t("inventory.device"),
                   cell: ({ row }) => row.original.deviceSerial ?? "—" },
               ]} />
           )}
@@ -197,27 +202,27 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
       {active === "setup" && (
         <div className="space-y-5">
           <div className="flex flex-wrap justify-end gap-2">
-            {canManageItem && <button className="control" type="button" onClick={() => setSetupOpen("item")}>New item</button>}
-            {canManageLocation && <button className="control" type="button" onClick={() => setSetupOpen("location")}>New location</button>}
+            {canManageItem && <button className="control" type="button" onClick={() => setSetupOpen("item")}>{t("inventory.newItem")}</button>}
+            {canManageLocation && <button className="control" type="button" onClick={() => setSetupOpen("location")}>{t("inventory.newLocation")}</button>}
           </div>
-          <InventoryTable tenantId={tenantId} title="Items" resource="items" load={listInventoryItems} search columns={[
-            { accessorKey: "itemCode", header: "Code" }, { accessorKey: "name", header: "Name" },
-            { accessorKey: "category", header: "Category" }, { accessorKey: "unitOfMeasure", header: "Unit" },
-            { accessorKey: "tracksSerial", header: "Tracking", cell: ({ row }) => row.original.tracksSerial ? "Serial" : "Quantity" },
-            { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
+          <InventoryTable tenantId={tenantId} title={t("inventory.items")} resource="items" load={listInventoryItems} search columns={[
+            { accessorKey: "itemCode", header: t("common.code") }, { accessorKey: "name", header: t("common.name") },
+            { accessorKey: "category", header: t("inventory.category") }, { accessorKey: "unitOfMeasure", header: t("inventory.unit") },
+            { accessorKey: "tracksSerial", header: t("inventory.tracking"), cell: ({ row }) => row.original.tracksSerial ? t("inventory.serial") : t("common.quantity") },
+            { accessorKey: "status", header: t("common.status"), cell: ({ row }) => <StatusBadge status={row.original.status} /> },
             ...(canManageItem ? [{
               id: "edit", header: "", cell: ({ row }: { row: { original: InventoryItem } }) => (
-                <button className="text-sky-800 hover:underline" onClick={() => setEditItem(row.original)}>Edit</button>
+                <button className="text-sky-800 hover:underline" onClick={() => setEditItem(row.original)}>{t("common.edit")}</button>
               ),
             }] : []),
           ]} />
-          {locations && <InventoryTable tenantId={tenantId} title="Locations" resource="locations" load={listStockLocations} search columns={[
-            { accessorKey: "code", header: "Code" }, { accessorKey: "name", header: "Name" },
-            { accessorKey: "organizationUnitId", header: "Organization unit", cell: ({ row }) => unitLabel(row.original.organizationUnitId) },
-            { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
+          {locations && <InventoryTable tenantId={tenantId} title={t("inventory.locations")} resource="locations" load={listStockLocations} search columns={[
+            { accessorKey: "code", header: t("common.code") }, { accessorKey: "name", header: t("common.name") },
+            { accessorKey: "organizationUnitId", header: t("common.organizationUnit"), cell: ({ row }) => unitLabel(row.original.organizationUnitId) },
+            { accessorKey: "status", header: t("common.status"), cell: ({ row }) => <StatusBadge status={row.original.status} /> },
             ...(canManageLocation ? [{
               id: "edit", header: "", cell: ({ row }: { row: { original: StockLocation } }) => (
-                <button className="text-sky-800 hover:underline" onClick={() => setEditLocation(row.original)}>Edit</button>
+                <button className="text-sky-800 hover:underline" onClick={() => setEditLocation(row.original)}>{t("common.edit")}</button>
               ),
             }] : []),
           ]} />}
@@ -225,18 +230,18 @@ export function InventoryWorkspace({ tenantId }: { tenantId: string }) {
       )}
 
       {stockOpen && operations && (
-        <DetailDrawer open title="Record stock" onClose={() => setStockOpen(false)}>
+        <DetailDrawer open title={t("inventory.recordStock")} onClose={() => setStockOpen(false)}>
           <StockOperations tenantId={tenantId} {...options}
             move={can(Permission.inventoryMovementManage)} serial={can(Permission.inventorySerialManage)} />
         </DetailDrawer>
       )}
       {setupOpen === "item" && canManageItem && (
-        <DetailDrawer open title="New item" onClose={() => setSetupOpen(null)}>
+        <DetailDrawer open title={t("inventory.newItem")} onClose={() => setSetupOpen(null)}>
           <ItemRegistration tenantId={tenantId} />
         </DetailDrawer>
       )}
       {setupOpen === "location" && canManageLocation && (
-        <DetailDrawer open title="New location" onClose={() => setSetupOpen(null)}>
+        <DetailDrawer open title={t("inventory.newLocation")} onClose={() => setSetupOpen(null)}>
           <LocationRegistration tenantId={tenantId} />
         </DetailDrawer>
       )}

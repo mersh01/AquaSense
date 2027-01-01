@@ -15,14 +15,15 @@ import {
 import type { TenantMemberSummary } from "@/lib/api/roles";
 import { useTenantPermissions } from "@/lib/hooks/use-tenant";
 import { Permission } from "@/lib/permissions";
-import { formatDateTime } from "@/lib/utils";
+import { useLocaleFormatters } from "@/i18n/format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { stockQuantity } from "./stock-quantity";
 
-function memberName(id: string, members: TenantMemberSummary[]) {
+function memberName(id: string, members: TenantMemberSummary[], fallback: string) {
   const member = members.find((row) => row.id === id);
-  return member?.fullName?.trim() || member?.email?.trim() || "Staff member";
+  return member?.fullName?.trim() || member?.email?.trim() || fallback;
 }
 
 export function MaterialCustodyTransfers({
@@ -42,6 +43,8 @@ export function MaterialCustodyTransfers({
   itemLabel: (id: string) => string;
   locationLabel: (id: string) => string;
 }) {
+  const t = useTranslations();
+  const { formatDateTime } = useLocaleFormatters();
   const client = useQueryClient();
   const { can } = useTenantPermissions(tenantId);
   const canRequest = can(Permission.inventoryMaterialRequest);
@@ -57,6 +60,7 @@ export function MaterialCustodyTransfers({
   const [returnQuantity, setReturnQuantity] = useState("");
   const [transferOpen, setTransferOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
+  const staffFallback = t("inventory.staffMember");
   const transfers = useQuery({
     queryKey: ["inventory", tenantId, "material-transfers"],
     queryFn: () => listMaterialTransfers(tenantId, 0, 50),
@@ -126,20 +130,20 @@ export function MaterialCustodyTransfers({
     <>
       {canRequest ? (
         <div className="flex flex-wrap justify-end gap-2">
-          <button className="control" type="button" onClick={() => setTransferOpen(true)}>Transfer</button>
-          {canReturn ? <button className="control" type="button" onClick={() => setReturnOpen(true)}>Return to store</button> : null}
+          <button className="control" type="button" onClick={() => setTransferOpen(true)}>{t("inventory.transfer")}</button>
+          {canReturn ? <button className="control" type="button" onClick={() => setReturnOpen(true)}>{t("inventory.returnToStore")}</button> : null}
         </div>
       ) : canReturn ? (
         <div className="flex justify-end">
-          <button className="control" type="button" onClick={() => setReturnOpen(true)}>Return to store</button>
+          <button className="control" type="button" onClick={() => setReturnOpen(true)}>{t("inventory.returnToStore")}</button>
         </div>
       ) : null}
       {canRequest && transferOpen ? (
-        <DetailDrawer open title="Transfer" onClose={() => { if (!submit.isPending) setTransferOpen(false); }}>
+        <DetailDrawer open title={t("inventory.transfer")} onClose={() => { if (!submit.isPending) setTransferOpen(false); }}>
           <ErrorAlert message={submit.error?.message} />
-          {submit.isSuccess ? <SuccessBanner message="Transfer sent. Waiting for the recipient to accept." /> : null}
+          {submit.isSuccess ? <SuccessBanner message={t("inventory.transferSent")} /> : null}
           {!quantityOptions.length && !serialOptions.length ? (
-            <p className="text-sm text-slate-600">No held material to transfer.</p>
+            <p className="text-sm text-slate-600">{t("inventory.noHeldMaterial")}</p>
           ) : (
             <form
               className="grid gap-3 sm:grid-cols-2"
@@ -149,18 +153,18 @@ export function MaterialCustodyTransfers({
               }}
             >
               <label className="sm:col-span-2 text-sm">
-                Recipient
+                {t("inventory.recipient")}
                 <select className="control mt-1 w-full" value={toUserId} onChange={(e) => setToUserId(e.target.value)}>
-                  <option value="">Select…</option>
+                  <option value="">{t("common.selectEllipsis")}</option>
                   {recipients.map((member) => (
                     <option key={member.id} value={member.id}>
-                      {member.fullName?.trim() || member.email?.trim() || "Staff member"}
+                      {member.fullName?.trim() || member.email?.trim() || staffFallback}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="text-sm">
-                Quantity item
+                {t("inventory.quantityItem")}
                 <select
                   className="control mt-1 w-full"
                   value={itemId}
@@ -169,17 +173,18 @@ export function MaterialCustodyTransfers({
                     setSerialUnitId("");
                   }}
                 >
-                  <option value="">None</option>
+                  <option value="">{t("common.none")}</option>
                   {quantityOptions.map((line) => (
                     <option key={line.inventoryItemId} value={line.inventoryItemId}>
-                      {itemLabel(line.inventoryItemId)} · available{" "}
-                      {Number(line.quantityOnHand) - Number(line.quantityReserved ?? 0)}
+                      {itemLabel(line.inventoryItemId)} · {t("inventory.availableQuantity", {
+                        quantity: Number(line.quantityOnHand) - Number(line.quantityReserved ?? 0),
+                      })}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="text-sm">
-                Quantity
+                {t("common.quantity")}
                 <input
                   className="control mt-1 w-full"
                   value={quantity}
@@ -188,7 +193,7 @@ export function MaterialCustodyTransfers({
                 />
               </label>
               <label className="sm:col-span-2 text-sm">
-                Or serial unit
+                {t("inventory.orSerialUnit")}
                 <select
                   className="control mt-1 w-full"
                   value={serialUnitId}
@@ -198,7 +203,7 @@ export function MaterialCustodyTransfers({
                     setQuantity("");
                   }}
                 >
-                  <option value="">None</option>
+                  <option value="">{t("common.none")}</option>
                   {serialOptions.map((unit) => (
                     <option key={unit.serialUnitId} value={unit.serialUnitId}>
                       {itemLabel(unit.inventoryItemId)} · {unit.serialNumber}
@@ -207,7 +212,7 @@ export function MaterialCustodyTransfers({
                 </select>
               </label>
               <button className="btn sm:col-span-2" type="submit" disabled={!canSubmitTransfer || submit.isPending}>
-                Send transfer
+                {t("inventory.sendTransfer")}
               </button>
             </form>
           )}
@@ -215,11 +220,11 @@ export function MaterialCustodyTransfers({
       ) : null}
 
       {canReturn && returnOpen ? (
-        <DetailDrawer open title="Return to store" onClose={() => { if (!giveBack.isPending) setReturnOpen(false); }}>
+        <DetailDrawer open title={t("inventory.returnToStore")} onClose={() => { if (!giveBack.isPending) setReturnOpen(false); }}>
           <ErrorAlert message={giveBack.error?.message} />
-          {giveBack.isSuccess ? <SuccessBanner message="Material returned to store." /> : null}
+          {giveBack.isSuccess ? <SuccessBanner message={t("inventory.materialReturned")} /> : null}
           {!quantityOptions.length && !serialOptions.length ? (
-            <p className="text-sm text-slate-600">Nothing available in your custody to return.</p>
+            <p className="text-sm text-slate-600">{t("inventory.nothingToReturn")}</p>
           ) : (
             <form
               className="grid gap-3 sm:grid-cols-2"
@@ -229,13 +234,13 @@ export function MaterialCustodyTransfers({
               }}
             >
               <label className="sm:col-span-2 text-sm">
-                Store
+                {t("inventory.store")}
                 <select
                   className="control mt-1 w-full"
                   value={returnWarehouseId}
                   onChange={(e) => setReturnWarehouseId(e.target.value)}
                 >
-                  <option value="">Select…</option>
+                  <option value="">{t("common.selectEllipsis")}</option>
                   {locations.map((location) => (
                     <option key={location.id} value={location.id}>
                       {locationLabel(location.id)}
@@ -244,7 +249,7 @@ export function MaterialCustodyTransfers({
                 </select>
               </label>
               <label className="text-sm">
-                Quantity item
+                {t("inventory.quantityItem")}
                 <select
                   className="control mt-1 w-full"
                   value={returnItemId}
@@ -253,17 +258,18 @@ export function MaterialCustodyTransfers({
                     setReturnSerialId("");
                   }}
                 >
-                  <option value="">None</option>
+                  <option value="">{t("common.none")}</option>
                   {quantityOptions.map((line) => (
                     <option key={line.inventoryItemId} value={line.inventoryItemId}>
-                      {itemLabel(line.inventoryItemId)} · available{" "}
-                      {Number(line.quantityOnHand) - Number(line.quantityReserved ?? 0)}
+                      {itemLabel(line.inventoryItemId)} · {t("inventory.availableQuantity", {
+                        quantity: Number(line.quantityOnHand) - Number(line.quantityReserved ?? 0),
+                      })}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="text-sm">
-                Quantity
+                {t("common.quantity")}
                 <input
                   className="control mt-1 w-full"
                   value={returnQuantity}
@@ -272,7 +278,7 @@ export function MaterialCustodyTransfers({
                 />
               </label>
               <label className="sm:col-span-2 text-sm">
-                Or serial unit
+                {t("inventory.orSerialUnit")}
                 <select
                   className="control mt-1 w-full"
                   value={returnSerialId}
@@ -282,7 +288,7 @@ export function MaterialCustodyTransfers({
                     setReturnQuantity("");
                   }}
                 >
-                  <option value="">None</option>
+                  <option value="">{t("common.none")}</option>
                   {serialOptions.map((unit) => (
                     <option key={unit.serialUnitId} value={unit.serialUnitId}>
                       {itemLabel(unit.inventoryItemId)} · {unit.serialNumber}
@@ -291,7 +297,7 @@ export function MaterialCustodyTransfers({
                 </select>
               </label>
               <button className="btn sm:col-span-2" type="submit" disabled={!canSubmitReturn || giveBack.isPending}>
-                Return to store
+                {t("inventory.returnToStore")}
               </button>
             </form>
           )}
@@ -300,13 +306,13 @@ export function MaterialCustodyTransfers({
 
       {incoming.length ? (
         <section className="panel space-y-3">
-          <h2 className="font-semibold">Incoming transfers</h2>
+          <h2 className="font-semibold">{t("inventory.incomingTransfers")}</h2>
           <ErrorAlert message={act.error?.message} />
           <ul className="space-y-2 text-sm">
             {incoming.map((row) => (
               <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 p-3">
                 <span>
-                  From {memberName(row.fromUserId, members)} · {formatDateTime(row.submittedAt)}
+                  {t("inventory.fromSender", { name: memberName(row.fromUserId, members, staffFallback), when: formatDateTime(row.submittedAt) })}
                 </span>
                 {canReceive ? (
                   <span className="flex gap-2">
@@ -316,7 +322,7 @@ export function MaterialCustodyTransfers({
                       disabled={act.isPending}
                       onClick={() => act.mutate(() => acceptMaterialTransfer(tenantId, row.id))}
                     >
-                      Accept
+                      {t("common.accept")}
                     </button>
                     <button
                       type="button"
@@ -324,7 +330,7 @@ export function MaterialCustodyTransfers({
                       disabled={act.isPending}
                       onClick={() => act.mutate(() => rejectMaterialTransfer(tenantId, row.id))}
                     >
-                      Reject
+                      {t("common.reject")}
                     </button>
                   </span>
                 ) : null}
@@ -335,7 +341,7 @@ export function MaterialCustodyTransfers({
       ) : null}
 
       <section className="panel space-y-3">
-        <h2 className="font-semibold">Custody transfers</h2>
+        <h2 className="font-semibold">{t("inventory.custodyTransfers")}</h2>
         {transfers.error ? (
           <ErrorAlert message={transfers.error.message} onRetry={() => void transfers.refetch()} />
         ) : (
@@ -346,22 +352,22 @@ export function MaterialCustodyTransfers({
             columns={[
               {
                 accessorKey: "submittedAt",
-                header: "Sent",
+                header: t("inventory.sent"),
                 cell: ({ row }) => formatDateTime(row.original.submittedAt),
               },
               {
                 accessorKey: "fromUserId",
-                header: "From",
-                cell: ({ row }) => memberName(row.original.fromUserId, members),
+                header: t("common.from"),
+                cell: ({ row }) => memberName(row.original.fromUserId, members, staffFallback),
               },
               {
                 accessorKey: "toUserId",
-                header: "To",
-                cell: ({ row }) => memberName(row.original.toUserId, members),
+                header: t("common.to"),
+                cell: ({ row }) => memberName(row.original.toUserId, members, staffFallback),
               },
               {
                 accessorKey: "status",
-                header: "Status",
+                header: t("common.status"),
                 cell: ({ row }) => <StatusBadge status={row.original.status} />,
               },
               {
@@ -375,7 +381,7 @@ export function MaterialCustodyTransfers({
                       disabled={act.isPending}
                       onClick={() => act.mutate(() => cancelMaterialTransfer(tenantId, row.original.id))}
                     >
-                      Cancel
+                      {t("common.cancel")}
                     </button>
                   ) : null,
               },
